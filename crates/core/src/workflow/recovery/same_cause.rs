@@ -244,7 +244,7 @@ impl Engine {
         if selected.value.is_none() || judged_by_the_domain(resources) {
             return Ok(());
         }
-        let renewed = commit.material_input.is_some();
+        let renewed = !commit.material_inputs.is_empty();
         let limits = self.same_cause_limits(resources)?;
         let refused = if same_execution {
             limits.words && !renewed

@@ -10,7 +10,7 @@ use crate::{
 
 const PREFIX: &str = "devdesk-material-input:";
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MaterialInput {
     pub source_id: Id,
@@ -24,10 +24,85 @@ impl MaterialInput {
     pub fn reference(&self) -> String {
         format!("{PREFIX}{}", serde_json::to_string(self).unwrap())
     }
-    pub fn rendered(&self) -> String {
-        json!({"kind":"platform_material","source_id":self.source_id,"pointer":self.pointer,"value_digest":self.value_digest,
-            "read_tool":"workflow.outputs.read","arguments":{"ids":[self.source_id],"pointer":self.pointer,"offset":0,"max_bytes":16384},
-            "instructions":"This is existing platform evidence, not a Human answer or approval. Read every chunk through next_offset before judging it. Preserve the original task and Human gates."}).to_string()
+    /// One line per source: the form a manager submits and a receipt reports.
+    pub fn references(inputs: &[Self]) -> String {
+        inputs
+            .iter()
+            .map(Self::reference)
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+    /// Every source of one reply. Anything that is not a reference refuses the whole reply, so
+    /// that prose next to the references never reaches the step.
+    fn parse_all(input: &str) -> Result<Vec<Self>> {
+        let mut inputs = Vec::<Self>::new();
+        for line in input.lines().map(str::trim).filter(|line| !line.is_empty()) {
+            let reference = line
+                .strip_prefix(PREFIX)
+                .and_then(|encoded| serde_json::from_str::<Self>(encoded).ok())
+                .ok_or_else(|| {
+                    err(
+                        "invalid_params",
+                        "转交材料时 input 每行只写一个 workflow.outputs.read 返回的 input_ref，原样照抄，不加说明文字",
+                    )
+                })?;
+            if !inputs.contains(&reference) {
+                inputs.push(reference);
+            }
+        }
+        Ok(inputs)
+    }
+    fn facts(&self) -> Value {
+        json!({"source_id":self.source_id,"pointer":self.pointer,"value_digest":self.value_digest,
+            "read_tool":"workflow.outputs.read","arguments":{"ids":[self.source_id],"pointer":self.pointer,"offset":0,"max_bytes":16384}})
+    }
+    /// What the step is told. `values` holds the sources verbatim for a step without a reader.
+    pub fn rendered(inputs: &[Self], values: Option<&[Value]>) -> Value {
+        let mut sources = inputs
+            .iter()
+            .enumerate()
+            .map(|(index, input)| {
+                let mut source = input.facts();
+                if let Some(values) = values {
+                    source["value"] = values[index].clone();
+                    source["complete"] = json!(true);
+                }
+                source
+            })
+            .collect::<Vec<_>>();
+        let mut out = if sources.len() == 1 {
+            sources.remove(0)
+        } else {
+            json!({ "materials": sources })
+        };
+        out["kind"] = json!("platform_material");
+        out["instructions"] = json!(if values.is_some() {
+            "Existing platform evidence is included verbatim. This is not a Human answer or approval; preserve the original task and Human gates."
+        } else {
+            "This is existing platform evidence, not a Human answer or approval. Read every chunk of every source through next_offset before judging it. Preserve the original task and Human gates."
+        });
+        out
+    }
+    /// The sources an earlier `rendered` input named. Empty for any other input.
+    pub fn from_rendered(input: &str) -> Vec<Self> {
+        let Ok(value) = serde_json::from_str::<Value>(input) else {
+            return vec![];
+        };
+        if value["kind"] != "platform_material" {
+            return vec![];
+        }
+        match value["materials"].as_array() {
+            Some(sources) => sources.iter().filter_map(Self::from_facts).collect(),
+            None => Self::from_facts(&value).into_iter().collect(),
+        }
+    }
+    fn from_facts(value: &Value) -> Option<Self> {
+        (value["read_tool"] == "workflow.outputs.read").then_some(())?;
+        Some(Self {
+            source_id: value["source_id"].as_str()?.into(),
+            pointer: value["pointer"].as_str()?.into(),
+            value_digest: value["value_digest"].as_str()?.into(),
+        })
     }
 }
 impl Engine {
@@ -102,18 +177,19 @@ impl Engine {
             version(&root.header),
         ])?;
         commit.witness(resources.reads.versions().iter().cloned())?;
-        let material = commit
-            .resolve_material_input_from(&root, &text(args, "input")?, &actor)?
-            .ok_or_else(|| err("blocked", "请求不属于可核对的原始平台材料"))?;
+        let materials =
+            commit.resolve_material_inputs_from(&root, &text(args, "input")?, &actor)?;
+        require(!materials.is_empty(), "请求不属于可核对的原始平台材料")?;
+        let reference = MaterialInput::references(&materials);
         let mut data = pending.data.clone();
         data["status"] = json!("withdrawn");
-        data["material_input_ref"] = json!(material.reference());
+        data["material_input_ref"] = json!(reference);
         data["resolution_reason"] = json!(reason);
         commit.replace_record(&selected, pending.clone(), data)?;
-        commit.new_record(record("workflow_material_transfer_resolution",pending.id.clone(),root.record.scope.clone(),"按维护指令撤回材料转交确认".into(),1,None,json!({"decision_id":pending.id,"material":material,"origin_actor":actor,"resolution":"withdrawn","reason":reason}),true),"material-transfer-resolution")?;
+        commit.new_record(record("workflow_material_transfer_resolution",pending.id.clone(),root.record.scope.clone(),"按维护指令撤回材料转交确认".into(),1,None,json!({"decision_id":pending.id,"materials":materials,"origin_actor":actor,"resolution":"withdrawn","reason":reason}),true),"material-transfer-resolution")?;
         commit.finish(
             fingerprint,
-            json!({"id":pending.id,"status":"withdrawn","material_input_ref":material.reference()}),
+            json!({"id":pending.id,"status":"withdrawn","material_input_ref":reference}),
         )
     }
     pub(crate) fn supplemental_material_read(
@@ -173,6 +249,22 @@ impl Engine {
         }
         Ok(None)
     }
+    /// The workflow an execution belongs to, also after a retry or rework replaced it.
+    pub(crate) fn execution_owner(&self, execution: &str) -> Result<(Option<Id>, ReadSet)> {
+        let owner = one(self.store.as_ref(), "workflow_execution_owner", execution)?;
+        let reads = ReadSet::new(vec![version(&owner)])?;
+        if let Some(raw) = &owner.value {
+            return Ok((Some(text(raw, "instance_id")?), reads));
+        }
+        let history = one(self.store.as_ref(), "workflow_history_source", execution)?;
+        let reads = reads.merge([version(&history)])?;
+        let instance = history
+            .value
+            .is_some()
+            .then(|| text(&restored(self, &history)?.data, "workflow_instance_id"))
+            .transpose()?;
+        Ok((instance, reads))
+    }
     pub(crate) fn workflow_material_source(
         &self,
         project: &str,
@@ -192,16 +284,9 @@ impl Engine {
         if row.r#type == "typed_material" {
             require(row.data["root_instance_id"] == root, "材料跨流程根")?;
         } else {
-            let execution = text(&row.data, "execution_id")?;
-            let owner = one(self.store.as_ref(), "workflow_execution_owner", &execution)?;
-            reads = reads.merge([version(&owner)])?;
-            let instance = if let Some(raw) = &owner.value {
-                text(raw, "instance_id")?
-            } else {
-                let history = one(self.store.as_ref(), "workflow_history_source", &execution)?;
-                reads = reads.merge([version(&history)])?;
-                text(&restored(self, &history)?.data, "workflow_instance_id")?
-            };
+            let (instance, owned) = self.execution_owner(&text(&row.data, "execution_id")?)?;
+            reads = reads.merge(owned.versions().iter().cloned())?;
+            let instance = instance.ok_or_else(|| err("not_found", "原平台事实缺失"))?;
             let run = one(self.store.as_ref(), "workflow_run_authority", &instance)?;
             reads = reads.merge([version(&run)])?;
             require(
@@ -219,35 +304,36 @@ impl Engine {
     }
 }
 impl WorkflowCommit<'_> {
-    pub(crate) fn resolve_material_input(
+    pub(crate) fn resolve_material_inputs(
         &mut self,
         root: &WorkflowHeaderFacts,
         input: &str,
-    ) -> Result<Option<MaterialInput>> {
+    ) -> Result<Vec<MaterialInput>> {
         let actor = self.context.actor().clone();
-        self.resolve_material_input_from(root, input, &actor)
+        self.resolve_material_inputs_from(root, input, &actor)
     }
-    pub(crate) fn resolve_material_input_from(
+    pub(crate) fn resolve_material_inputs_from(
         &mut self,
         root: &WorkflowHeaderFacts,
         input: &str,
         source_actor: &WorkflowActor,
-    ) -> Result<Option<MaterialInput>> {
-        if let Some(encoded) = input.strip_prefix(PREFIX) {
-            let reference: MaterialInput =
-                serde_json::from_str(encoded).map_err(|e| err("invalid_params", e.to_string()))?;
-            let (_, value, reads) = self.engine.workflow_material_source(
-                &root.instance.project_id,
-                &root.instance.root_instance_id,
-                &reference.source_id,
-                &reference.pointer,
-            )?;
-            require(
-                configuration_hash(&value) == reference.value_digest,
-                "原材料内容摘要不匹配",
-            )?;
-            self.witness(reads.versions().iter().cloned())?;
-            return Ok(Some(reference));
+    ) -> Result<Vec<MaterialInput>> {
+        if MaterialInput::is_reference(input) {
+            let references = MaterialInput::parse_all(input)?;
+            for reference in &references {
+                let (_, value, reads) = self.engine.workflow_material_source(
+                    &root.instance.project_id,
+                    &root.instance.root_instance_id,
+                    &reference.source_id,
+                    &reference.pointer,
+                )?;
+                require(
+                    configuration_hash(&value) == reference.value_digest,
+                    "原材料内容摘要不匹配",
+                )?;
+                self.witness(reads.versions().iter().cloned())?;
+            }
+            return Ok(references);
         }
         let WorkflowActor::Controller {
             controller_id,
@@ -256,7 +342,7 @@ impl WorkflowCommit<'_> {
             ..
         } = source_actor
         else {
-            return Ok(None);
+            return Ok(vec![]);
         };
         let (controller_id, session_id, epoch) =
             (controller_id.clone(), session_id.clone(), *epoch);
@@ -318,13 +404,13 @@ impl WorkflowCommit<'_> {
             )?;
             self.witness(reads.versions().iter().cloned())?;
             self.witness([version(&call)])?;
-            return Ok(Some(MaterialInput {
+            return Ok(vec![MaterialInput {
                 source_id: id,
                 pointer: pointer.into(),
                 value_digest: configuration_hash(&value),
-            }));
+            }]);
         }
-        Ok(None)
+        Ok(vec![])
     }
     pub(crate) fn grant_material_input(
         &mut self,
@@ -335,6 +421,6 @@ impl WorkflowCommit<'_> {
         self.new_record(record("workflow_material_input",next.id.clone(),resources.record.scope.clone(),"转交已有平台材料".into(),1,None,
             json!({"issuer":"kernel_platform","root_instance_id":resources.instance.root_instance_id,"instance_id":resources.record.id,
                 "execution_id":next.id,"execution_plan_revision_id":next.plan_revision_id,"contract_digest":next.contract_digest,"input_digest":next.input_digest,
-                "sequence":next.sequence,"material":reference,"actor":self.context.actor()}),true),"material-input")
+                "sequence":next.sequence,"material":reference,"actor":self.context.actor()}),true),&format!("material-input:{}",configuration_hash(&json!(reference))))
     }
 }

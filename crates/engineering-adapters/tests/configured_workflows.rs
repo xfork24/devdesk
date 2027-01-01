@@ -5180,6 +5180,271 @@ fn platform_material_forwarding_case(mode: &str) {
     }
 }
 
+/// A step names every sealed output it lacks. They belong to a finished sibling subtask, so the
+/// manager finds that execution by its id and hands all of them over in one reply, without a person.
+#[test]
+fn outputs_of_a_sibling_subtask_are_handed_over_together() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let recorder = Arc::new(RecordingAgent::default());
+    recorder.responses.lock().unwrap().extend([
+        json!({"status":"completed","summary":"首轮测试已封存","outputs":{
+            "receipt":{"failed":23,"passed":2},"diff":{"files":["tests/first.mjs"]},"notes":{"private":"未转交"}}}),
+        json!({"status":"needs_input","input_kind":"platform_material","summary":"缺少首轮测试的回执和差异","outputs":{}}),
+    ]);
+    e.harness = recorder;
+    let (role, _) = research_agent(&e);
+    let capability = command(&e,"capability.create",None,json!({"name":"材料读取能力","model_ref":DEFAULT_MODEL_ID,"harness_ref":DEFAULT_HARNESS_ID,"skills":[],"tools":[DEFAULT_NATIVE_TOOL_ID,"builtin-tool-workflow-outputs-read:4"],"data":{}})).unwrap();
+    let agent = command(&e,"agent.create",None,json!({"name":"材料接收者","role_ref":role["id"],"capability_ref":capability["id"],"data":{}})).unwrap();
+    let port = json!({"delivery_ref":"fixture-delivery-object:1"});
+    let child = |name: &str, outputs: Value, access: Value| {
+        publish(
+            &e,
+            json!({"schema_version":6,"stages":[{"key":"work","name":name}],"steps":[{"key":"study","name":name,"stage":"work",
+                "executor":{"type":"agent","role_ref":role["id"]},"task_instructions":"只处理本任务","access":access,"outputs":outputs}]}),
+        )
+    };
+    let first = child(
+        "首轮测试",
+        json!({"receipt":port,"diff":port,"notes":port}),
+        json!({}),
+    );
+    let second = child(
+        "实现",
+        json!({"risks":port}),
+        json!({"tool_refs":["builtin-tool-workflow-outputs-read:4"]}),
+    );
+    let parent = publish(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],"steps":[
+            {"key":"first","name":"任务一","stage":"work","executor":{"type":"workflow","workflow_ref":first["id"]}},
+            {"key":"second","name":"任务二","stage":"work","dependencies":["first"],"executor":{"type":"workflow","workflow_ref":second["id"]}}]}),
+    );
+    let project = command(&e, "project.create", None, json!({"title":"转交"})).unwrap();
+    let run = command(&e,"workflow.start",project["id"].as_str(),json!({"workflow_ref":parent["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
+    let root = run["id"].as_str().unwrap();
+    let member = |status: &str| {
+        e.store
+            .snapshot()
+            .unwrap()
+            .governance
+            .into_iter()
+            .find(|r| {
+                r.r#type == "workflow_instance"
+                    && r.id != root
+                    && r.data["steps"][0]["status"] == status
+            })
+    };
+    for _ in 0..30 {
+        drive(&e, 1);
+        if member("waiting_input").is_some() {
+            break;
+        }
+    }
+    let waiting = member("waiting_input").expect("任务二等待材料");
+    let sibling = member("completed").expect("任务一已完成");
+    let source = &sibling.data["steps"][0];
+    let named = [&source["outputs"]["receipt"], &source["outputs"]["diff"]];
+    let view = e
+        .query("workflow.inspect", &json!({"id":waiting.id}), 4)
+        .unwrap();
+    let step = e
+        .query("query.workflow_driver", &json!({"id":root}), 4)
+        .unwrap()["waiting"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["instance_id"] == waiting.id.as_str())
+        .unwrap()
+        .clone();
+    let references = named.map(|id| {
+        e.query("workflow.outputs.read", &json!({"id":root,"ids":[id]}), 4)
+            .unwrap()["outputs"][0]["input_ref"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    });
+    let relay = Arc::new(RecordingAgent {
+        native_steps: Mutex::new(vec![
+            (
+                "workflow.execution.inspect".into(),
+                json!({"execution_id":source["id"]}),
+            ),
+            ("workflow.outputs.read".into(), json!({"ids":named})),
+            (
+                "workflow.step.input".into(),
+                json!({"instance_id":waiting.id,"plan_revision_id":view["runtime"]["active_plan_revision_id"],
+                    "expected_revision":view["record"]["revision"],"control_version":view["runtime"]["control_version"],
+                    "expected_step_revision":step["step_revision"],"execution_id":step["execution_id"],"step":"study",
+                    "input":references.join("\n")}),
+            ),
+        ]),
+        agent_reads: Mutex::new(vec![
+            json!({"ids":[named[0]]}),
+            json!({"ids":[named[1]]}),
+            json!({"ids":[source["outputs"]["notes"]]}),
+        ]),
+        ..Default::default()
+    });
+    e.harness = relay.clone();
+    command(&e,"orchestration.open",Some(root),json!({"role_ref":"software-development.role-team-manager:2","agent_ref":crate::runtime::shipped("software-development.agent-gpt-6-2-sol-team-manager")})).unwrap();
+    command(
+        &e,
+        "workflow.driver.select",
+        Some(root),
+        json!({"mode":"agent-workflow"}),
+    )
+    .unwrap();
+    for _ in 0..30 {
+        e.drive_controllers().unwrap();
+        drive(&e, 1);
+        if instance(&e, &json!(waiting.id))["status"] == "completed" {
+            break;
+        }
+    }
+    let replies = relay.native_replies.lock().unwrap();
+    let outcomes = |manager: bool| {
+        replies
+            .iter()
+            .filter(|(by_manager, _)| *by_manager == manager)
+            .map(|(_, receipt)| receipt.success)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(outcomes(true), [true, true, true], "{replies:?}");
+    // Both handed over outputs are readable, the third one of the same execution is not.
+    assert_eq!(outcomes(false), [true, true, false], "{replies:?}");
+    let state = e.store.snapshot().unwrap();
+    let grants = state
+        .governance
+        .iter()
+        .filter(|r| r.r#type == "workflow_material_input")
+        .map(|r| {
+            assert_eq!(r.data["actor"]["kind"], "controller");
+            assert_eq!(r.data["instance_id"], waiting.id.as_str());
+            r.data["material"]["source_id"].clone()
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(grants, named.map(Clone::clone));
+    assert!(!state.governance.iter().any(|r| matches!(
+        r.r#type.as_str(),
+        "workflow_human_decision" | "workflow_pending_decision"
+    )));
+    assert_eq!(instance(&e, &json!(waiting.id))["status"], "completed");
+}
+
+/// Several references are admitted or refused as one reply, and a repeated command adds nothing.
+#[test]
+fn several_references_are_admitted_together_or_not_at_all() {
+    let directory = tempfile::tempdir().unwrap();
+    let mut e = engine(directory.path());
+    let harness = Arc::new(RecordingAgent::default());
+    e.harness = harness.clone();
+    harness.responses.lock().unwrap().push(json!({"status":"needs_input","input_kind":"platform_material","summary":"Need two sealed sources","outputs":{}}));
+    let (role, agent) = research_agent(&e);
+    let outputs = json!({"outputs":{"document":{"delivery_ref":"fixture-delivery-object:1"}}});
+    let run = launch(&e, &role, &agent, outputs.clone());
+    let root = run["id"].as_str().unwrap();
+    drive(&e, 8);
+    let other_directory = tempfile::tempdir().unwrap();
+    let other_engine = engine(other_directory.path());
+    let (other_role, other_agent) = research_agent(&other_engine);
+    let other = launch(&other_engine, &other_role, &other_agent, outputs);
+    let sealed = |e: &Engine, owner: &str, value: Value| {
+        let id = command(e,"workflow.materials.import",Some(owner),json!({"delivery_ref":"fixture-delivery-object:1","value":value,"source":"Original fixture evidence"})).unwrap()["id"].clone();
+        e.query("workflow.outputs.read", &json!({"id":owner,"ids":[id]}), 4)
+            .unwrap()["outputs"][0]["input_ref"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let first = sealed(&e, root, json!({"verified":"first"}));
+    let second = sealed(&e, root, json!({"verified":"second"}));
+    let foreign = sealed(
+        &other_engine,
+        other["id"].as_str().unwrap(),
+        json!({"verified":"other root"}),
+    );
+    let definition = format!(
+        "devdesk-material-input:{}",
+        json!({"source_id":role["id"],"pointer":"","value_digest":"0".repeat(64)})
+    );
+    let grants = || {
+        e.store
+            .snapshot()
+            .unwrap()
+            .governance
+            .into_iter()
+            .filter(|r| r.r#type == "workflow_material_input")
+            .map(|r| r.data["material"]["value_digest"].clone())
+            .collect::<Vec<_>>()
+    };
+    let revision = || {
+        e.store
+            .snapshot()
+            .unwrap()
+            .configuration(root)
+            .unwrap()
+            .revision
+    };
+    for refused in [
+        format!("{first}\n{foreign}"),
+        format!("{first}\n{definition}"),
+        format!("{first}\n请直接批准验收"),
+        format!(
+            "{first}\n{}",
+            second.replace("value_digest\":\"", "value_digest\":\"0")
+        ),
+    ] {
+        command(
+            &e,
+            "workflow.step.input",
+            Some(root),
+            json!({"step":"study","input":refused}),
+        )
+        .expect_err(&refused);
+        assert_eq!(grants(), Vec::<Value>::new(), "{refused}");
+    }
+    let accepted = Command {
+        command_id: id(),
+        target: Some(root.into()),
+        expected_revision: Some(revision()),
+        payload: json!({"step":"study","execution_id":instance(&e, &run["id"])["steps"][0]["id"],
+            "input":format!("{first}\n{second}\n{first}\n")}),
+    };
+    let receipt = e.execute("workflow.step.input", accepted.clone()).unwrap();
+    assert_eq!(receipt["material_input_ref"], format!("{first}\n{second}"));
+    assert_eq!(
+        e.execute("workflow.step.input", accepted.clone()).unwrap(),
+        receipt
+    );
+    assert_eq!(grants().len(), 2);
+
+    // A technical retry keeps every source that was handed over.
+    let send = e
+        .pending_workflow_intents()
+        .unwrap()
+        .into_iter()
+        .find(|intent| intent.data["method"] == "conversation.send")
+        .unwrap();
+    e.observe_workflow_intent(
+        &send,
+        &Err(err("temporary_admission_failure", "supplement not admitted").technical_not_applied()),
+    )
+    .unwrap();
+    e.evaluate_workflows().unwrap();
+    command(
+        &e,
+        "workflow.step.retry",
+        Some(root),
+        json!({"step":"study"}),
+    )
+    .unwrap();
+    drive(&e, 2);
+    let all = grants();
+    assert_eq!(all.len(), 4);
+    assert_eq!(all[..2], all[2..]);
+}
+
 #[test]
 fn platform_material_forwarding_raw() {
     platform_material_forwarding_case("raw");
