@@ -55,6 +55,8 @@ mod transactions;
 mod web;
 mod webhook;
 mod worker;
+#[cfg(test)]
+pub(crate) use api::view as request_view;
 use deployment::Role;
 use devdesk_adapters::{
     domain_packages::{DomainPackages, ServiceBundle},

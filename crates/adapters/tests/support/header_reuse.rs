@@ -2,7 +2,7 @@
 //! every event. An instance that did not change is not decoded again.
 use super::*;
 use devdesk_adapters::performance;
-use devdesk_core::extension_runtime::WorkflowHeaderFacts;
+use devdesk_core::extension_runtime::{WorkflowHeaderFacts, WorkflowResources};
 
 fn decoded(e: &Engine, root: &str) -> (WorkflowHeaderFacts, u64) {
     let trace = performance::Trace::start();
@@ -59,4 +59,40 @@ fn an_unchanged_workflow_is_decoded_once_and_every_change_is_seen() {
     let (other, _) = decoded(&e, &next);
     assert_eq!(other.record.id, next);
     assert_eq!(decoded(&e, &root).1 + decoded(&e, &next).1, 0);
+}
+
+/// Every platform call reads its step several times. The bodies of all steps come with it.
+#[test]
+fn a_call_shares_the_decoded_workflow_and_sees_every_change() {
+    let directory = tempfile::tempdir().unwrap();
+    let e = engine(directory.path());
+    let root = start(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],"steps":[
+        {"stage":"work","key":"write","name":"Write","executor":{"type":"agent","role_ref":"software-development.role-analyst:2"},
+         "task_instructions":"Write the report.","budget":{"timeout_seconds":600,"max_turns":1,"retry_limit":0},
+         "outputs":{"report":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
+    );
+    let (header, _) = decoded(&e, &root);
+    let step = header.instance.steps[0].id.clone();
+    let read = || WorkflowResources::read(e.store.as_ref(), &root, &step).unwrap();
+    let before = read();
+    assert!(std::sync::Arc::ptr_eq(&before.instance, &header.instance));
+    assert!(std::sync::Arc::ptr_eq(&before.record, &read().record));
+    assert_eq!(before.execution.status, StepExecutionStatus::Queued);
+
+    cmd(
+        &e,
+        "workflow.step.dispatch",
+        Some(&root),
+        json!({"step":"write"}),
+    )
+    .unwrap();
+    let after = read();
+    assert_eq!(after.execution.status, StepExecutionStatus::Running);
+    assert!(after.step.revision > before.step.revision);
+    assert_eq!(
+        json!(after.execution),
+        json!(decoded(&e, &root).0.instance.steps[0])
+    );
 }

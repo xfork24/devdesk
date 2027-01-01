@@ -4,6 +4,7 @@ use rusqlite::{OptionalExtension, params};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::{Read, Write};
 use std::os::unix::fs::FileExt;
+use std::sync::Arc;
 
 const KEY: &str = "$devdesk_project_payload_v1";
 const TEXT_PREFIX: &str = "\u{1d}devdesk-payload/v1:";
@@ -23,7 +24,7 @@ thread_local! {
 
 struct ResetFields {
     connection: PathBuf,
-    decoded: BTreeMap<Body, Value>,
+    decoded: BTreeMap<Body, Arc<Value>>,
     order: VecDeque<Body>,
     bytes: usize,
     limits: FieldLimits,
@@ -300,10 +301,16 @@ fn put_body(
     Ok(body)
 }
 
-fn read(conn: &Connection, body: &Body) -> Result<Vec<u8>> {
+/// Where a body is, and what its record says about it.
+struct Located {
+    root: PathBuf,
+    artifact: Option<Artifact>,
+}
+
+fn locate(conn: &Connection, body: &Body) -> Result<Located> {
     let root =
         project_storage::connection_root(conn).ok_or_else(|| err("storage", "项目正文目录缺失"))?;
-    let artifact: Option<Artifact> = body
+    let artifact = body
         .artifact
         .as_ref()
         .map(|id| {
@@ -314,54 +321,74 @@ fn read(conn: &Connection, body: &Body) -> Result<Vec<u8>> {
             Ok::<_, Error>(artifact)
         })
         .transpose()?;
-    let feature = feature_cache::connection_feature(conn);
-    let load = || -> Result<Option<Vec<u8>>> {
-        let _span = performance::Span::new("payload.io");
-        let bytes = if let Some(artifact) = &artifact {
-            let files = FileArtifacts::new(root.clone());
-            if feature.is_some() {
-                files.read_bound(conn, artifact)?
-            } else {
-                Some(files.read(artifact)?)
-            }
+    Ok(Located { root, artifact })
+}
+
+/// Reads a body from its file and checks it against its digest.
+fn load(conn: &Connection, body: &Body, at: &Located) -> Result<Option<Vec<u8>>> {
+    let _span = performance::Span::new("payload.io");
+    let bytes = if let Some(artifact) = &at.artifact {
+        let files = FileArtifacts::new(at.root.clone());
+        if feature_cache::connection_feature(conn).is_some() {
+            files.read_bound(conn, artifact)?
         } else {
-            match fs::read(object_path(&root, &body.sha256, false)?) {
-                Ok(bytes) => Some(bytes),
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                    packed(conn, &root, &body.sha256, body.bytes)?
-                }
-                Err(e) => return Err(storage(e)),
-            }
-        };
-        if let Some(bytes) = &bytes {
-            let _span = performance::Span::new("payload.verify");
-            verify(body, bytes)?;
+            Some(files.read(artifact)?)
         }
-        Ok(bytes)
-    };
-    let bytes = if let Some(feature) = feature {
-        feature_cache::cached_body(&root, feature, &body.sha256, body.bytes, load)?
     } else {
-        body_cache::checked(
-            &body_file(conn, &root, body, artifact.as_ref())?,
-            &body.sha256,
-            load,
-        )?
+        match fs::read(object_path(&at.root, &body.sha256, false)?) {
+            Ok(bytes) => Some(bytes),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                packed(conn, &at.root, &body.sha256, body.bytes)?
+            }
+            Err(e) => return Err(storage(e)),
+        }
     };
+    if let Some(bytes) = &bytes {
+        let _span = performance::Span::new("payload.verify");
+        verify(body, bytes)?;
+    }
+    Ok(bytes)
+}
+
+fn complete(body: &Body, bytes: Option<Vec<u8>>) -> Result<Vec<u8>> {
     let bytes = bytes.ok_or_else(|| err("storage", MISSING_BODY))?;
     require(bytes.len() == body.bytes, "项目正文长度与引用不符")?;
     Ok(bytes)
 }
 
+fn read(conn: &Connection, body: &Body) -> Result<Vec<u8>> {
+    let at = locate(conn, body)?;
+    let load = || load(conn, body, &at);
+    let bytes = if let Some(feature) = feature_cache::connection_feature(conn) {
+        feature_cache::cached_body(&at.root, feature, &body.sha256, body.bytes, load)?
+    } else {
+        body_cache::checked(&body_file(conn, body, &at)?, &body.sha256, load)?
+    };
+    complete(body, bytes)
+}
+
+fn read_json(conn: &Connection, body: &Body) -> Result<Arc<Value>> {
+    let parse = |bytes: Vec<u8>| -> Result<Value> {
+        let _span = performance::Span::new("payload.json_decode");
+        serde_json::from_slice(&bytes).map_err(storage)
+    };
+    if feature_cache::connection_feature(conn).is_some() {
+        return parse(read(conn, body)?).map(Arc::new);
+    }
+    let at = locate(conn, body)?;
+    body_cache::decoded(&body_file(conn, body, &at)?, &body.sha256, || {
+        parse(complete(body, load(conn, body, &at)?)?)
+    })
+}
+
 /// The file that holds a body now. Older bodies have moved from their own file into a pack.
 fn body_file(
     conn: &Connection,
-    root: &Path,
     body: &Body,
-    artifact: Option<&Artifact>,
+    Located { root, artifact }: &Located,
 ) -> Result<PathBuf> {
     if let Some(artifact) = artifact {
-        return FileArtifacts::new(root.to_owned()).checked_path(&artifact.relative_path);
+        return FileArtifacts::new(root.clone()).checked_path(&artifact.relative_path);
     }
     let own = object_path(root, &body.sha256, false)?;
     if own.exists() {
@@ -876,14 +903,10 @@ fn restore_field(conn: &Connection, value: &mut Value) -> Result<()> {
         });
         if let Some(decoded) = cached {
             performance::record("payload.reset_field_cache_hit", 0.0);
-            *value = decoded;
+            *value = owned(decoded);
             return Ok(());
         }
-        let bytes = read(conn, &body)?;
-        let decoded: Value = {
-            let _span = performance::Span::new("payload.json_decode");
-            serde_json::from_slice(&bytes).map_err(storage)?
-        };
+        let decoded = read_json(conn, &body)?;
         RESET_FIELDS.with_borrow_mut(|scope| {
             if let Some(cache) = scope.as_mut().filter(|cache| {
                 body.bytes <= cache.limits.field
@@ -903,9 +926,14 @@ fn restore_field(conn: &Connection, value: &mut Value) -> Result<()> {
                 cache.decoded.insert(body, decoded.clone());
             }
         });
-        *value = decoded;
+        *value = owned(decoded);
     }
     Ok(())
+}
+
+/// A reader owns what it gets. The last one takes the value instead of a copy.
+fn owned(value: Arc<Value>) -> Value {
+    Arc::try_unwrap(value).unwrap_or_else(|shared| (*shared).clone())
 }
 
 pub(super) fn decode_result(conn: &Connection, raw: &str) -> Result<Value> {
@@ -1477,7 +1505,7 @@ mod tests {
     }
 
     #[test]
-    fn an_observation_reads_each_body_once_and_the_next_one_reads_it_again() {
+    fn a_body_is_decoded_once_until_its_file_changes() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().canonicalize().unwrap();
         drop(SqliteStore::open(&root).unwrap());
@@ -1494,29 +1522,25 @@ mod tests {
         let reads = |report: &Value| report["spans"]["payload.json_decode"]["calls"].clone();
 
         let trace = performance::Trace::start();
+        let mut first = read().unwrap();
+        assert_eq!(first, original);
+        first["diff"] = json!("changed by its reader");
         assert_eq!(read().unwrap(), original);
-        assert_eq!(read().unwrap(), original);
-        assert_eq!(
-            reads(&trace.finish()),
-            2,
-            "outside a scope nothing decoded is kept"
-        );
-
-        let trace = performance::Trace::start();
         let scope = observation_bodies(&database);
         assert_eq!(read().unwrap(), original);
         drop(observation_bodies(&database));
         assert_eq!(read().unwrap(), original);
-        assert_eq!(reads(&trace.finish()), 1);
         drop(scope);
+        assert_eq!(reads(&trace.finish()), 1);
 
         let body: Body = serde_json::from_value(stored[KEY].clone()).unwrap();
-        fs::remove_file(object_path(&root, &body.sha256, false).unwrap()).unwrap();
+        let file = object_path(&root, &body.sha256, false).unwrap();
+        fs::remove_file(&file).unwrap();
+        assert!(read().is_err(), "the file is gone");
+        fs::write(&file, b"{}").unwrap();
+        assert!(read().is_err(), "the file is another one");
         let _next = observation_bodies(&database);
-        assert!(
-            read().is_err(),
-            "the next observation checks the file again"
-        );
+        assert!(read().is_err(), "also in an observation");
     }
 
     #[test]

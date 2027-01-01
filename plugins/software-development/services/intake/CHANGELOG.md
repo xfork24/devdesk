@@ -2,6 +2,7 @@
 
 ## v1
 
+- 2027-01-01：等人答复时，进度用 `awaiting` 写明等谁、问题和答复位置。团队在流程里提问时阶段显示“等待申请人答复”，这段等待不计时限。输入和输出不变。
 - 2026-12-31：使用标准 engineering-delivery:36、流程 feature-development:36 和 task-development:29。任务合入后整体评审不通过时，主管自行追加一轮修复。交付后在委托方环境里才能取得的验证列为试装验收项，不作为合入条件；研发自加的要求不能单独作为不放行的理由。输入和输出不变。
 - 2026-12-31：使用标准 engineering-delivery:35、流程 feature-development:35。任务计划可登记的文件数量不再设上限。输入和输出不变。
 - 2026-12-31：使用标准 engineering-delivery:34、流程 feature-development:34 和 task-development:28。任务计划要求每个任务自己从 Red 走到 Green，并写明平台回执由哪一步取得。输入和输出不变。

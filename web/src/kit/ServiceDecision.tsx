@@ -51,6 +51,28 @@ function fieldKind(schema: Row): "text" | "enum" | "map" | "json" {
   return "json";
 }
 
+const awaited: Record<string, string> = {
+  requester: "申请人",
+  reviewer: "评审人",
+  team: "负责团队",
+};
+
+/** A question that is answered outside this request. One that this request
+ * takes is its own form on the page. */
+export function ServiceAwaiting({ item }: { item: Row }) {
+  const awaiting = item.progress?.awaiting;
+  if (awaiting?.answer_at !== "team") return null;
+  return (
+    <section aria-label="待答复的问题" role="status">
+      <p>
+        正在等{awaited[awaiting.from] ?? "有关人员"}答复，答复位置：
+        {awaiting.where}
+      </p>
+      <blockquote>{awaiting.question}</blockquote>
+    </section>
+  );
+}
+
 export function ServiceProgress({ item }: { item: Row }) {
   const p = item.progress;
   if (!p?.model_revision) return null;

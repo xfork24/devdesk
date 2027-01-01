@@ -428,7 +428,6 @@ impl CommandTests {
         if recipe.runner == TestRunner::Mixed {
             result["parts"] = report_parts(log);
         }
-        result["report"] = json!(log);
         result["report_sha256"] = json!(format!("{:x}", Sha256::digest(log.as_bytes())));
         result["writer_revoked"] = json!(true);
         Ok(result)

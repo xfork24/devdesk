@@ -27,6 +27,7 @@ pub(super) struct StoreChanges {
     readers: Listeners,
     scheduler: Listeners,
     generation: std::sync::atomic::AtomicU64,
+    work: std::sync::atomic::AtomicU64,
 }
 impl StoreChanges {
     pub fn subscribe(&self, listener: Weak<dyn Fn() + Send + Sync>) {
@@ -38,9 +39,22 @@ impl StoreChanges {
     pub fn generation(&self) -> u64 {
         self.generation.load(std::sync::atomic::Ordering::Acquire)
     }
+    /// Moves only with what can change a workflow, its steps or its manager.
+    pub fn work(&self) -> u64 {
+        self.work.load(std::sync::atomic::Ordering::Acquire)
+    }
     pub fn notify(&self) {
+        self.work.fetch_add(1, std::sync::atomic::Ordering::Release);
+        self.notify_call();
+    }
+    /// There is something to carry out for an Agent, but its workflow stands where it stood.
+    pub fn notify_call(&self) {
         self.generation
             .fetch_add(1, std::sync::atomic::Ordering::Release);
+        self.notify_progress();
+    }
+    /// The scheduler looks again, but what it has already judged stays judged.
+    pub fn notify_progress(&self) {
         self.scheduler.notify();
         self.notify_readers();
     }

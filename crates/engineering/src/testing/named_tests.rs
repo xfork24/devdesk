@@ -87,8 +87,7 @@ fn rows(output: &str) -> Vec<Row> {
 /// 回归回执里每条用例的名称和结果，条数须与回执计数一致。运行器没有逐条打印，
 /// 或用例自己的输出混进了同样格式的行，都会对不上，这时不列。
 pub fn named_tests(receipt: &Value) -> Option<Vec<Value>> {
-    let output: String = receipt["report"]
-        .as_str()?
+    let output: String = super::report::output(receipt)?
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter(|event| event["devdesk_test_report"] == 1 && event["event"] == "diagnostic")
@@ -130,7 +129,7 @@ mod tests {
             .collect();
         let counts = json!({"tests":passed,"passed":passed,"failed":0});
         lines.push(json!({"devdesk_test_report":1,"event":"summary","counts":counts}).to_string());
-        json!({"report":lines.join("\n"),"counts":counts})
+        json!({"execution":{"stdout":lines.join("\n")},"counts":counts})
     }
 
     fn names(receipt: &Value) -> Vec<String> {

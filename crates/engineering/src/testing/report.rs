@@ -13,6 +13,11 @@ use sha2::{Digest, Sha256};
 pub(crate) struct Report;
 pub(crate) static REPORT: Report = Report;
 
+/// What the runner printed. The receipt keeps it once, with the command that printed it.
+pub(super) fn output(receipt: &Value) -> Option<&str> {
+    receipt["execution"]["stdout"].as_str()
+}
+
 fn red_without_assertion(arguments: &Value, receipt: &Value) -> bool {
     let counts = &receipt["counts"];
     arguments["expect_assertion_failure"] == true
@@ -127,7 +132,8 @@ impl Report {
     // Never infer Red from a failing exit status or from the model's report.
     fn measure(&self, arguments: &Value, r: &Value, red_trial: bool) -> Result<ReceiptAssessment> {
         let candidate = r["candidate"].as_str().unwrap_or_default();
-        let log = r["report"].as_str().unwrap_or_default();
+        let printed = output(r);
+        let log = printed.unwrap_or_default();
         let runner = &r["recipe"]["runner"];
         let digest = |id: &str| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit());
         let (observed, environment) = parse_recipe_report(
@@ -140,7 +146,7 @@ impl Report {
             r["origin"] == "external"
                 && r["writer_revoked"] == true
                 && (r["expected_failure"] == false || (red_trial && r["expected_failure"] == true))
-                && r["report"].is_string()
+                && printed.is_some()
                 && observed == r["counts"]
                 && (*runner != json!(super::TestRunner::Mixed) || r["parts"] == report_parts(log))
                 && matches!(candidate.len(), 40 | 64)
@@ -384,7 +390,7 @@ impl ReceiptVerifier for Report {
     }
     fn diagnostics(&self, value: &Value) -> Value {
         let mut details = Vec::new();
-        for line in value["report"].as_str().unwrap_or("").lines() {
+        for line in output(value).unwrap_or_default().lines() {
             let Ok(event) = serde_json::from_str::<Value>(line) else {
                 continue;
             };
@@ -418,7 +424,7 @@ fn environment_reason(receipt: &Value) -> String {
     if receipt["failure_type"] == "timeout" {
         return "测试运行超时。".into();
     }
-    let events = receipt["report"].as_str().unwrap_or_default().lines();
+    let events = output(receipt).unwrap_or_default().lines();
     let said = events
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter(|event| event["event"] == "fail")
@@ -522,7 +528,7 @@ mod tests {
             let summary = json!({"devdesk_test_report":1,"event":"summary","counts":r["counts"]});
             let log = format!("{failure}{summary}");
             r["report_sha256"] = json!(format!("{:x}", Sha256::digest(log.as_bytes())));
-            r["report"] = json!(log);
+            r["execution"] = json!({"stdout":log});
         };
         let mut r = json!({"candidate":candidate,"image_digest":format!("sha256:{}", "c".repeat(64)),
             "container_id":"b".repeat(64),"permissions":devdesk_domain::isolated_test_permissions(),
@@ -550,7 +556,7 @@ mod tests {
         }
         for key in [
             "candidate",
-            "report",
+            "execution",
             "report_sha256",
             "container_id",
             "image_digest",
@@ -592,7 +598,7 @@ mod tests {
         let summary = json!({"devdesk_test_report":1,"event":"summary","counts":{"tests":0}});
         let receipt = json!({"operation_id":"run","candidate":"c","status":"failed","origin":"external",
             "writer_revoked":true,"expected_failure":false,"exit_code":1,"failure_type":"environment",
-            "assertion_failed":false,"report":format!("{refused}\n{summary}")});
+            "assertion_failed":false,"execution":{"stdout":format!("{refused}\n{summary}")}});
         let args = json!({"workspace":{"revision":"c"}});
         let told = |receipt: &Value| {
             let failure = REPORT.execution_failure("run", &args, receipt).unwrap();
@@ -604,7 +610,7 @@ mod tests {
         slow["failure_type"] = json!("timeout");
         assert!(told(&slow).contains("测试运行超时"));
         let mut silent = receipt.clone();
-        silent["report"] = json!("");
+        silent["execution"]["stdout"] = json!("");
         assert!(!told(&silent).contains("原因："));
     }
     #[test]
@@ -623,7 +629,7 @@ mod tests {
                 "operation_id":"run","environment":"sandbox","permissions":devdesk_domain::isolated_test_permissions(),
                 "recipe":recipe,"origin":"external","writer_revoked":true,"exit_code":0,
                 "status":"succeeded","assertion_failed":false,"expected_failure":false,
-                "counts":counts,"report":log,"report_sha256":format!("{:x}",Sha256::digest(log.as_bytes()))});
+                "counts":counts,"execution":{"stdout":log},"report_sha256":format!("{:x}",Sha256::digest(log.as_bytes()))});
             let plan = json!({"Test":{"operation_id":"run","environment":"sandbox","origin":"external","candidate":candidate,"recipe":recipe,"test_base":base}});
             (args, r, plan)
         };
@@ -701,7 +707,7 @@ mod tests {
             json!({"devdesk_test_report":1,"event":"summary","counts":result["counts"]})
         );
         result["report_sha256"] = json!(format!("{:x}", Sha256::digest(log.as_bytes())));
-        result["report"] = json!(log);
+        result["execution"]["stdout"] = json!(log);
         assert_eq!(
             REPORT
                 .assess_planned(&red, &result, &red_plan)

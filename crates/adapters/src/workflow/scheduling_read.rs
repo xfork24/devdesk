@@ -77,11 +77,34 @@ pub(super) fn running(conn: &Connection) -> Result<usize> {
     conn.cached_row(RUNNING, [], |row| row.get(0))
         .map_err(crate::sqlite_storage)
 }
+/// Whether a delegated segment can go on, as the last reader found it. The answer depends on
+/// committed work alone, and it costs a look at every step of the run for each stopped segment.
+/// It stands while the work does, and for a second at most, like the other fallbacks.
+#[derive(Default)]
+pub(crate) struct SegmentMemo(std::sync::Mutex<Option<(u64, std::time::Instant, bool)>>);
+impl SegmentMemo {
+    /// `work` is the generation observed before the read transaction began.
+    fn answer(&self, work: u64, read: impl FnOnce() -> Result<bool>) -> Result<bool> {
+        let kept = *self.0.lock().map_err(storage)?;
+        if let Some((at, since, answer)) = kept
+            && at == work
+            && since.elapsed() < std::time::Duration::from_secs(1)
+        {
+            return Ok(answer);
+        }
+        let answer = read()?;
+        *self.0.lock().map_err(storage)? = Some((work, std::time::Instant::now(), answer));
+        Ok(answer)
+    }
+}
+type Segments<'a> = Option<(&'a SegmentMemo, u64)>;
+
 pub(super) fn pending(conn: &Connection) -> Result<bool> {
     stages(
         conn,
         &runtime_queries::utc_clock(),
         &StepFactsMemo::default(),
+        None,
         None,
     )
     .map(|stages| !stages.is_empty())
@@ -90,10 +113,10 @@ fn stages(
     conn: &Connection,
     clock: &ExecutionClockAnchor,
     memo: &StepFactsMemo,
+    segments: Segments<'_>,
     facts: Option<&str>,
 ) -> Result<Vec<devdesk_core::SchedulingStage>> {
     use devdesk_core::SchedulingStage as S;
-    let segments = runtime_queries::segments_pending_sql();
     let drivers = format!(
         "EXISTS(SELECT 1 FROM governance_records c WHERE c.type='workflow_driver' AND json_extract(c.data,'$.mode')='rust' AND {})",
         runtime_queries::DRIVER_WORK_PENDING,
@@ -138,16 +161,7 @@ fn stages(
             S::PlanChanges,
             "EXISTS(SELECT 1 FROM governance_records WHERE type='workflow_change' AND json_extract(data,'$.status') IN ('prepared','waiting_quiescence'))",
         ),
-        (S::Segments, segments.as_str()),
-        (S::Drivers, drivers.as_str()),
     ];
-    // Reuse one snapshot. Keep the small stage probes grouped; separately
-    // observe the two graph predicates on the indexed owner layout.
-    let (work, graphs) = work.split_at(if facts.is_some() {
-        work.len() - 2
-    } else {
-        work.len()
-    });
     let sql = format!(
         "SELECT {}",
         work.iter()
@@ -168,17 +182,29 @@ fn stages(
             .collect::<rusqlite::Result<Vec<_>>>()
     })?;
     drop(stage_scan);
-    for (stage, predicate) in graphs {
-        let _probe = performance::Span::new(if *stage == S::Drivers {
-            "scheduler.driver_predicate"
-        } else {
-            "scheduler.segment_predicate"
-        });
-        let sql = source_sql(format!("SELECT ({predicate})"), true);
-        if observed_row(conn, &sql, [], |r| r.get::<_, bool>(0))? {
-            ready.push(*stage);
-        }
+    let graph = |sql: String| {
+        observed_row(conn, &source_sql(sql, facts.is_some()), [], |r| {
+            r.get::<_, bool>(0)
+        })
+    };
+    let read_segments = || {
+        let _probe = performance::Span::new("scheduler.segment_predicate");
+        graph(format!(
+            "SELECT ({})",
+            runtime_queries::segments_pending_sql()
+        ))
+    };
+    if match segments {
+        Some((memo, work)) => memo.answer(work, read_segments)?,
+        None => read_segments()?,
+    } {
+        ready.push(S::Segments);
     }
+    let driver_scan = performance::Span::new("scheduler.driver_predicate");
+    if graph(format!("SELECT ({drivers})"))? {
+        ready.push(S::Drivers);
+    }
+    drop(driver_scan);
     for stage in &ready {
         match stage {
             S::Drivers => performance::record("scheduler.driver_candidate", 0.),
@@ -213,24 +239,26 @@ pub(super) fn hints_at(
     pool: &connection_pool::ConnectionPool,
     clock: &ExecutionClockAnchor,
     memo: &StepFactsMemo,
+    segments: Segments<'_>,
 ) -> Result<SchedulingHints> {
     let _span = performance::Span::new("read_model.scheduling_hints");
     if pool.owners().is_some() {
         let conn = pool.scoped_read(resource_commits::owners::ReadScope::Scheduling)?;
         let tx = connection_pool::read_transaction(&conn).map_err(storage)?;
         if let Some((facts, next)) = compact(&tx, clock.wall_ms)? {
-            let result = hints(&tx, clock, memo, Some(&facts), next)?;
+            let result = hints(&tx, clock, memo, segments, Some(&facts), next)?;
             tx.commit().map_err(storage)?;
             return Ok(result);
         }
         performance::record("scheduler.full_fallback", 0.);
     }
-    hints(&*pool.read()?, clock, memo, None, None)
+    hints(&*pool.read()?, clock, memo, segments, None, None)
 }
 fn hints(
     conn: &Connection,
     clock: &ExecutionClockAnchor,
     memo: &StepFactsMemo,
+    segments: Segments<'_>,
     facts: Option<&str>,
     next_wake_ms: Option<u64>,
 ) -> Result<SchedulingHints> {
@@ -243,7 +271,7 @@ fn hints(
         )
         .map_err(storage)?;
     let running_conversations = running(&tx)?;
-    let stages = stages(&tx, clock, memo, facts)?;
+    let stages = stages(&tx, clock, memo, segments, facts)?;
     // The full-snapshot path has no rollup. The cached hints still need the next timer,
     // because no durable event wakes this project then. This holds for a pending project
     // too: its stages may all wait for a commit.
@@ -364,6 +392,34 @@ fn fallback_clock_includes_provider_and_controller_deadlines() {
     }
 }
 
+/// A stopped segment is looked at again after work, not after every call of an Agent.
+#[test]
+fn the_answer_for_the_segments_stands_while_the_work_does() {
+    let reads = std::cell::Cell::new(0);
+    let read = |answer: bool| {
+        let reads = &reads;
+        move || {
+            reads.set(reads.get() + 1);
+            Ok(answer)
+        }
+    };
+    let memo = SegmentMemo::default();
+    assert!(!memo.answer(1, read(false)).unwrap());
+    assert!(!memo.answer(1, read(true)).unwrap());
+    assert_eq!(reads.get(), 1);
+    assert!(memo.answer(2, read(true)).unwrap(), "after other work");
+    assert!(memo.answer(3, || Err(err("storage", "busy"))).is_err());
+    assert!(!memo.answer(3, read(false)).unwrap());
+    // A signal that was missed is made up for within a second.
+    let (at, since, answer) = memo.0.lock().unwrap().unwrap();
+    let passed = since
+        .checked_sub(std::time::Duration::from_secs(1))
+        .unwrap();
+    *memo.0.lock().unwrap() = Some((at, passed, answer));
+    assert!(memo.answer(3, read(true)).unwrap());
+    assert_eq!(reads.get(), 4);
+}
+
 /// The driver of a run that waits for a person is always pending. The project still has to be
 /// read again when the next deadline passes.
 #[test]
@@ -381,7 +437,7 @@ fn a_pending_project_reports_its_next_deadline() {
         wall_ms: 100,
         ..runtime_queries::utc_clock()
     };
-    let hints = hints(&db, &clock, &StepFactsMemo::default(), None, None).unwrap();
+    let hints = hints(&db, &clock, &StepFactsMemo::default(), None, None, None).unwrap();
     assert_eq!(hints.stages, [devdesk_core::SchedulingStage::Drivers]);
     assert_eq!(hints.next_wake_ms, Some(300));
 }

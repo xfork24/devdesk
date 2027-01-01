@@ -296,7 +296,6 @@ export function DeliveryOutput({
               "environment",
               "failure_type",
               "counts",
-              "report",
             ]}
           />
         </>

@@ -468,7 +468,7 @@ pub(super) fn execution_outcome(conn: &Connection, project: &str, e: &Value) -> 
 }
 
 fn test_failure_summary(value: &Value) -> Option<Value> {
-    let report = value["report"].as_str()?;
+    let report = value["execution"]["stdout"].as_str()?;
     let mut assertions = 0;
     let mut environment = 0;
     let mut examples = Vec::new();

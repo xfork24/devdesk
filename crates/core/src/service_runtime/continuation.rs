@@ -114,6 +114,7 @@ pub fn reduce(
     require(r["status"] == "running", "服务调用已停止")?;
     let effect = &next["effect"];
     let plan = prepare(r, effect)?;
+    awaiting::check(&next["progress"])?;
     let mut candidate = r.clone();
     let row = &mut candidate;
     settle(row, next);
@@ -232,6 +233,27 @@ mod tests {
             .is_err()
         );
         assert_eq!(row, original);
+    }
+    #[test]
+    fn a_question_without_a_place_to_answer_it_is_not_progress() {
+        let original = request("one");
+        let scope = ExecutionScope::bind(&original).unwrap();
+        let step = |awaiting: Value| {
+            let mut row = original.clone();
+            let next = json!({"effect":{"kind":"workflow"},
+                "progress":{"stage":"等待申请人答复","awaiting":awaiting}});
+            let made = reduce(&scope, &mut row, &next, Facts::default(), 1, |_, _, _| {
+                Ok(Next::Progress)
+            });
+            (made.is_ok(), row)
+        };
+        let unclear = json!({"from":"requester","question":"以哪张表为准？","answer_at":"team"});
+        assert_eq!(step(unclear.clone()), (false, original.clone()));
+        let mut clear = unclear;
+        clear["where"] = json!("领域接入团队的主管页");
+        let (accepted, row) = step(clear.clone());
+        assert!(accepted);
+        assert_eq!(row["progress"]["awaiting"], clear);
     }
     #[test]
     fn independent_timer_recovery_cancellation_and_session_scope() {

@@ -50,7 +50,7 @@
 | `service.command` | 传同一资源、`expected_revision`、`command_id` 和 `input`。校验资源 Schema 后条件写入。重放同一命令返回原回执 |
 | 自带工作台的 `service.query/command` | 携带清单中声明的 `operation` 和 `input`。由 Web SDK 映射，Host 重新解析并执行原有会话和沙箱检查。外部凭据不能自由选择工作台底层 RPC |
 | `service.submit` | 传 `request_key`、`input`、有序 `files`，可选 `interaction_mode`。省略模式为 `none`，仅支持交互的服务须显式传 `interactive`。返回编号、冻结摘要、有效模式、游标及事件路径 |
-| `service.get`、`service.list_requests` | 单笔用 `request_id`。列表接受 `limit` 及返回的 `next_cursor` 作为 `cursor`。每笔包含 `status`、`revision`、`progress`、`interaction`、`files`、`result` 和 `error` |
+| `service.get`、`service.list_requests` | 单笔用 `request_id`。列表接受 `limit` 及返回的 `next_cursor` 作为 `cursor`。每笔包含 `status`、`revision`、`progress`、`interaction`、`files`、`result` 和 `error`。服务在等人答复时，`progress.awaiting` 写明等谁（`from`）、问题（`question`）和答复位置（`answer_at`）：`request` 表示用 `service.respond` 在本请求里答复，`team` 表示在 `where` 所写的团队页面答复。得到答复或请求结束后不再返回它 |
 | `service.interaction_link` | 传 `request_id`。返回待签请求在 Host 中的路径，见上文角色说明。只给请求方，不执行签署 |
 
 在项目、服务版本、组织、来源和主体范围内，重试提交应使用原来的请求键和同一份输入、模式、文件顺序。成功受理后断开 HTTP 不会取消任务。改动同键输入会收到 `idempotency_conflict`。更换服务版本会进入独立范围。

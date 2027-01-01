@@ -1,4 +1,8 @@
-import { ServiceDecision, ServiceProgress } from "./ServiceDecision";
+import {
+  ServiceAwaiting,
+  ServiceDecision,
+  ServiceProgress,
+} from "./ServiceDecision";
 import { RecordsReview, ResultView } from "./ServiceViews";
 import { ServiceFiles } from "./ServiceFiles";
 import {
@@ -373,6 +377,7 @@ function ServiceRequestList({
             平台正在重试当前步骤 · {item.last_step_error.message}
           </p>
         )}
+        <ServiceAwaiting item={item} />
         {prompt ? <ManagerTodo>{work}</ManagerTodo> : work}
         {showSubmission && (
           <>
@@ -498,6 +503,7 @@ function ServiceRequestList({
                 平台正在重试当前步骤 · {item.last_step_error.message}
               </p>
             )}
+            <ServiceAwaiting item={item} />
             <ServiceProgress item={item} />
             {work}
             <div className="actions">

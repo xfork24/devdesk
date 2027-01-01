@@ -17,8 +17,9 @@ function reportEvent(line: string): Row | undefined {
 }
 
 export function TestReport({ value }: { value: Row }) {
-  const report = typeof value.report === "string" ? value.report : "";
-  const events = report.split("\n").map(reportEvent);
+  const printed = value.execution?.stdout;
+  const output = typeof printed === "string" ? printed : "";
+  const events = output.split("\n").map(reportEvent);
   const cases = events.filter((event) =>
     ["fail", "pass", "skip"].includes(event?.event),
   );
@@ -97,13 +98,13 @@ export function TestReport({ value }: { value: Row }) {
           ))}
         </LazyDetails>
       )}
-      {report && (cases.length > 0 || diagnostics.length > 0) && (
+      {output && (cases.length > 0 || diagnostics.length > 0) && (
         <LazyDetails summary="查看原始测试日志">
-          <pre>{displayText(report)}</pre>
+          <pre>{displayText(output)}</pre>
         </LazyDetails>
       )}
-      {report && cases.length === 0 && diagnostics.length === 0 && (
-        <pre aria-label="原始测试日志">{displayText(report)}</pre>
+      {output && cases.length === 0 && diagnostics.length === 0 && (
+        <pre aria-label="原始测试日志">{displayText(output)}</pre>
       )}
     </section>
   );

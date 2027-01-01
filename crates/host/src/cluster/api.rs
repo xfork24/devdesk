@@ -474,7 +474,7 @@ pub(super) fn visible(mut snapshot: Value, role: &str) -> Value {
     snapshot
 }
 
-pub(super) fn view(r: &Value) -> Value {
+pub(crate) fn view(r: &Value) -> Value {
     let mut result = json!({"request_id":r["id"],"cursor":r["revision"],"files":r["files"].as_array().into_iter().flatten().filter(|f|kernel::offered(r,f)).map(metadata).collect::<Vec<_>>()});
     for k in [
         "status",
@@ -490,7 +490,6 @@ pub(super) fn view(r: &Value) -> Value {
         "last_step_error",
         "pending",
         "digest",
-        "progress",
         "tx_discrepancy",
         "saga_next",
         "settlement",
@@ -500,6 +499,7 @@ pub(super) fn view(r: &Value) -> Value {
     ] {
         result[k] = r[k].clone()
     }
+    result["progress"] = kernel::progress(r);
     result["handling"] = kernel::handling::shown(r, false);
     if let Some(items) = r["pending_transactions"].as_array() {
         result["pending_transactions"] = Value::Array(

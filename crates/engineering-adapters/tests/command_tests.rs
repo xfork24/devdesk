@@ -454,7 +454,8 @@ fn actual_node_red_green_environment_failure_and_stopped_receipts() {
             );
         }
         let raw = &result["execution"];
-        assert_eq!(raw["stdout"], result["report"]);
+        assert!(!raw["stdout"].as_str().unwrap().is_empty());
+        assert!(result.get("report").is_none(), "the output is kept once");
         assert_eq!(raw["exit_code"], result["exit_code"]);
         if body.contains("Expected missing implementation Red") {
             assert!(

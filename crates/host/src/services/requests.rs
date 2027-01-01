@@ -33,7 +33,6 @@ fn snapshot(r: &Value, a: &Access) -> Value {
         "version",
         "status",
         "interaction_mode",
-        "progress",
         "branches",
         "revision",
         "interaction",
@@ -49,6 +48,7 @@ fn snapshot(r: &Value, a: &Access) -> Value {
     ] {
         value[k] = r[k].clone();
     }
+    value["progress"] = kernel::progress(r);
     value["handling"] = kernel::handling::shown(r, true);
     if a.role == "requester"
         && r["trial_materials"].is_array()
@@ -418,4 +418,37 @@ pub(super) fn resource(
         &json!({"digest":hash(p),"receipt":result}),
     )?;
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A client reads a request the same way from a development Host and from a cluster.
+    #[test]
+    fn both_hosts_show_whom_a_request_waits_for() {
+        let access = Access {
+            organization: None,
+            subject: "u".into(),
+            owner: "u".into(),
+            role: "requester".into(),
+            scope: "s".into(),
+            source: "test".into(),
+            local: true,
+        };
+        let awaiting = json!({"from":"requester","question":"以哪张表为准？",
+            "answer_at":"team","where":"领域接入团队的主管页"});
+        let row = |status: &str| {
+            json!({"id":"r","revision":3,"status":status,"files":[],"contract":{},
+                "progress":{"stage":"等待申请人答复","awaiting":awaiting}})
+        };
+        let shown = |row: &Value| {
+            let own = snapshot(row, &access)["progress"].clone();
+            assert_eq!(own, crate::cluster::request_view(row)["progress"]);
+            own
+        };
+        assert_eq!(shown(&row("waiting_time"))["awaiting"], awaiting);
+        let ended = shown(&row("cancelled"));
+        assert_eq!(ended, json!({"stage":"等待申请人答复"}));
+    }
 }

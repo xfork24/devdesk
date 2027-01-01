@@ -17,6 +17,56 @@ pub(crate) fn session_actor_brief(
 }
 
 impl Engine {
+    /// What the steps of a run and of its child runs are asking a person right now. While a
+    /// manager still has to check whether a person is needed at all, the question stays inside
+    /// the team. Once the manager asks, its wording for the person counts, not the step's own.
+    pub fn workflow_open_questions(&self, root: &str) -> Result<Vec<String>> {
+        let mut questions = Vec::new();
+        let mut cursor = String::new();
+        loop {
+            let page = self.native_workflow_members(root, &cursor)?;
+            let Some(last) = page.last() else {
+                return Ok(questions);
+            };
+            cursor.clone_from(last);
+            for id in &page {
+                let run = crate::workflow_commits::WorkflowHeaderFacts::read(self, id)?;
+                for step in &run.instance.steps {
+                    if step.status == StepExecutionStatus::WaitingInput {
+                        questions.extend(self.open_question(&run, &step.id)?);
+                    }
+                }
+            }
+        }
+    }
+
+    fn open_question(
+        &self,
+        run: &crate::workflow_commits::WorkflowHeaderFacts,
+        step: &str,
+    ) -> Result<Option<String>> {
+        let resources = run.step(self, step)?;
+        let execution = &resources.execution;
+        if execution.status != StepExecutionStatus::WaitingInput
+            || !self.native_step_readiness(run, &resources)?["recovery"].is_null()
+        {
+            return Ok(None);
+        }
+        let decisions =
+            crate::platform_facts::one(self.store.as_ref(), "workflow_step_decisions", step)?;
+        let asked = decisions
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|row| &row["data"]["request"])
+            .find(|request| request["operation"] == "workflow.step.input")
+            .and_then(|request| request["interaction"]["requested_action"].as_str());
+        let question = asked.unwrap_or(&execution.reason).trim();
+        Ok((!question.is_empty()).then(|| question.to_owned()))
+    }
+
     pub(crate) fn workflow_instance_detail(&self, p: &Value) -> Result<Value> {
         if p["view"] == "reason" {
             crate::read_models::fields(p, &["project_id", "id", "execution_id", "view"])?;

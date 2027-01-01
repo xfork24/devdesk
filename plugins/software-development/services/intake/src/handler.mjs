@@ -5,12 +5,13 @@ function intake({ input, files, receipt, state, request_id }) {
   const advance = (phase, effect, stage) => ({ state:{phase}, effect,progress:{stage,title:input.title} });
   if (!state) {
     const question = "请明确本次研发范围与可验证的验收条件。";
-    return advance("create", {
+    const asked=advance("create", {
       kind:"interaction",role:"reviewer",actions:["confirm"],
       data:{title:input.title,request:input.request,question},
       schema:{type:"object",required:["clarification"],additionalProperties:false,
         properties:{clarification:{type:"string",pattern:"\\S",maxLength:1600}}},
     },"核对范围");
+    return {...asked,progress:{...asked.progress,awaiting:{from:"reviewer",question,answer_at:"request"}}};
   }
   if (state.phase === "create") {
     const materials = files.map(({file_id,...ref})=>ref);
@@ -37,8 +38,12 @@ function intake({ input, files, receipt, state, request_id }) {
     // A failed step is reopened by the team; only a cancelled or finished run ends the request.
     if (["cancelled","completed"].includes(receipt.status))
       return advance("end",{kind:"fail",message:"本次执行已结束，未取得有效签署和交付"},"研发中断");
-    return {state:{...state,phase:"poll"},effect:{kind:"wait",until:"workflow",seconds:60},
-      progress:{stage:receipt.status==="failed"?"有步骤没有完成，等待团队处理":"等待真实设计评审",title:input.title,workflow_status:receipt.status}};
+    // The team asks in its own workflow and takes the answer there.
+    const question=receipt.questions?.join("\n");
+    const stage=question?"等待申请人答复":receipt.status==="failed"?"有步骤没有完成，等待团队处理":"等待真实设计评审";
+    return {state:{...state,phase:"poll"},effect:{kind:"wait",until:"workflow",seconds:60,...(question&&{person:true})},
+      progress:{stage,title:input.title,workflow_status:receipt.status,
+        ...(question&&{awaiting:{from:"requester",question,answer_at:"team",where:"研发团队的主管页"}})}};
   }
   if(state.phase==="poll")return poll();
   if(state.phase!=="file" || !receipt.file_id)throw Error("缺少交付回执");

@@ -1,5 +1,10 @@
 //! Actual workflow resources, with independent native step/header epochs.
-use crate::{concurrency::*, tool_calls::WorkflowToolAuthority, *};
+use crate::{
+    concurrency::*,
+    tool_calls::WorkflowToolAuthority,
+    workflow_commits::{decoded, is_header_of},
+    *,
+};
 
 pub fn version(row: &ResourceSnapshot) -> ResourceVersion {
     ResourceVersion {
@@ -44,37 +49,30 @@ impl WorkflowResources {
             rows.len() == 3 && rows.iter().zip(&keys).all(|(r, k)| &r.resource == k),
             "步骤与流程头事实不完整",
         )?;
-        let raw = ConfigurationRecord::from_storage(
-            rows[0]
-                .value
-                .clone()
-                .ok_or_else(|| err("not_found", "原流程不存在"))?,
-        )?;
-        require(
-            raw.r#type == "workflow_instance"
-                && raw.scope.project_id() == store.project_id().as_deref(),
-            "原流程不属于此项目库",
-        )?;
+        let raw = rows[0]
+            .value
+            .as_ref()
+            .ok_or_else(|| err("not_found", "原流程不存在"))?;
         let selected = rows[2]
             .value
             .as_ref()
             .ok_or_else(|| err("not_found", "原步骤不存在或已替换"))?;
-        let mut header = raw.data.clone();
-        header
-            .as_object_mut()
-            .ok_or_else(|| err("storage", "流程头结构无效"))?
-            .remove("steps");
         require(
-            rows[1].value.as_ref() == Some(&header)
-                && raw.data["steps"]
+            rows[1]
+                .value
+                .as_ref()
+                .is_some_and(|header| is_header_of(header, &raw["data"]))
+                && raw["data"]["steps"]
                     .as_array()
                     .is_some_and(|s| s.iter().any(|s| s == selected)),
             "流程头与步骤不属于同一已提交事实",
         )?;
-        let record: ConfigurationRecord =
-            serde_json::from_value(store.restore_runtime_record(&raw.to_storage())?)
-                .map_err(|e| err("storage", e.to_string()))?;
-        let instance: ConfiguredWorkflowInstance = record.decode()?;
+        let (record, instance) = decoded(store, raw)?;
+        require(
+            record.r#type == "workflow_instance"
+                && record.scope.project_id() == store.project_id().as_deref(),
+            "原流程不属于此项目库",
+        )?;
         let execution = instance
             .steps
             .iter()
@@ -122,8 +120,8 @@ impl WorkflowResources {
             }
         }
         Ok(Self {
-            record: Arc::new(record),
-            instance: Arc::new(instance),
+            record,
+            instance,
             header: rows[1].clone(),
             execution,
             step: rows[2].clone(),
