@@ -184,7 +184,7 @@ impl Workspace {
     }
 
     /// The whole data root of a Host, with another provider behind it.
-    #[cfg(test)]
+    #[cfg(all(test, feature = "builtin-engineering"))]
     pub fn open_data_root(data: &Path, adapters: ports::ExecutionAdapters) -> Result<Arc<Self>> {
         Self::open_core(&data.join("core"), data, adapters)
     }
