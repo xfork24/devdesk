@@ -1,0 +1,17 @@
+{
+  "service": {"min_files": 0, "max_files": 2, "modes": ["none", "interactive"]},
+  "uploads": [
+    {"material_id": "original-1", "name": "readings.csv", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    {"material_id": "original-2", "name": "readings.csv", "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+  ],
+  "cases": [
+    {"name": "zero attachments", "first": [], "positive": [], "matches": true},
+    {"name": "optional first order includes attachments", "first": [0], "positive": [], "matches": false},
+    {"name": "matching originals in order", "first": [0, 1], "positive": [0, 1], "matches": true},
+    {"name": "reordered originals", "first": [0, 1], "positive": [1, 0], "matches": false},
+    {"name": "same name with other sealed content", "first": [0], "positive": [1], "matches": false},
+    {"name": "changed business input", "first": [0], "positive": [0], "other_input": true, "matches": false},
+    {"name": "separate service entry", "first": [0], "positive": [0], "entry": true, "matches": false},
+    {"name": "contradictory legacy digest", "first": [0], "positive": [0], "legacy": true, "matches": false}
+  ]
+}

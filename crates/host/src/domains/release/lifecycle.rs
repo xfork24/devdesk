@@ -146,10 +146,11 @@ pub(in crate::domains) fn lint_delivery(
     if !managed_steps(steps) || !definition_check::applies(value) {
         return review_issues(engine, resources, value);
     }
-    Ok(definition_check::issues(
+    Ok(definition_check::checked_issues(
+        engine,
+        &resources.instance.project_id,
         steps,
-        &resources.execution.step,
-        &resources.execution.inputs,
+        &resources.execution,
         value,
     ))
 }
@@ -175,10 +176,11 @@ pub(in crate::domains) fn result_facts(
     }
     Ok(Some(design_facts(
         value,
-        &definition_check::issues(
+        &definition_check::checked_issues(
+            engine,
+            &resources.instance.project_id,
             steps,
-            &resources.execution.step,
-            &resources.execution.inputs,
+            &resources.execution,
             value,
         ),
     )))
@@ -1129,7 +1131,10 @@ pub(super) fn check_trial(engine: &Engine, candidate: &Value, definition: &Value
             require(
                 material.project_id == sample.project_id
                     && material.purpose == "trial"
-                    && row["actual"][field]["sha256"] == material.sha256,
+                    && row["workbook_products"]
+                        .get(field)
+                        .unwrap_or(&row["actual"][field])["sha256"]
+                        == material.sha256,
                 "试装成品与验收回执不一致",
             )?;
             material.verify(&engine.read_material(&material)?)?;
@@ -1273,8 +1278,20 @@ fn trial(archive: &std::path::Path, definition: &Value, capture: bool) -> Result
     if let Some(endpoint) = crate::material_processor::docker_endpoint() {
         cmd.env("DOCKER_HOST", endpoint);
     }
+    let mut verification = definition["verification"].clone();
+    if let Some(sources) = verification
+        .get_mut("first")
+        .and_then(|first| first.get_mut("workbook_sources"))
+        .and_then(Value::as_object_mut)
+    {
+        for source in sources.values_mut().filter_map(Value::as_object_mut) {
+            source.retain(|key, _| {
+                matches!(key.as_str(), "case_index" | "kind" | "service" | "version")
+            });
+        }
+    }
     let request = json!({"archive":archive,"capture":capture,"host":std::env::current_exe().map_err(storage)?,
-        "domain":definition["blueprint"]["domain"],"verification":definition["verification"]});
+        "domain":definition["blueprint"]["domain"],"verification":verification});
     let reply: Value = serde_json::from_slice(&crate::material_processor::execute_with_timeout(
         cmd,
         serde_json::to_vec(&request).map_err(storage)?,
@@ -1483,12 +1500,31 @@ pub(super) fn prepare(
             packages.check_business_successor(change, &bytes)?;
         }
     }
-    let compare = || match &criteria {
-        Some(criteria) => super::service_trial::contract(
+    let sources = plan["first"]["workbook_sources"].as_object();
+    let pinned_manifest = if let (Some(sources), Some(criteria)) = (sources, criteria.as_ref()) {
+        let manifest = packages.service_manifest_against(&bytes, criteria)?;
+        for (field, source) in sources
+            .iter()
+            .filter(|(_, source)| source["kind"] == "generated")
+        {
+            let id = format!("{}:{}", text(source, "service")?, source["version"]);
+            Rule::E4.require(
+                manifest["service_digests"][&id]["code_sha256"]
+                    == source["basis"]["service_source"],
+                format!("H2 工作簿 {field} 的候选生成路径与已签版本不同，请重新绑定并签署"),
+            )?;
+        }
+        Some(manifest)
+    } else {
+        None
+    };
+    let compare = || match (&criteria, &pinned_manifest) {
+        (Some(criteria), Some(manifest)) => super::service_trial::contract(manifest, criteria),
+        (Some(criteria), None) => super::service_trial::contract(
             &packages.service_manifest_against(&bytes, criteria)?,
             criteria,
         ),
-        None => Ok(()),
+        (None, _) => Ok(()),
     };
     let delegated_criteria = criteria.as_ref().filter(|_| artifact.is_some());
     let (signed, retests) = retests::effective(engine, &proof, &definition)?;
@@ -1603,21 +1639,31 @@ pub(super) fn prepare(
         } else {
             case["expected"].as_object().cloned().unwrap_or_default()
         };
-        let signed = expected
+        let signed: Vec<_> = expected
             .iter()
-            .filter_map(|(key, value)| value.get("$sha256").map(|v| (key, v)));
-        for (key, value) in signed {
+            .filter_map(|(key, value)| {
+                let workbooks = super::service_trial::workbook_product(row, key);
+                if value.get("$workbook").is_some() && workbooks.is_object() {
+                    Some((key.clone(), workbooks.clone(), workbooks["sha256"].clone()))
+                } else {
+                    value
+                        .get("$sha256")
+                        .map(|sha| (key.clone(), row["actual"][key].clone(), sha.clone()))
+                }
+            })
+            .collect();
+        for (key, product, value) in signed {
             let sha = value
                 .as_str()
                 .ok_or_else(|| err("invalid_params", "试装文件摘要无效"))?;
             require(
-                is_digest(sha) && row["actual"][key]["sha256"] == sha,
+                is_digest(sha) && product["sha256"] == sha,
                 "试装成品摘要与签署不同",
             )?;
             let source = scratch.path().join("products").join(sha);
             let data = fs::read(source).map_err(storage)?;
             require(MaterialRef::digest(&data) == sha, "试装文件与签署摘要不同")?;
-            let name = text(&row["actual"][key], "name")?;
+            let name = text(&product, "name")?;
             let reference = engine.seal_material(project, name, "trial", &data)?;
             row["products"][key] = json!(reference);
         }

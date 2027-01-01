@@ -389,6 +389,8 @@ impl Facts<'_> {
     }
 
     fn downloads(&self) -> Finding {
+        super::service_trial::bound_workbooks(self.plan, self.trial(), false)
+            .map_err(|error| error.message)?;
         let mut read = Vec::new();
         for (row, case) in self.public() {
             for (field, want) in signed_files(&case["expected"]) {

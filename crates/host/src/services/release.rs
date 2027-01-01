@@ -365,8 +365,13 @@ pub(super) fn needs_readback(tx: &Tx<'_>, a: &Access, r: &Value) -> Result<bool>
 fn received(tx: &Tx<'_>, a: &Access, r: &Value, file: Option<&Value>) -> Result<()> {
     if let Some(key) = receipt_key(tx, a, r, file)? {
         let id = file.map(|f| &f["file_id"]).unwrap_or(&Value::Null);
-        tx.put("pilot_received",&key,&json!({"owner":a.owner,"request_id":r["id"],"at":now(),
-            "file_id":id,"sha256":file.map(|f|&f["reference"]["sha256"]),"result":hash(&r["result"])}))?;
+        tx.put(
+            "pilot_received",
+            &key,
+            &json!({"owner":a.owner,"request_id":r["id"],"at":now(),
+            "file_id":id,"sha256":file.map(|f|&f["reference"]["sha256"]),
+            "revision":file.map(|f|&f["reference"]["revision"]),"result":hash(&r["result"])}),
+        )?;
     }
     Ok(())
 }
@@ -643,6 +648,19 @@ fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<
             "首单动态成品必须按已审字段交付",
         )?;
     }
+    if let Some(sources) = expected["workbook_sources"].as_object() {
+        require(
+            trial["archive_sha256"] == job["installed_digest"],
+            "首单工作簿来源的试装候选与发布版本不符，请重新核对 H2",
+        )?;
+        for field in sources.keys() {
+            require(
+                fields.get(field).is_some_and(|v| v["$sha256"].is_string())
+                    && !r["result"][field].is_null(),
+                format!("首单工作簿 {field} 缺少 H2 摘要或正式结果字段，请补取"),
+            )?;
+        }
+    }
     for (field, value) in &fields {
         if let Some(sha) = value["$sha256"].as_str() {
             let file = r["files"]
@@ -656,13 +674,23 @@ fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<
                             || r["result"][field] == f["file_id"]
                             || r["result"][field]["file_id"] == f["file_id"])
                 })
-                .ok_or_else(|| err("invalid_params", "首单未交付约定的文件"))?;
+                .ok_or_else(|| {
+                    err(
+                        "invalid_params",
+                        format!(
+                            "首单工作簿或文件 {field} 的正式取件与约定摘要不符，请核对实际文件"
+                        ),
+                    )
+                })?;
             let Some(download) = receipt(&file["file_id"])? else {
                 return Ok(None);
             };
             require(
-                download["owner"] == channel["owner"] && download["sha256"] == sha,
-                "试点下载凭证不符",
+                download["owner"] == channel["owner"]
+                    && download["sha256"] == sha
+                    && (expected["workbook_sources"].get(field).is_none()
+                        || download["revision"] == file["reference"]["revision"]),
+                format!("首单文件 {field} 的正式下载凭证不符，请按当前文件修订重新取件"),
             )?;
             downloads.push(download);
         } else {

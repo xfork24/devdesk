@@ -10,6 +10,56 @@ fn count(value: &Value) -> u64 {
     value.as_u64().unwrap_or(0)
 }
 
+/// A malformed or contradictory upload list cannot identify a public case.
+pub(super) fn uploads(case: &Value) -> Option<Vec<(&Value, &Value, &Value)>> {
+    let files = match case.get("files") {
+        None => &[][..],
+        Some(v) => v.as_array()?.as_slice(),
+    };
+    let mut result = Vec::with_capacity(files.len());
+    for file in files {
+        if !file["sha256"].as_str().is_some_and(is_digest)
+            || !file["name"].as_str().is_some_and(|s| !s.is_empty())
+        {
+            return None;
+        }
+        result.push((&file["material_id"], &file["name"], &file["sha256"]));
+    }
+    if let Some(old) = case.get("file_sha256")
+        && !old.as_array().is_some_and(|old| {
+            old.len() == result.len() && old.iter().zip(&result).all(|(sha, f)| sha == f.2)
+        })
+    {
+        return None;
+    }
+    Some(result)
+}
+
+pub(super) fn same_first(first: &Value, sample: &Value) -> bool {
+    sample["kind"] == "positive"
+        && sample.get("entry").is_none()
+        && first["input"].is_object()
+        && sample["input"] == first["input"]
+        && uploads(first).is_some_and(|files| uploads(sample).as_ref() == Some(&files))
+}
+
+pub(super) fn mode<'a>(case: &'a Value, modes: &'a Value) -> &'a str {
+    case["interaction_mode"].as_str().unwrap_or_else(|| {
+        let supports = |mode| {
+            modes
+                .as_array()
+                .is_some_and(|m| m.iter().any(|v| v == mode))
+        };
+        if supports("interactive") && case["responses"].as_array().is_some_and(|r| !r.is_empty()) {
+            "interactive"
+        } else if supports("none") {
+            "none"
+        } else {
+            modes[0].as_str().unwrap_or("none")
+        }
+    })
+}
+
 fn cases(verification: &Value) -> impl Iterator<Item = (String, &Value)> {
     verification["cases"]
         .as_array()
@@ -85,6 +135,14 @@ pub(super) fn check(definition: &Value) -> Result<()> {
                 return Rule::S10.require(false, format!("验收用例 {label} 的 files 必须是数组"));
             }
         };
+        if case.get("file_sha256").is_some() && case.get("files").is_some() {
+            Rule::S10.require(
+                uploads(case).is_some(),
+                format!(
+                    "验收用例 {label} 的 file_sha256 须与 files 的有序摘要一致，请重新绑定原件"
+                ),
+            )?;
+        }
         let n = files.len() as u64;
         Rule::S10.require(
             n >= min && n <= max,
@@ -187,6 +245,7 @@ pub(super) fn resolve_public(
 /// form the SDK trial runner uploads (`name`, `sha256`, `content_base64`).
 pub(super) fn resolve(engine: &Engine, project: &str, verification: &Value) -> Result<Value> {
     let mut out = verification.clone();
+    let bound = verification["first"]["workbook_sources"].is_object();
     let read = |files: &Value| -> Result<Value> {
         let mut resolved = Vec::new();
         for file in files.as_array().into_iter().flatten() {
@@ -200,8 +259,12 @@ pub(super) fn resolve(engine: &Engine, project: &str, verification: &Value) -> R
                 "验收用例文件与已封存材料不符",
             )?;
             let bytes = engine.read_material(&reference)?;
-            resolved.push(json!({"name": file["name"], "sha256": reference.sha256,
-                "content_base64": STANDARD.encode(bytes)}));
+            let mut input = json!({"name": file["name"], "sha256": reference.sha256,
+                "content_base64": STANDARD.encode(bytes)});
+            if bound {
+                input["material_id"] = json!(reference.material_id);
+            }
+            resolved.push(input);
         }
         Ok(json!(resolved))
     };
@@ -243,6 +306,43 @@ mod tests {
             "verification":{"kind":"service","first":{"input":{},"expected":{},"files":files.clone()},
                 "cases":[{"kind":"positive","input":{},"expected":{},"files":files},
                          {"kind":"negative","input":{},"expected":{},"reason":"x","files":negative}]}})
+    }
+
+    #[test]
+    fn shared_first_workbook_source_vectors_match() {
+        let vectors: Value = serde_json::from_str(include_str!(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../tests/fixtures/signed-workbook-sources.json"
+        )))
+        .unwrap();
+        for case in vectors["cases"].as_array().unwrap() {
+            let files = |key: &str| {
+                case[key]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|position| &vectors["uploads"][position.as_u64().unwrap() as usize])
+                    .collect::<Vec<_>>()
+            };
+            let mut first = json!({"input":{"n":1}, "files":files("first")});
+            let mut positive =
+                json!({"kind":"positive", "input":{"n":1}, "files":files("positive")});
+            if case["other_input"] == true {
+                positive["input"]["n"] = json!(2);
+            }
+            if case["entry"] == true {
+                positive["entry"] = json!({"service":"elsewhere"});
+            }
+            if case["legacy"] == true {
+                first["file_sha256"] = json!([vectors["uploads"][1]["sha256"]]);
+            }
+            assert_eq!(
+                same_first(&first, &positive),
+                case["matches"] == true,
+                "{}",
+                case["name"]
+            );
+        }
     }
 
     #[test]

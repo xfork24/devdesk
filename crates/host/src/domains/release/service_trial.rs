@@ -300,12 +300,8 @@ fn changed_untouched(manifest: &Value, want: &Value) -> Vec<String> {
 
 fn first_sample(plan: &Value, sample: &Value) -> bool {
     let first = &plan["first"];
-    sample["kind"] == "positive"
-        && sample.get("entry").is_none()
-        && first["input"].is_object()
-        && sample["input"] == first["input"]
-        && first["file_sha256"].as_array().is_none_or(Vec::is_empty)
-        && sample["files"].as_array().is_none_or(Vec::is_empty)
+    super::case_files::same_first(first, sample)
+        && super::case_files::uploads(first).is_some_and(|files| files.is_empty())
 }
 
 // Seal and verify the same fields, even when a digest was specified only
@@ -333,6 +329,72 @@ pub(super) fn case_fields(
     Ok(fields)
 }
 
+/// A bound workbook keeps its signed cell expectation and its separately
+/// downloaded file fact. Use the latter when sealing bytes or comparing hashes.
+pub(super) fn workbook_product<'a>(row: &'a Value, field: &str) -> &'a Value {
+    &row["workbook_products"][field]
+}
+
+pub(super) fn bound_workbooks(
+    plan: &Value,
+    trial: &Value,
+    sealed: bool,
+) -> Result<serde_json::Map<String, Value>> {
+    let first = &plan["first"];
+    let mut dynamic = serde_json::Map::new();
+    for (field, source) in first["workbook_sources"].as_object().into_iter().flatten() {
+        let error = |why: &str| Rule::E4.issue(format!("H2 工作簿 {field} {why}"));
+        let index = source["case_index"]
+            .as_u64()
+            .and_then(|i| usize::try_from(i).ok())
+            .ok_or_else(|| err("invalid_params", error("正例引用无效，请重新绑定")))?;
+        let row = &trial["cases"][index];
+        let sample = &plan["cases"][index];
+        let product = workbook_product(row, field);
+        let sha = &product["sha256"];
+        let uploads = super::case_files::uploads(first).unwrap_or_default();
+        Rule::E4.require(
+            !uploads.is_empty()
+                && super::case_files::same_first(first, sample)
+                && source["service"] == plan["service"] && source["version"] == plan["version"]
+                && row["service"] == source["service"] && row["version"] == source["version"]
+                && row["input"] == first["input"] && row["digest"] == trial["archive_sha256"]
+                && row["project"] == trial["project"] && row["kind"] == "positive"
+                && row["status"] == "completed" && row["passed"] == true
+                && row["request_id"].as_str().is_some_and(|id| !id.is_empty())
+                && row["input_sha256"] == json!(uploads.iter().map(|f| f.2).collect::<Vec<_>>())
+                && row["operations"].as_array().is_some_and(|ops| ops.iter().any(|op| op == "service.file"))
+                && sample["expected"][field]["$workbook"].is_object()
+                && row["actual"][field] == sample["expected"][field]
+                && product["kind"] == "final" && product["file_id"].as_str().is_some_and(|id| !id.is_empty())
+                && product["revision"].as_u64().is_some_and(|revision| revision > 0)
+                && sha.as_str().is_some_and(is_digest)
+                && (!sealed || row["products"][field]["sha256"] == *sha)
+                && row["workbooks"].as_array().is_some_and(|workbooks| workbooks.iter().any(|book| {
+                    book["field"] == *field && book["basis"] == "signed" && book["sha256"] == *sha
+                        && book["verified_cells"].as_u64().is_some_and(|count| count > 0)
+                })),
+            format!("工作簿 {field} 缺少相符的 H2 正例、上传原件、逐格核对或下载封存凭据，请重新绑定或补取"),
+        )?;
+        match source["kind"].as_str() {
+            Some("generated") => Rule::E4.require(
+                first["expected"][field]["$sha256"] == *sha
+                    && row["first_files"].get(field).is_none(),
+                format!("H2 工作簿 {field} 下载件摘要与签署不同，请核对实际文件和生成来源"),
+            )?,
+            Some("trial") => {
+                Rule::E4.require(
+                    first["expected"].get(field).is_none() && row["first_files"][field] == *sha,
+                    format!("H2 工作簿 {field} 缺少同字段动态摘要，请补取"),
+                )?;
+                dynamic.insert(field.clone(), sha.clone());
+            }
+            _ => return Err(err("invalid_params", error("来源类型无效"))),
+        }
+    }
+    Ok(dynamic)
+}
+
 /// Bind dynamic file references to downloaded bytes from the exact public
 /// first-use example. A holdout, another service or an arbitrary output
 /// field must never choose a file for an approval.
@@ -340,15 +402,30 @@ pub(super) fn first_files(definition: &Value, trial: &Value) -> Result<Value> {
     let plan = &definition["verification"];
     let first = &plan["first"];
     let schema = &definition["contract"]["service_schema"]["output_schema"];
+    let mut dynamic = bound_workbooks(plan, trial, true)?;
     let mut files = Value::Null;
     for (i, row) in trial["cases"].as_array().into_iter().flatten().enumerate() {
         let Some(extra) = row.get("first_files") else {
             continue;
         };
         let sample = &plan["cases"][i];
+        let extra = extra
+            .as_object()
+            .ok_or_else(|| err("invalid_params", "首单动态成品须按字段记录"))?;
+        let legacy: serde_json::Map<_, _> = extra
+            .iter()
+            .filter(|(field, _)| {
+                let source = &first["workbook_sources"][*field];
+                source["kind"] != "trial" || source["case_index"].as_u64() != Some(i as u64)
+            })
+            .map(|(field, sha)| (field.clone(), sha.clone()))
+            .collect();
+        if legacy.is_empty() && !extra.is_empty() {
+            continue;
+        }
         Rule::E4.require(
             files.is_null()
-                && extra.as_object().is_some_and(|m| !m.is_empty())
+                && !legacy.is_empty()
                 && first_sample(plan, sample)
                 && row["kind"] == "positive"
                 && row["input"] == first["input"]
@@ -362,7 +439,7 @@ pub(super) fn first_files(definition: &Value, trial: &Value) -> Result<Value> {
                     .is_some_and(|ops| ops.iter().any(|op| op == "service.file")),
             "动态文件必须由首单同输入的公开正例实际取件",
         )?;
-        for (key, sha) in extra.as_object().into_iter().flatten() {
+        for (key, sha) in &legacy {
             Rule::E4.require(
                 sha.as_str().is_some_and(is_digest)
                     && first["expected"].get(key).is_none()
@@ -379,9 +456,15 @@ pub(super) fn first_files(definition: &Value, trial: &Value) -> Result<Value> {
                 "首单动态文件需由已签输出契约声明为必填字段，并保留同摘要成品",
             )?;
         }
-        files = extra.clone();
+        files = json!(legacy);
     }
-    Ok(files)
+    if dynamic.is_empty() {
+        return Ok(files);
+    }
+    if let Some(legacy) = files.as_object() {
+        dynamic.extend(legacy.clone());
+    }
+    Ok(json!(dynamic))
 }
 
 /// Whether a refusal says what was signed. A service may add a row number or a
@@ -467,6 +550,57 @@ pub(super) fn check(candidate: &Value, plan: &Value, trial: &Value) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn attached_first_workbook_uses_only_its_public_download() -> Result<()> {
+        let sha = "a".repeat(64);
+        let case = json!({
+            "kind":"positive","input":{"bin":"B7"},
+            "files":[{"material_id":"sealed","name":"stock.csv","sha256":"b".repeat(64)}],
+            "expected":{"report":{"$workbook":{"sheets":[]}}}
+        });
+        let mut plan = json!({
+            "service":"synthetic.stock","version":1,"cases":[case],
+            "first":{"input":case["input"],"files":case["files"],"expected":{},
+                "workbook_sources":{"report":{"kind":"trial","case_index":0,
+                    "service":"synthetic.stock","version":1}}}
+        });
+        let mut trial = json!({"archive_sha256":"candidate","project":"isolated",
+            "cases":[{"request_id":"request","project":"isolated","kind":"positive",
+                "service":"synthetic.stock","version":1,"digest":"candidate","status":"completed",
+                "input":case["input"],"input_sha256":["b".repeat(64)],
+                "operations":["service.file"],"passed":true,"actual":case["expected"],
+                "workbook_products":{"report":{"kind":"final","file_id":"output","revision":1,"sha256":sha}},
+                "products":{"report":{"sha256":sha}},
+                "workbooks":[{"field":"report","basis":"signed","sha256":sha,"verified_cells":4}],
+                "first_files":{"report":sha}}]});
+        assert_eq!(bound_workbooks(&plan, &trial, true)?["report"], sha);
+        for pointer in [
+            "/cases/0/digest",
+            "/cases/0/request_id",
+            "/cases/0/input_sha256",
+            "/cases/0/input",
+            "/cases/0/version",
+            "/cases/0/workbook_products/report/revision",
+            "/cases/0/products/report",
+            "/cases/0/first_files/report",
+        ] {
+            let mut changed = trial.clone();
+            *changed.pointer_mut(pointer).unwrap() = Value::Null;
+            assert!(bound_workbooks(&plan, &changed, true).is_err(), "{pointer}");
+        }
+        plan["first"]["workbook_sources"]["report"]["kind"] = json!("generated");
+        plan["first"]["expected"]["report"] = json!({"$sha256":sha});
+        trial["cases"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("first_files");
+        assert!(bound_workbooks(&plan, &trial, true)?.is_empty());
+        plan["first"]["expected"]["report"]["$sha256"] = json!("c".repeat(64));
+        let error = bound_workbooks(&plan, &trial, true).unwrap_err();
+        assert!(error.message.contains("H2") && error.message.contains("report"));
+        Ok(())
+    }
 
     /// What the Host states from the signed definition when the delivery is requested.
     fn stated(definition: &Value) -> Value {

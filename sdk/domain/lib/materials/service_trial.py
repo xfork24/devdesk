@@ -46,6 +46,43 @@ def trial_mode(sample, modes):
 _STALL_SECONDS = 60
 
 
+def upload_identity(sample):
+    """Return the ordered sealed upload identities, or None for malformed lists."""
+    files = sample.get("files", [])
+    legacy = sample.get("file_sha256", [])
+    if not isinstance(files, list) or not isinstance(legacy, list):
+        return None
+    if not all(isinstance(file, dict) and isinstance(file.get("name"), str)
+               and file["name"] and valid_sha(file.get("sha256")) for file in files):
+        return None
+    if not all(valid_sha(sha) for sha in legacy):
+        return None
+    if "file_sha256" in sample and legacy != [file["sha256"] for file in files]:
+        return None
+    return [(f.get("material_id"), f["name"], f["sha256"]) for f in files]
+
+
+def valid_sha(value):
+    return (isinstance(value, str) and len(value) == 64
+            and all(c in "0123456789abcdef" for c in value))
+
+
+def same_first_sample(first, sample, service):
+    if (not first or sample["kind"] != "positive" or "entry" in sample
+            or not isinstance(first.get("input"), dict) or sample["input"] != first["input"]):
+        return False
+    uploads = upload_identity(first)
+    if (uploads is None or uploads != upload_identity(sample)
+            or len(uploads) < service.get("min_files", 0)
+            or len(uploads) > service.get("max_files", 0)):
+        return False
+    if not uploads:
+        return True
+    modes = service.get("modes", ["none"])
+    return (trial_mode(first, modes) == trial_mode(sample, modes)
+            and first.get("responses", []) == sample.get("responses", []))
+
+
 def stall_seconds(manifest, key, files):
     """Recognition reports nothing until all of its engine calls have returned."""
     recognizes = any(
@@ -300,7 +337,8 @@ class ServiceClient:
             if f["kind"] == "final" and (ref is None or f["file_id"] == ref) and matches(f)
         ]
 
-    def collect(self, request_id, result, expected, capture, *, differing=None, measured=()):
+    def collect(self, request_id, result, expected, capture, *, differing=None, measured=(),
+                workbook_digests=None):
         """Check the signed result fields. `measured` ones are judged elsewhere.
         A public case refuses with all its differences and their values. For a
         hold-out `differing` takes the names only, and the caller refuses."""
@@ -328,7 +366,11 @@ class ServiceClient:
                             out.write(data)
                 actual[key] = files[0]
             elif isinstance(value, dict) and "$workbook" in value:
-                files = self.signed_file(result, actual.get(key), lambda _: True)
+                bound = (workbook_digests or {}).get(key)
+                reference = actual.get(key)
+                files = self.signed_file(result, reference, lambda _: True)
+                if bound is not None and not (reference.get("file_id") if isinstance(reference, dict) else reference):
+                    files = []
                 if len(files) != 1 and not reveal:
                     differing[key] = "没有交付约定的工作簿"
                     continue
@@ -348,7 +390,17 @@ class ServiceClient:
                         continue
                     problems.append((str(wrong), wrong.details["location"]))
                     continue
-                # The cells read back equal these; the file itself is new on each run.
+                if bound is not None:
+                    observed = digest(data)
+                    if bound != "trial" and bound != observed:
+                        problems.append((f"H2 工作簿 {key} 下载件摘要与签署不同，请核对实际文件与生成来源", key))
+                        continue
+                    result.setdefault("workbook_products", {})[key] = files[0]
+                    if capture is not None:
+                        destination = capture / observed
+                        if not destination.exists():
+                            with destination.open("xb") as out:
+                                out.write(data)
                 actual[key] = value
                 result.setdefault("signed_workbooks", []).append(
                     {"field": key, "sha256": files[0]["sha256"], "verified_cells": cells}
@@ -574,8 +626,22 @@ class ServiceClient:
         expected = dict(sample["expected"])
         # A file ID is allocated on each run. Only a public, matching
         # trial can supply a digest for the next two independent gates.
+        workbook_digests = {}
         if first is not None:
-            evidence.update(first_expectation(row, first, expected))
+            if first.get("files"):
+                for field, value in expected.items():
+                    if not isinstance(value, dict) or "$workbook" not in value:
+                        continue
+                    signed = first["expected"].get(field, {})
+                    source = first.get("workbook_sources", {}).get(field, {})
+                    if not source:
+                        continue
+                    if source.get("kind") == "trial":
+                        workbook_digests[field] = "trial"
+                    elif isinstance(signed, dict) and "$sha256" in signed:
+                        workbook_digests[field] = signed["$sha256"]
+            else:
+                evidence.update(first_expectation(row, first, expected))
         layout = page_layout(described, row["result"])
         cells = page_cell_problems(
             row["result"], len(sample.get("files", [])), layout["table"], (layout["confidence"],)
@@ -596,8 +662,17 @@ class ServiceClient:
         measured = quality.annotations(described, row["result"]) if policy is not None else ()
         differing = None if reveal else {}
         evidence["actual"] = self.collect(
-            request_id, row, expected, capture, differing=differing, measured=measured
+            request_id, row, expected, capture, differing=differing, measured=measured,
+            workbook_digests=workbook_digests,
         )
+        if row.get("workbook_products"):
+            evidence["workbook_products"] = row["workbook_products"]
+            dynamic = {
+                field: row["workbook_products"][field]["sha256"]
+                for field, value in workbook_digests.items() if value == "trial"
+            }
+            if dynamic:
+                evidence["first_files"] = dynamic
         if policy is not None:
             # `collect` compared these as signed; the policy judges the rest.
             evidence["exact_fields"] = sorted(key for key in expected if key not in measured)
@@ -671,9 +746,39 @@ def first_file_digests(row, expected):
     return extra
 
 
+def validate_workbook_sources(verification, service):
+    first = verification.get("first")
+    if not first or "workbook_sources" not in first:
+        return
+    sources = first["workbook_sources"]
+    require(isinstance(sources, dict) and sources, "首单工作簿来源须按字段填写", "workbook_sources")
+    cases = verification["cases"]
+    for field, source in sources.items():
+        place = f"workbook_sources.{field}"
+        require(isinstance(source, dict), "首单工作簿来源须是对象", place)
+        index = source.get("case_index")
+        require(type(index) is int and 0 <= index < len(cases), "公开正例位置无效，请重新绑定", place)
+        sample = cases[index]
+        expected = sample["expected"].get(field)
+        require(
+            source.get("kind") in ("generated", "trial")
+            and source.get("service") == verification["service"]
+            and source.get("version") == verification["version"]
+            and upload_identity(first) and same_first_sample(first, sample, service)
+            and isinstance(expected, dict) and "$workbook" in expected,
+            "首单与公开正例的服务、输入、附件、作答或工作簿字段不符，请重新绑定", place,
+        )
+        if source["kind"] == "generated":
+            signed = first["expected"].get(field)
+            require(isinstance(signed, dict) and valid_sha(signed.get("$sha256")),
+                    "缺少签署的工作簿摘要，请补取生成依据", place)
+
+
 def run_services(admin, manifest, verification, archive_digest, epoch, capture):
     domain = manifest["id"]
     primary = (verification["service"], verification["version"])
+    contracts = {(s["id"], s["version"]): s for s in manifest.get("services", [])}
+    validate_workbook_sources(verification, contracts.get(primary, {}))
     businesses = [
         b for b in manifest["businesses"] if b["id"] == verification["business_id"]
     ]
@@ -733,14 +838,12 @@ def run_services(admin, manifest, verification, archive_digest, epoch, capture):
             require(published["digest"] == archive_digest, "试装发布的版本不符")
             services[key] = ServiceClient(admin, archive_digest, scope)
         first = verification.get("first")
-        same = (
-            first
-            and sample["kind"] == "positive"
-            and key == primary
-            and sample["input"] == first["input"]
-            and not sample.get("files")
-            and not first.get("file_sha256")
-        )
+        same = key == primary and same_first_sample(first, sample, contracts.get(key, {}))
+        if same and first.get("workbook_sources"):
+            first = {**first, "workbook_sources": {
+                field: source for field, source in first["workbook_sources"].items()
+                if source["case_index"] == pos
+            }}
         # The page is part of what the developer delivers against, so public
         # cases prove it; a hold-out case is only measured.
         with_page = page and key == primary and sample["kind"] in ("positive", "regression")

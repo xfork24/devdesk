@@ -78,7 +78,11 @@ pub(super) fn issues(
         check(check_baseline_commit(value, extend));
         found.extend(draft_lint::issues(value));
         found.extend(operation_calls::issues(value));
-        found.extend(signed_workbook::issues(value));
+        found.extend(signed_workbook::issues(
+            value,
+            selected(steps, "signed-workbook-source"),
+            selected(steps, "signed-workbook-trial"),
+        ));
         found.extend(super::super::quality::policy_issues(
             value,
             selected(steps, "quality-policy"),
@@ -108,6 +112,20 @@ pub(super) fn issues(
     check(validate_cases(&value["verification"], extend));
     if let Some(draft) = draft {
         check(check_service_draft(draft, value));
+    }
+    found
+}
+
+pub(super) fn checked_issues(
+    engine: &Engine,
+    project: &str,
+    steps: &[StepDefinition],
+    step: &StepExecution,
+    value: &Value,
+) -> Vec<String> {
+    let mut found = issues(steps, &step.step, &step.inputs, value);
+    if selected(steps, "signed-workbook-source") && found.is_empty() {
+        found.extend(signed_workbook::sealed_sources(engine, project, value));
     }
     found
 }
@@ -158,7 +176,8 @@ pub(in crate::domains::release) fn validate_definition(
     step: &StepExecution,
     definition: &Value,
 ) -> Result<()> {
-    let found = issues(steps, &step.step, &step.inputs, definition);
+    let project = engine.store.project_id().unwrap_or_default();
+    let found = checked_issues(engine, &project, steps, step, definition);
     require(found.is_empty(), found.join("；"))?;
     if definition.get("extension").is_some() {
         Rule::S7.cite(extension::preconfirm(workspace, engine, step, definition))?;
@@ -236,9 +255,11 @@ fn case_matrix(plan: &Value, extension: bool) -> Result<()> {
     )?;
     if service {
         require(
-            fields
-                .iter()
-                .all(|key| !plan["first"]["expected"][key.as_str().unwrap()].is_null()),
+            fields.iter().all(|key| {
+                let key = key.as_str().unwrap();
+                !plan["first"]["expected"][key].is_null()
+                    || plan["first"]["workbook_sources"][key]["kind"] == "trial"
+            }),
             "首单预期必须逐项覆盖核验字段",
         )?;
     }

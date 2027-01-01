@@ -115,8 +115,42 @@ pub(in crate::domains) fn state(h1: &Value) -> Option<Value> {
         if tests["first"]["files"].is_array() {
             tests["first"]["files"] = case_files::first_files(plan).cloned().collect();
         }
-        if let Some(cases) = tests["cases"].as_array_mut() {
-            cases.retain(|case| case["kind"] != "holdout");
+        if let Some(cases) = tests["cases"].as_array() {
+            let public_positions = cases
+                .iter()
+                .scan(0_u64, |position, case| {
+                    Some(if case["kind"] == "holdout" {
+                        None
+                    } else {
+                        let current = *position;
+                        *position += 1;
+                        Some(current)
+                    })
+                })
+                .collect::<Vec<_>>();
+            if let Some(sources) = tests
+                .get_mut("first")
+                .and_then(|first| first.get_mut("workbook_sources"))
+                .and_then(Value::as_object_mut)
+            {
+                for source in sources.values_mut() {
+                    if let Some(index) = source["case_index"].as_u64()
+                        && let Some(Some(position)) = public_positions.get(index as usize)
+                    {
+                        source["case_index"] = json!(position);
+                    }
+                    // The isolated runner needs the field, public case and kind.
+                    // Platform generation receipts and source review stay in the intake project.
+                    if let Some(fields) = source.as_object_mut() {
+                        fields.retain(|key, _| {
+                            matches!(key.as_str(), "case_index" | "kind" | "service" | "version")
+                        });
+                    }
+                }
+            }
+            tests["cases"]
+                .as_array_mut()?
+                .retain(|case| case["kind"] != "holdout");
         }
         // Platform navigation is verified through the active service directory.
         // Only old, already frozen tickets can carry the package-page marker.

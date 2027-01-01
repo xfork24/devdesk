@@ -508,6 +508,86 @@ class SignedWorkbook(unittest.TestCase):
         book.save(out)
         return out.getvalue()
 
+    def test_shared_first_workbook_source_vectors_match(self):
+        from service_trial import same_first_sample
+
+        vectors = json.loads((ROOT / "tests/fixtures/signed-workbook-sources.json").read_text())
+        for case in vectors["cases"]:
+            with self.subTest(case=case["name"]):
+                first = {"input": {"n": 1}, "files": [vectors["uploads"][i] for i in case["first"]]}
+                positive = {"kind": "positive", "input": {"n": 2 if case.get("other_input") else 1},
+                            "files": [vectors["uploads"][i] for i in case["positive"]]}
+                if case.get("entry"):
+                    positive["entry"] = {"service": "elsewhere"}
+                if case.get("legacy"):
+                    first["file_sha256"] = [vectors["uploads"][1]["sha256"]]
+                self.assertEqual(same_first_sample(first, positive, vectors["service"]), case["matches"])
+
+    def test_signed_bytes_bind_independent_generation_trial_and_first_download(self):
+        from office import workbook
+        from workbook_check import verify_signed
+
+        panes = {"sheets": [{"name": "Stock", "columns": ["Bin", "Count"], "rows": [["B7", 7]]}]}
+        params = {"sheets": [{**panes["sheets"][0], "number_formats": [None, "0.0"]}]}
+        sealed, generated = workbook(params)
+        self.assertEqual(sealed["sha256"], digest(generated))
+        self.assertEqual(digest(workbook(params)[1]), sealed["sha256"])
+
+        def service_output(original, number_format):
+            bin_name, count = original.decode().split(",")
+            return workbook({"sheets": [{"name": "Stock", "columns": ["Bin", "Count"],
+                             "rows": [[bin_name, int(count)]],
+                             "number_formats": [None, number_format]}]})[1]
+
+        def retrieve(role, number_format):
+            original = b"B7,7"
+            output = service_output(original, number_format)
+            request_id, file_id = f"{role}-request", f"{role}-output"
+            client = ServiceClient.__new__(ServiceClient)
+            client.scope = {"project_id": "synthetic", "service": "synthetic.stock", "version": 1}
+            client.operations = []
+            file = {"kind": "final", "file_id": file_id, "name": "stock.xlsx",
+                    "revision": 1, "size": len(output), "sha256": digest(output)}
+
+            def read(path):
+                self.assertIn(f"request_id={request_id}", path)
+                self.assertIn(f"file_id={file_id}", path)
+                self.assertIn("revision=1", path)
+                return output
+
+            client.request = read
+            return client, request_id, {"result": {"report": file_id}, "files": [file]}, output
+
+        def h2(number_format):
+            client, request_id, row, output = retrieve("public-positive", number_format)
+            with tempfile.TemporaryDirectory() as capture:
+                observed = client.collect(request_id, row, {"report": {"$workbook": panes}},
+                                          Path(capture), workbook_digests={"report": sealed["sha256"]})
+                self.assertEqual(observed, {"report": {"$workbook": panes}})
+                self.assertEqual((Path(capture) / digest(output)).read_bytes(), output)
+            self.assertEqual(row["workbook_products"]["report"]["sha256"], sealed["sha256"])
+            return output
+
+        def pilot(number_format):
+            client, request_id, row, output = retrieve("first-order", number_format)
+            verified = client.collect(request_id, row, {"report": {"$sha256": sealed["sha256"]}}, None)
+            self.assertEqual(verified["report"]["sha256"], sealed["sha256"])
+            self.assertEqual(verify_signed(output, "stock.xlsx", panes), 4)
+            return output
+
+        positive, first = h2("0.0"), pilot("0.0")
+        for data in [generated, positive, first]:
+            self.assertEqual(verify_signed(data, "stock.xlsx", panes), 4)
+            self.assertEqual(digest(data), sealed["sha256"])
+
+        changed = service_output(b"B7,7", "0.00")
+        self.assertEqual(verify_signed(changed, "stock.xlsx", panes), 4)
+        self.assertNotEqual(digest(changed), sealed["sha256"])
+        with self.assertRaisesRegex(Invalid, "H2.*摘要"):
+            h2("0.00")
+        with self.assertRaisesRegex(Invalid, "report"):
+            pilot("0.00")
+
     def test_equal_cells_pass_and_every_kind_of_difference_is_found(self):
         from workbook_check import verify_signed
 

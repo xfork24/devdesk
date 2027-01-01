@@ -627,7 +627,45 @@ pub(crate) fn workflow_process(
     )?) {
         result["command_id"] = input["command_id"].clone();
     }
+    if input["operation"] == "workbook" {
+        result["command_id"] = input["command_id"].clone();
+    }
     Ok(result)
+}
+
+/// Read the exact, project-scoped workbook result without running a material operation.
+pub(crate) fn workbook_receipt(
+    engine: &Engine,
+    project: &str,
+    command: &str,
+    filename: &Value,
+    workbook: &Value,
+) -> Result<MaterialRef> {
+    let entry = engine
+        .store
+        .extension_state_get(RECEIPTS, &receipt_key(project, command))?
+        .ok_or_else(|| err("invalid_params", "工作簿生成回执不可追溯，请补取本项目回执"))?;
+    let empty: Vec<MaterialRef> = Vec::new();
+    let digest = configuration_hash(&(
+        "workbook",
+        &empty,
+        &Value::Null,
+        workbook,
+        filename,
+        &Value::Null,
+    ));
+    require(
+        entry.value["digest"] == digest,
+        "工作簿命令参数不符，请重新生成",
+    )?;
+    let output: MaterialRef = serde_json::from_value(entry.value["result"]["output"].clone())
+        .map_err(|_| err("invalid_params", "工作簿回执缺少封存成品，请补取"))?;
+    require(
+        output.project_id == project && filename == &json!(output.name),
+        "工作簿封存材料归属或文件名不符，请补取",
+    )?;
+    output.verify(&engine.read_material(&output)?)?;
+    Ok(output)
 }
 
 const RECEIPTS: &str = "devdesk.material.process.v1";
