@@ -540,6 +540,7 @@ fn preflight_engineering_databases(root: &Path, global: &Connection) -> Result<(
         };
         let status = if path.exists() {
             check_engineering_baseline(&path)
+                .map_err(|error| schema_migration::with_command(root, error))
         } else {
             require(
                 !published
@@ -558,7 +559,8 @@ fn preflight_engineering_databases(root: &Path, global: &Connection) -> Result<(
     let path = discussion.join("project.sqlite3");
     if path.exists() {
         reject_symlink(&path)?;
-        let status = check_engineering_baseline(&path);
+        let status = check_engineering_baseline(&path)
+            .map_err(|error| schema_migration::with_command(root, error));
         if !pending(GLOBAL_DISCUSSION_NAMESPACE) {
             status?;
         }
@@ -614,14 +616,21 @@ pub(super) fn check_engineering_baseline(path: &Path) -> Result<()> {
     let version: u32 = connection
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(storage)?;
+    if version == 64 {
+        return Err(err(
+            schema_migration::UNCONVERTED,
+            "数据集协议不兼容：项目库是 v64，当前需要 v66",
+        ));
+    }
     require(
         matches!(
             version,
             PROJECT_SCHEMA_VERSION | resource_commits::owners::VERSION
         ),
-        "数据集协议不兼容（当前需要 v66 项目库。v64 请停机运行 storage migrate，v65 及更早版本请只读导出）",
+        "数据集协议不兼容（当前需要 v66 项目库，v65 及更早版本请只读导出）",
     )?;
-    check_dataset_layout(&connection)
+    check_dataset_layout(&connection)?;
+    schema_migration::require_converted(&connection)
 }
 
 impl ResourceCommitStore for GlobalStore {

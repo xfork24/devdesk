@@ -207,3 +207,37 @@ fn pre_integration_global_resource_layout_is_rejected_without_writes() {
     drop(conn);
     reject_unchanged(root.path(), "数据集协议不兼容");
 }
+
+#[test]
+fn a_former_driver_name_stops_the_start_and_names_the_command() {
+    let data = tempfile::tempdir().unwrap();
+    let core = data.path().join("core");
+    GlobalStore::open(&core).unwrap();
+    let project = id();
+    let store = SqliteStore::open_project(&core, &project).unwrap();
+    let path = Path::new(&store.root()).join("project.sqlite3");
+    drop(store);
+    reserve(&core, &project, true);
+    GlobalStore::open(&core).unwrap();
+    let conn = rusqlite::Connection::open(&path).unwrap();
+    conn.execute(
+        "INSERT INTO governance_records(id,type,definition_id,scope,name,version,content_hash,refs,data,immutable,revision,created_at)
+         VALUES('driver','workflow_driver','root','\"global\"','driver',1,'h','{}','{\"mode\":\"agent\"}',0,1,1)",
+        [],
+    )
+    .unwrap();
+    drop(conn);
+    let command = format!(
+        "devdesk-host storage migrate --data '{}'",
+        data.path().canonicalize().unwrap().display()
+    );
+    reject_unchanged(&core, &command);
+    reject_unchanged(&core, "agent_auto");
+    // The command does what the message promises.
+    use devdesk_adapters::schema_migration::{Action, run};
+    assert_eq!(
+        run(data.path(), Action::Upgrade).unwrap()["state"],
+        "upgraded"
+    );
+    GlobalStore::open(&core).unwrap();
+}

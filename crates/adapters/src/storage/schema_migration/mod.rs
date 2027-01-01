@@ -121,6 +121,34 @@ pub(super) fn require_no_pending(root: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Code of an error that the offline upgrade solves.
+pub(super) const UNCONVERTED: &str = "storage_conversion_required";
+
+/// The Host works on converted data only: it never guesses at a former driver name.
+pub(super) fn require_converted(db: &Connection) -> Result<()> {
+    if driver_names::stale(db)? {
+        return Err(err(
+            UNCONVERTED,
+            "数据尚未转换：项目库仍保存旧的调度方式名称（agent、agent_auto）",
+        ));
+    }
+    Ok(())
+}
+
+/// Adds the exact command to an error the offline upgrade solves. `core` is the directory of
+/// the global database, which a data directory holds as `core`.
+pub(super) fn with_command(core: &Path, mut error: Error) -> Error {
+    if error.code == UNCONVERTED {
+        let data = core.parent().filter(|_| core.ends_with("core"));
+        error.message = format!(
+            "{}。请先停止 Host，再执行：devdesk-host storage migrate --data '{}'",
+            error.message,
+            data.unwrap_or(core).display()
+        );
+    }
+    error
+}
+
 pub(super) fn check_old_filename(root: &Path) -> Result<()> {
     if root.join(PROJECT_FILE).try_exists().map_err(storage)? {
         return Ok(());
