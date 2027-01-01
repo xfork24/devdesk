@@ -425,6 +425,10 @@ Q1 至 Q11 的事实见[计划第四节](PLAN.md#四已经发现的疑点)。
 | Q202 | 远端 `quality-pilots` 有三项检查落后于产品：交接核对仍读回执里已搬走的日志字段；HTTP 契约要用的旧岗位已随目录清理删除；新脚本 `catalog-prune.py` 不在规模统计范围 | `b445ae834` | 核对脚本改读 `execution.stdout`，本机真实 Docker 运行给出 8 次调用、6 个容器的证据；旧版包按当前岗位构造上一修订；脚本计入范围 | 远端 `quality-pilots` |
 | Q203 | 委托账本更新时不通知调度，等委托的步骤只能靠 1 秒兜底发现 | `b425c1f60` | 写委托账本后同样唤醒调度。用例 `a_settled_delegation_wakes_the_step_that_waits_for_it` 在关掉兜底时通过 | 修 Q27 时补唤醒用例发现 |
 | Q204 | 子流程结束后，父流程最多多等 1 秒才继续。驱动和求值按游标翻页，一次只看后半段，没有改动就判为空闲 | `b425c1f60` | 判断“没有可做的事”之前绕完一圈；命令被拒的步骤不再拖住同一流程的其他步骤，持久的拒绝只记一次。用例 `a_finished_child_workflow_wakes_its_parent`、`a_pass_with_time_left_looks_at_every_run_once_from_any_offset`、`a_refused_step_does_not_hold_back_the_others_and_is_noted_once`。一个项目内同类待办超过 16 条，或一轮求值超过 25 毫秒时，仍分多次看完，最多多等 1 秒 | 同 Q203 |
+| Q205 | 读取流程状态时要分两次读步骤，中间步骤恰好推进，就报 `revision_conflict 原步骤在准备期间已变化`。远端 `e2e` 的原生作业因此失败。`b3ce28d22`、`e6ba89e7d` 增加第二次读取时引入 | `e937e78c6` | 遇到可重试的版本冲突时从头重读，最多 5 次。用例 `a_read_starts_over_when_a_step_moved_and_reports_anything_else`。同一份试装数据回放：旧 Host 114 轮失败 4 轮，新 Host 94 轮没有失败 | 远端 `e2e` |
+| Q206 | 隔离环境试装失败时，步骤只写“受阻”，看不到原因和位置 | `e937e78c6` | 步骤理由写明错误内容和位置。只有代码检查，没有单独的用例 | 查 Q205 时发现 |
+| Q207 | Docker 验收脚本 `native_acceptance.py --prepare` 只构建 Codex 和 DSH 镜像，四个需要 Rust 沙箱的用例必然失败 | `54d140ea0` | 脚本按最新的 Rust 沙箱定义构建镜像，并预先准备离线依赖。本机真实 Docker 里，`a_crate_of_this_repository_gets_red_green_and_regression_receipts` 由失败变为通过，其余用例见 `mainverify/native` | 远端 `e2e` 的原生作业 |
+| Q208 | 项目库升到 v67 后，用例 `current_databases_exclude_retired_permission_storage_and_conversion_indexes` 仍按 v66 断言，`ae1d3ee7b` 的远端 `rust`（Ubuntu）失败 | `15ca95e78` | 断言改为 v67，只改用例。用 `sql/project/schema.sql` 直接建库，该用例的其余断言也成立 | 远端 `rust` |
 
 ### 不是缺陷或设计如此
 
@@ -435,7 +439,7 @@ Q1 至 Q11 的事实见[计划第四节](PLAN.md#四已经发现的疑点)。
 | Q4 | 不是缺陷 | `capability_ref` 是新建 Agent 时的初始选择，与同文件的模型、Harness 一致。流程执行只读岗位绑定 |  | 查过全部读取方，审计里登记为例外 |
 | Q6 | 设计如此，列为建议 | 代码评审要求不同岗位、独立会话和只读权限，没有要求换模型。改进评审要求不同模型族，或由人确认采用（`evaluation.rs`） |  | 评审与开发同用 GLM 5.3 Flash，存在共同盲区，建议在报告中提出 |
 | Q50 | 不是缺陷 | RSI 会话报告 SDK 用例“v3 独立脚本在无 SDK 环境变量时构建纯服务包”找不到 `attrs==26.1.0`。该版本在 PyPI 上存在；本机用 Python 3.13 和系统默认 Python 各跑一次都通过 |  | 当时的网络或索引问题，2026-12-30 12:2x 复跑 |
-| Q38 | 已补上提示 | `F-02`：接入单的访谈向申请人提问后，从外部下单的一方用 `service.get` 看不到有待答问题，阶段仍是“等待 H1 需求确认”。服务回执只反映已签署的里程碑，问答在团队主管页办理 | `e6ba89e7d`、`2e9567137` | `service.get` 的进度增加“等申请人答复”：写明等谁、问题原文和答复位置，不带团队内部讨论；答复仍走原入口。主管整理过的问题优先于步骤原文，子流程里的提问也会显示。开发 Host 与集群用同一段规则。页面的浏览器用例 `workbench-services.spec.ts` 已写好，本机负载过高时两次在准备阶段超时，还没有跑通 |
+| Q38 | 已补上提示 | `F-02`：接入单的访谈向申请人提问后，从外部下单的一方用 `service.get` 看不到有待答问题，阶段仍是“等待 H1 需求确认”。服务回执只反映已签署的里程碑，问答在团队主管页办理 | `e6ba89e7d`、`2e9567137` | `service.get` 的进度增加“等申请人答复”：写明等谁、问题原文和答复位置，不带团队内部讨论；答复仍走原入口。主管整理过的问题优先于步骤原文，子流程里的提问也会显示。开发 Host 与集群用同一段规则。页面的浏览器用例 `workbench-services.spec.ts` 本机因负载过高没有跑通，2027-01-01 在远端 `e2e` 的 debug 和 release 两组里都通过 |
 
 ## 等待你提供
 
