@@ -28,7 +28,7 @@
 所有配置源定义文件遵循统一的包络规范：
 
 - 根级元数据与根引用：文件根部声明源类型、`identity`、`revision`、名称、作用域以及该类型允许的精确根引用（例如 Agent 的 Role 与 Capability 引用直接位于根部）；业务内容存放在 `data` 中。
-- 精确修订引用：引用一律写作 `identity:revision`（如 `builtin-sandbox-docker:4`）。不得将显示名称、磁盘文件名或“目录里最新的文件”当作有效引用；实际发布集合以对应目录的 `manifest.json` 为唯一真源。
+- 精确修订引用：引用一律写作 `identity:revision`（如 `builtin-sandbox-docker:5`）。不得将显示名称、磁盘文件名或“目录里最新的文件”当作有效引用；实际发布集合以对应目录的 `manifest.json` 为唯一真源。
 
 ## 输出封套与内容检查规则
 

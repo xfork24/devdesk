@@ -156,7 +156,7 @@ for (const phase of ["目录", "详情"] as const) {
 test("旧 Sandbox 详情先于最新目录恢复时保留编辑器和未保存草稿", async ({
   page,
 }) => {
-  const original = "builtin-sandbox-docker:4";
+  const original = "builtin-sandbox-docker:5";
   await page.goto(
     `/?tab=components&config_tab=sandbox&config_object=${encodeURIComponent(original)}`,
   );
@@ -631,7 +631,7 @@ test("MCP 与 HTTP 的接入源、绑定和动作共用排序与首项选择", a
       data: {
         integration_ref: source.id,
         harness_ref: "builtin-harness-codex-managed:2",
-        sandbox_ref: "builtin-sandbox-docker:4",
+        sandbox_ref: "builtin-sandbox-docker:5",
         auth: { kind: "none" },
         allowed_origins: ["https://example.test"],
         allowed_tools: [],

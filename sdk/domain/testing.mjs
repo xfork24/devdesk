@@ -16,6 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { bundleServices, mergeServices } from "./lib/layout.mjs";
 import { callProblems } from "./lib/material-operations.mjs";
 import { receiptProblems } from "./lib/material-receipts.mjs";
+export { materialDesk } from "./lib/material-desk.mjs";
 
 // Host 认识的 effect 种类（crates/host/src/services/runner.rs 的 advance）。
 export const EFFECT_KINDS = [
@@ -309,6 +310,7 @@ export async function stepService(service, request) {
 
 // 从空状态开始逐步运行：每个非终止 effect 之后取下一个回执。回执用完或遇到 complete/fail/
 // 拒绝时停止。返回每一步和最后一步。每一步的回执都须是平台真实的格式，编造的字段会报错。
+// 回执可以是函数，参数为这一步的 effect。materialDesk().run 就是这样的函数，它真正执行文档操作。
 export async function runService(service, { receipts = [], ...request }) {
   const steps = [];
   let state = null;
@@ -321,7 +323,8 @@ export async function runService(service, { receipts = [], ...request }) {
     if (next.error || TERMINAL.has(next.effect.kind) || !queue.length) break;
     state = next.state ?? null;
     const previous = receipt;
-    receipt = queue.shift();
+    const given = queue.shift();
+    receipt = typeof given === "function" ? await given(next.effect) : given;
     const problems = receiptProblems(next.effect, receipt, service.contract, previous);
     if (problems.length) throw new Error(`第 ${index + 1} 步 ${next.effect.operation ?? next.effect.kind} 的夹具回执与平台不符：${problems.join("；")}`);
     const submitted = next.effect.items ?? [];

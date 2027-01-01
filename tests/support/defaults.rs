@@ -4,7 +4,7 @@ pub const DEFAULT_MODEL_ID: &str = "builtin-model-gpt-6-2-sol-high:1";
 
 pub const DEFAULT_HARNESS_ID: &str = "builtin-harness-codex-managed:2";
 
-pub const DEFAULT_SANDBOX_ID: &str = "builtin-sandbox-docker:4";
+pub const DEFAULT_SANDBOX_ID: &str = "builtin-sandbox-docker:5";
 
 pub const DEFAULT_DSH_NATIVE_TOOL_ID: &str = "builtin-tool-dsh-native:2";
 
@@ -31,7 +31,7 @@ pub fn default_configured_agent_id(role: &str) -> String {
         .to_owned()
 }
 
-pub const DEFAULT_PERMISSION_SANDBOX: &str = "builtin-sandbox-docker:4";
+pub const DEFAULT_PERMISSION_SANDBOX: &str = "builtin-sandbox-docker:5";
 /// Explicit project test input for protocol fixtures; no external execution claim.
 pub fn fixture_test_configuration() -> serde_json::Value {
     serde_json::json!({"language":"JavaScript","independent_runner":"node_test","regression":{
@@ -44,7 +44,7 @@ pub fn detailed_selection(mut selection: serde_json::Value) -> serde_json::Value
     selection["workflow_ref"] = serde_json::json!("builtin-workflow-feature-sol-high:12");
     selection["task_workflow_ref"] = serde_json::json!("builtin-workflow-task-sol-high:11");
     selection["standard_ref"] = serde_json::json!("builtin-standard-engineering:10");
-    selection["sandbox_ref"] = serde_json::json!("builtin-sandbox-docker:4");
+    selection["sandbox_ref"] = serde_json::json!("builtin-sandbox-docker:5");
     selection["role_agent_bindings"] = serde_json::json!({});
     for role in [
         "analyst",

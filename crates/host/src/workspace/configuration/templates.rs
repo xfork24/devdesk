@@ -753,7 +753,7 @@ mod tests {
         let target = permission_target(
             &before,
             PermissionTargetKind::Sandbox,
-            "builtin-sandbox-docker:4",
+            "builtin-sandbox-docker:5",
         )
         .unwrap();
         assert!(active_permission_binding(&before, &target).is_some());
@@ -1552,7 +1552,7 @@ mod tests {
         );
         assert_eq!(first["data"]["orchestration"], json!({"mode":"agent-auto"}));
         assert_eq!(first["data"]["manager_turn_timeout_minutes"], 30);
-        assert_eq!(first["data"]["sandbox_ref"], "builtin-sandbox-docker:4");
+        assert_eq!(first["data"]["sandbox_ref"], "builtin-sandbox-docker:5");
         assert_eq!(
             engine.ensure_project_configuration().unwrap()["id"],
             first["id"]
@@ -1581,7 +1581,7 @@ mod tests {
             let state = engine.store.snapshot().unwrap();
             let defaults = current_template_defaults(&state).unwrap();
             let selection = ExecutionPermissionSelection {
-                sandbox_ref: "engineering-sandbox-docker-rust:1".into(),
+                sandbox_ref: "engineering-sandbox-docker-rust:2".into(),
                 harness: PermissionSelection::FollowTarget,
                 sandbox: PermissionSelection::FollowTarget,
             };
@@ -1630,7 +1630,7 @@ mod tests {
         let first = engine.ensure_project_configuration().unwrap();
         let mut payload = first["data"].clone();
         payload["source_configuration_id"] = first["id"].clone();
-        payload["sandbox_ref"] = json!("engineering-sandbox-docker-rust:1");
+        payload["sandbox_ref"] = json!("engineering-sandbox-docker-rust:2");
         w.dispatch("project.configuration.update", json!({
             "project_id":project, "target":project, "command_id":id(), "expected_revision":0, "payload":payload
         })).unwrap();
@@ -1645,8 +1645,8 @@ mod tests {
                 .unwrap()
                 .sandbox_ref
         };
-        assert_eq!(sandbox(Some(&project)), "engineering-sandbox-docker-rust:1");
-        assert_eq!(sandbox(None), "builtin-sandbox-docker:4");
+        assert_eq!(sandbox(Some(&project)), "engineering-sandbox-docker-rust:2");
+        assert_eq!(sandbox(None), "builtin-sandbox-docker:5");
     }
 
     #[cfg(feature = "builtin-engineering")]

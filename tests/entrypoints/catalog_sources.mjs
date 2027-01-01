@@ -353,7 +353,7 @@ test("every entry says whether a package, the platform or a person made it", () 
     "SD",
   );
   assert.equal(tag({ id: "builtin-model-glm-5-3:1" }).label, "Core");
-  assert.equal(tag({ id: "engineering-tool-tests-run:3" }).label, "Core");
+  assert.equal(tag({ id: "engineering-tool-tests-run:4" }).label, "Core");
   assert.deepEqual(tag({ id: "9a1e:1", scope: "global" }), {
     key: "custom",
     label: "Custom",

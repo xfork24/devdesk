@@ -168,7 +168,7 @@ def definitions():
          "sandbox_permission_ref": "builtin-permission-sandbox-read-only:1", "budget": {"max_turns": 4, "timeout_seconds": 180, "retry_limit": 1}},
         tool_step("recipe", "Resolve fixed test file", NS + ".recipe:1",
                   {"case": src("$input", "probe", "/case"), "oracle": src("design", pointer="/oracle")}, NS + ".recipe-output:1", ("design",)),
-        tool_step("test", "Run the independent actual assertion", "engineering-tool-tests-run:3",
+        tool_step("test", "Run the independent actual assertion", "engineering-tool-tests-run:4",
                   {"workspace": src("workspace"), "recipe": src("recipe"), "expect_assertion_failure": literal(False)},
                   "software-development.delivery-independent-test-report:5", ("workspace", "recipe")),
         tool_step("enforce", "Check the independently observed result", NS + ".verdict:1",

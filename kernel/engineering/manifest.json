@@ -15,13 +15,16 @@
     "model_catalog": [],
     "harness": [],
     "sandbox": [
-      "sandboxes/engineering-sandbox-docker-rust-v1.json"
+      "sandboxes/engineering-sandbox-docker-rust-v1.json",
+      "sandboxes/engineering-sandbox-docker-rust-v2.json"
     ],
     "tool": [
       "tools/engineering-tool-workspace-current-v2.json",
       "tools/engineering-tool-trial-snapshot-v1.json",
       "tools/engineering-tool-tests-run-v3.json",
+      "tools/engineering-tool-tests-run-v4.json",
       "tools/engineering-tool-project-tests-v3.json",
+      "tools/engineering-tool-project-tests-v4.json",
       "tools/engineering-tool-checkpoint-v2.json",
       "tools/engineering-tool-source-publish-v2.json",
       "tools/engineering-tool-delivery-open-v3.json",

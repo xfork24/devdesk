@@ -86,7 +86,7 @@ def setup(client, *, mode="agent-auto", bindings=None, managed_delivery=False):
         ]
     }
     if managed_delivery:
-        config["standard_ref"] = "software-development.standard-engineering-delivery:41"
+        config["standard_ref"] = "software-development.standard-engineering-delivery:42"
         config["workflow_ref"] = "software-development.workflow-feature-development:28"
     if bindings is not None:
         assert OUTPUT.name.startswith("service-live-")

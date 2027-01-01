@@ -35,16 +35,16 @@
 
 ### 1.2 `engineering.tests/1`（2 条发布工具）
 
-该组执行独立测试与项目回归，清单在 [`kernel/engineering-tests/extension.json`](../../kernel/engineering-tests/extension.json)，声明为特权扩展并需要 Docker。两条工具的定义都给出运行栈 `{ harness_ref: "builtin-harness-codex-managed:2", sandbox_ref: "builtin-sandbox-docker:4" }`，其中 Sandbox 只是缺省值：启动工作流时，运行项目测试的工具改用项目选定的 Sandbox，并把它冻结进运行计划。测试因此和 Agent 使用同一套工具链。
+该组执行独立测试与项目回归，清单在 [`kernel/engineering-tests/extension.json`](../../kernel/engineering-tests/extension.json)，声明为特权扩展并需要 Docker。两条工具的定义都给出运行栈 `{ harness_ref: "builtin-harness-codex-managed:2", sandbox_ref: "builtin-sandbox-docker:5" }`，其中 Sandbox 只是缺省值：启动工作流时，运行项目测试的工具改用项目选定的 Sandbox，并把它冻结进运行计划。测试因此和 Agent 使用同一套工具链。
 
 | 源标识与修订 | `qualified_name` | 名称 | 语义（`ToolSemantics`） |
 |---|---|---|---|
-| `engineering-tool-tests-run:3` | `tests.run` | Run Independent Tests | `read_only_agent_call`、`requires_runtime_lease`、`emits_verification_report`、`supports_independent_check_authoring`，核对器 `REPORT` |
-| `engineering-tool-project-tests:3` | `tests.project` | Run Project Regression Tests | `reports_external_verification_failure`、`optional_when_input_field_null: ("test_configuration", "regression")`，核对器 `REPORT` |
+| `engineering-tool-tests-run:4` | `tests.run` | Run Independent Tests | `read_only_agent_call`、`requires_runtime_lease`、`emits_verification_report`、`supports_independent_check_authoring`，核对器 `REPORT` |
+| `engineering-tool-project-tests:4` | `tests.project` | Run Project Regression Tests | `reports_external_verification_failure`、`optional_when_input_field_null: ("test_configuration", "regression")`，核对器 `REPORT` |
 
 #### 带 Rust 的沙箱
 
-`engineering-sandbox-docker-rust:1`（Docker Sandbox with Rust）在通用沙箱上加装固定版本的 Rust 工具链（与仓库的 `rust-toolchain.toml` 相同，含 clippy 与 rustfmt）和链接所需的 C 编译器，通用层与 `builtin-sandbox-docker:4` 共用，镜像解压后多约 1.1 GB。测试 Rust 项目前在项目设置中把 Sandbox 改为它。测试镜像由它和 `builtin-harness-codex-managed:2` 组成，与项目使用的 Harness 无关，首次使用时自动构建，需要联网。
+`engineering-sandbox-docker-rust:2`（Docker Sandbox with Rust）在通用沙箱上加装固定版本的 Rust 工具链（与仓库的 `rust-toolchain.toml` 相同，含 clippy 与 rustfmt）和链接所需的 C 编译器，通用层与 `builtin-sandbox-docker:5` 共用，镜像解压后多约 1.1 GB。测试 Rust 项目前在项目设置中把 Sandbox 改为它。测试镜像由它和 `builtin-harness-codex-managed:2` 组成，与项目使用的 Harness 无关，首次使用时自动构建，需要联网。
 
 - 配方字段 `build.rust` 写完整版本号，以及 amd64、arm64 两个 rustup 安装程序的地址和 SHA-256。项目的 `rust-toolchain.toml` 要求其他版本时，离线安装失败，测试按环境错误结束。
 - 容器断网。Cargo 的 crates.io 源固定替换为预制共享缓存中的本地仓库，准备方法见[运行环境准备与验证](../crates/devdesk-adapters/runtime-preparation.md#rust-离线依赖)。

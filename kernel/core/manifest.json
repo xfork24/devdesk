@@ -446,7 +446,8 @@
       "harnesses/builtin-harness-claude-code-managed-v1.json"
     ],
     "sandbox": [
-      "sandboxes/builtin-sandbox-docker-v4.json"
+      "sandboxes/builtin-sandbox-docker-v4.json",
+      "sandboxes/builtin-sandbox-docker-v5.json"
     ],
     "tool": [
       "tools/builtin-tool-agent-message-v1.json",

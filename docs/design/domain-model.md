@@ -99,7 +99,7 @@ DevDesk 中有两类经常同时出现但语义完全不同的“版本”：
 
 | 维度 | 配置源修订（Source Revision） | 运行时修订（Runtime Revision） |
 |---|---|---|
-| **标识形式** | `identity:revision`（如 `builtin-sandbox-docker:4`） | 整数单调计数器（如实体 `revision`、`control_version`、`step_revision`、`plan_revision_id`） |
+| **标识形式** | `identity:revision`（如 `builtin-sandbox-docker:5`） | 整数单调计数器（如实体 `revision`、`control_version`、`step_revision`、`plan_revision_id`） |
 | **作用对象** | 15 类配置源定义 | Project、DomainEntity、WorkflowInstance、StepExecution、Session、Setting 等可变状态 |
 | **核心目的** | **可追溯性与冻结隔离**：编辑产生新修订，既有执行继续使用启动时冻结的旧修订 | **乐观并发控制（OCC/CAS）**：写入时比对 `expected_revision` / `preconditions`，防止并发覆盖 |
 

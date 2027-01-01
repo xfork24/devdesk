@@ -43,8 +43,8 @@
 | | `git.delivery.merge` | `engineering-tool-delivery-merge:2` |
 | | `github.repository.prepare` | `engineering-tool-repository-prepare:1` |
 | | `git.candidate`、`git.advance`、`git.publish` | `categories: ["internal"]`，只由引擎使用，不进入领域包 |
-| `engineering.tests/1` | `tests.run` | `engineering-tool-tests-run:3` |
-| | `tests.project` | `engineering-tool-project-tests:3` |
+| `engineering.tests/1` | `tests.run` | `engineering-tool-tests-run:4` |
+| | `tests.project` | `engineering-tool-project-tests:4` |
 
 L0 工具按用途分组的清单见[通用内核目录清单第 9 节](core-catalog.md#9-工具定义tool93-条)。
 

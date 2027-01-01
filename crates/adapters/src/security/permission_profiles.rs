@@ -1007,12 +1007,12 @@ mod contract_tests {
         let mut state = ProjectState::default();
         devdesk_core::seed_configuration(&mut state);
         let mut sandbox = state
-            .configuration("builtin-sandbox-docker:4")
+            .configuration("builtin-sandbox-docker:5")
             .unwrap()
             .clone();
         assert_eq!(sandbox_limits(&sandbox).unwrap(), ResourceLimits::default());
         let record: Value = serde_json::from_str(include_str!(
-            "../../../../kernel/engineering/sandboxes/engineering-sandbox-docker-rust-v1.json"
+            "../../../../kernel/engineering/sandboxes/engineering-sandbox-docker-rust-v2.json"
         ))
         .unwrap();
         sandbox.data = record["data"].clone();
@@ -1031,7 +1031,7 @@ mod contract_tests {
             &state,
             "builtin-harness-pi-managed:2",
             &ExecutionPermissionSelection {
-                sandbox_ref: "builtin-sandbox-docker:4".into(),
+                sandbox_ref: "builtin-sandbox-docker:5".into(),
                 harness: PermissionSelection::Profile {
                     permission_revision_id: "builtin-permission-harness-full-access:2".into(),
                 },
@@ -1183,7 +1183,7 @@ mod contract_tests {
             ),
             (
                 PermissionTargetKind::Sandbox,
-                "builtin-sandbox-docker:4",
+                "builtin-sandbox-docker:5",
                 HarnessProvider::Codex,
                 "builtin-permission-sandbox-full-access:2",
             ),
@@ -1200,7 +1200,7 @@ mod contract_tests {
         });
         devdesk_core::apply_permission_bindings(&mut state, &changes).unwrap();
         let selection = ExecutionPermissionSelection {
-            sandbox_ref: "builtin-sandbox-docker:4".into(),
+            sandbox_ref: "builtin-sandbox-docker:5".into(),
             harness: PermissionSelection::FollowTarget,
             sandbox: PermissionSelection::FollowTarget,
         };
@@ -1245,7 +1245,7 @@ mod contract_tests {
             &state,
             "builtin-harness-codex-managed:2",
             &ExecutionPermissionSelection {
-                sandbox_ref: "builtin-sandbox-docker:4".into(),
+                sandbox_ref: "builtin-sandbox-docker:5".into(),
                 harness: PermissionSelection::Profile {
                     permission_revision_id: "builtin-permission-harness-read-only:2".into(),
                 },
@@ -1290,7 +1290,7 @@ mod contract_tests {
             &state,
             "builtin-harness-codex-managed:2",
             &ExecutionPermissionSelection {
-                sandbox_ref: "builtin-sandbox-docker:4".into(),
+                sandbox_ref: "builtin-sandbox-docker:5".into(),
                 harness: PermissionSelection::Profile {
                     permission_revision_id: "builtin-permission-harness-full-access:2".into(),
                 },

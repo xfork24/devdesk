@@ -7,7 +7,7 @@ use devdesk_domain::{PermissionTargetKind, active_permission_binding, permission
 use std::{path::Path, sync::Arc};
 
 const TOOL: &str = "builtin-tool-workflow-decision-accept:1";
-const SANDBOX: &str = "builtin-sandbox-docker:4";
+const SANDBOX: &str = "builtin-sandbox-docker:5";
 const OLDER_SANDBOX: &str = "builtin-sandbox-docker:3";
 
 fn open(root: &Path) -> Arc<GlobalStore> {

@@ -1,0 +1,32 @@
+{
+  "type": "tool",
+  "identity": "engineering-tool-project-tests",
+  "revision": 4,
+  "name": "Run Project Regression Tests",
+  "scope": "global",
+  "data": {
+    "qualified_name": "tests.project",
+    "description": "在隔离沙箱里运行项目的回归测试并给出回执。同一个工具用于改动前基线、改动后检查点与合并候选三个状态，区别只在传入的工作区。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "workspace": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "workspace"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": [],
+    "runtime": {
+      "harness_ref": "builtin-harness-codex-managed:2",
+      "sandbox_ref": "builtin-sandbox-docker:5"
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v30"`，共 15 个源分类、541 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
+`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v30"`，共 15 个源分类、542 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -12,7 +12,7 @@
 | `harness_ref` | `builtin-harness-codex-managed:2` | 默认 Harness |
 | `role_agent_bindings`（管理员） | `builtin-devdesk-role-administrator:2` → `builtin-devdesk-agent-administrator:5` | Codex 与 GPT 6.2 Sol High |
 | `role_agent_bindings`（平台助手） | `builtin-devdesk-role-assistant:1` → `builtin-devdesk-agent-assistant-codex-gpt-6-2-sol:3` | Codex 与 GPT 6.2 Sol High |
-| `sandbox_ref` | `builtin-sandbox-docker:4` | 默认容器沙箱 |
+| `sandbox_ref` | `builtin-sandbox-docker:5` | 默认容器沙箱 |
 | `harness_permission_ref` | `builtin-permission-harness-full-access:2` | 默认 Harness 权限预设 |
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
 | `authoring.execution_budget` | `{ "max_turns": 8, "timeout_seconds": 300, "retry_limit": 5 }` | 默认执行轮次、单次超时（秒）与重试上限 |
@@ -106,7 +106,7 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 
 | 字段 | 取值 |
 |---|---|
-| 源标识与修订 | `builtin-sandbox-docker:4`（Docker Sandbox） |
+| 源标识与修订 | `builtin-sandbox-docker:5`（Docker Sandbox） |
 | `provider` / `runtime_version` | `docker` / `"1"` |
 | `enforcement` | `docker-worker/v1` |
 | `platforms` | `["linux/aarch64", "linux/x86_64"]` |

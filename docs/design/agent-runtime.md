@@ -6,7 +6,7 @@ Agent 通过受管 Harness 与模型服务交互，Harness 运行在 Docker Sand
 
 ## 7 种受管 Harness 与 Docker Sandbox
 
-内置目录提供 7 种受管 Harness，都支持根工作流编排、工作流步骤与独立角色讨论。它们共用一个 Docker 沙箱，默认修订为 `builtin-sandbox-docker:4`：
+内置目录提供 7 种受管 Harness，都支持根工作流编排、工作流步骤与独立角色讨论。它们共用一个 Docker 沙箱，默认修订为 `builtin-sandbox-docker:5`：
 
 | Harness | 配置标识与修订 | 受管运行时版本 | 会话协议 | 动态工具传输方式 |
 |---|---|---|---|---|

@@ -1,0 +1,39 @@
+{
+  "type": "tool",
+  "identity": "engineering-tool-tests-run",
+  "revision": 4,
+  "name": "Run Independent Tests",
+  "scope": "global",
+  "data": {
+    "qualified_name": "tests.run",
+    "description": "按给定配方在隔离沙箱里运行独立测试，可声明期望出现断言失败（用于先红后绿的验证）。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "workspace": {
+          "type": "object"
+        },
+        "recipe": {
+          "type": "object"
+        },
+        "expect_assertion_failure": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "workspace",
+        "recipe"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": [],
+    "runtime": {
+      "harness_ref": "builtin-harness-codex-managed:2",
+      "sandbox_ref": "builtin-sandbox-docker:5"
+    }
+  }
+}

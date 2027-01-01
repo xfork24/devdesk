@@ -80,7 +80,7 @@ def archive(output):
                 "steps": [
                     tool_step("workspace", "Read real project checkout", "engineering-tool-workspace-current:2",
                               {"owner_id": literal("$project")}, "software-development.delivery-workspace-snapshot:3"),
-                    tool_step("regression", "Run repository regression in Docker", "engineering-tool-project-tests:3",
+                    tool_step("regression", "Run repository regression in Docker", "engineering-tool-project-tests:4",
                               {"workspace": src("workspace")}, "software-development.delivery-regression-test-receipt:2", ("workspace",)),
                     tool_step("compare", "Compare tested and requested revision", echo + ":1",
                               {"candidate": src("regression", pointer="/candidate"), "expected": src("$input", "probe", "/cached"),

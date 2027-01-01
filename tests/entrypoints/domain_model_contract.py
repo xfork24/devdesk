@@ -264,7 +264,7 @@ def main():
             cli = json.loads(subprocess.check_output([binary, "capabilities", flag]))
             live = json.loads(run_cli(sdk, "discover", "--url", url, cwd=out))
             assert live["discovery"] == cli.get("discovery") and live["extensions"] == cli["extensions"]
-            tool = live["tools"]["engineering-tool-project-tests:3"]
+            tool = live["tools"]["engineering-tool-project-tests:4"]
             assert tool["available"] == (kind != "core-only")
             client = Client(url)
             epoch = activate(client, install(client, package))
