@@ -22,7 +22,7 @@ from build import REPO, VERSION, build, source
 PROBE_WORKFLOW = "software-development.mixed-harness-scheduling-probe:1"
 PROBE_STANDARD = "software-development.mixed-harness-scheduling-probe-standard:1"
 FEATURE = "software-development.workflow-feature-development:28"
-STANDARD = "software-development.standard-engineering-delivery:28"
+STANDARD = "software-development.standard-engineering-delivery:41"
 
 
 def role(name):

@@ -111,6 +111,6 @@ python3 scripts/check/runtime-suites.py --list
 - 调整行为时同步更新 Schema 合同和对应文档。移动 Rust 文件时核对公开模块路径、`include_*`、架构守卫和源码指纹的引用。增删或移动 `crates/` 源码后运行 `python3 scripts/check/check-docs.py --write` 刷新 `docs/crates/devdesk-*/files.md` 索引。
 - 模板随附一份 SDK 压缩包。修改 `sdk/domain`、`sdk/service-client`、`kernel/`、RPC 清单或随 SDK 发布的 Schema 后，运行 `./scripts/release/package.sh sdk-template` 重新生成。
 - 修改 `sdk/domain/rules/authoring.md` 后，用 `node sdk/domain/cli/devdesk-domain.mjs template refresh-sdk` 刷新模板，并给软件开发包的编写技能发布新修订，规则区块由 `rules --write` 写入。
-- 目录配置发布新修订后，用 `scripts/release/catalog-cascade.py` 让引用它的记录一并升修订，再用 `node sdk/domain/cli/usage-index.mjs --write` 重建使用索引，并提升包的 `version`。
+- 目录配置发布新修订后，用 `scripts/release/catalog-cascade.py` 让引用它的记录一并升修订，用 `scripts/release/catalog-prune.py plugins/<包>` 删除不再被引用的旧修订，再用 `node sdk/domain/cli/usage-index.mjs --write` 重建使用索引，并提升包的 `version`。
 - 修改领域边界时核对架构守卫、Web 边界守卫及三个领域 ZIP 的独立构建与安装。修改 Harness 时按协议夹具、正式镜像、实际模型与交付分别记录验证结果，见 [测试与扩展](docs/crates/testing-and-extension.md)。
 - 默认回归使用隔离数据集和显式测试端口；真实模型与 GitHub 仅在已授权的专用账号、仓库与数据集中验收。验收报告须写明命令、制品版本、实际结果与未验证范围。

@@ -33,6 +33,7 @@
 | `check/` | `measure-project-storage.py` | 测量项目数据库与内容归档 |
 | `release/` | [platform-release.mjs](release/platform-release.md) | 按签名委托领取、核验和恢复平台发布动作 |
 | `release/` | `catalog-cascade.py` | 某条目录记录出了新修订后，为所有引用旧修订的当前记录逐层生成新修订，更新清单和 `--update` 列出的文件；未发布的记录可 `--in-place` 原处更新；先用 `--dry-run` 预览 |
+| `release/` | `catalog-prune.py` | 从领域包目录中删除没有任何引用的旧修订，连同正文文件和清单条目。每个记录的最新修订、服务和实体配置绑定的修订、`released-workflows.json` 中的流程及它们引用的记录都保留。数据集保留装过的全部修订，不受影响 |
 | `release/` | `skill-blocks.py` | 把多个技能共用的文字（`skill-text/`）和[规则登记表](../schemas/service-acceptance-rules.json)里各岗位负责的验收规则写进两个包的当前技能；`--write` 重新生成，`--check` 核对区块没有过期、每条规则都在负责岗位的技能和自检里。`check/check-defaults.sh` 每次都核对，并检查技能里的计划骨架与默认流程的修订一致（`check/plan-skeletons.py`） |
 | `release/` | `package.sh` | 按目标或用 `all` 一次生成 Host、Web Core、SDK 和内置插件的独立制品及 SHA-256 |
 | `release/` | `sign-domains.sh` | 为已构建的领域 ZIP 签名 |

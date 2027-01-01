@@ -6,6 +6,7 @@ cd "$(dirname "$0")/../.."
 python3 tests/entrypoints/permission_schema.py
 ./scripts/check/check-defaults.sh
 python3 tests/entrypoints/test_role_coverage.py
+python3 tests/entrypoints/test_catalog_prune.py
 python3 tests/entrypoints/test_catalog_audit.py
 python3 tests/entrypoints/test_skill_blocks.py
 python3 tests/entrypoints/test_review_criteria.py
