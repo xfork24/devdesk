@@ -13,7 +13,7 @@ use std::{
 
 /// Shared by all projects of the process. It only bounds memory; a miss reads the file again.
 const KEPT_BYTES: usize = 64 * 1024 * 1024;
-const KEPT_BODY: usize = 8 * 1024 * 1024;
+const KEPT_BODY: usize = KEPT_BYTES / 2;
 
 /// What tells the checked file from one that was replaced or changed since.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -135,6 +135,24 @@ mod tests {
         fs::write(&source, b"replaced").unwrap();
         assert_eq!(read(), b"replaced");
         assert_eq!(loads.get(), 2);
+    }
+
+    /// The inputs of a review or an implementation carry the whole change: 11 to 13 MB so far.
+    /// They belong to the running step, which scheduling reads after every commit.
+    #[test]
+    fn the_inputs_of_a_step_with_a_large_change_are_loaded_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("body");
+        fs::write(&source, vec![b'x'; 14 * 1024 * 1024]).unwrap();
+        let loads = Cell::new(0);
+        for _ in 0..3 {
+            checked(&source, "sha", || {
+                loads.set(loads.get() + 1);
+                fs::read(&source).map(Some).map_err(storage)
+            })
+            .unwrap();
+        }
+        assert_eq!(loads.get(), 1);
     }
 
     #[test]
