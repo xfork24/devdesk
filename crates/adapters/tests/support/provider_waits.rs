@@ -444,6 +444,46 @@ fn a_step_waits_out_a_five_hour_window_across_a_host_restart_without_spending_a_
     });
 }
 
+/// A Host that is stopped cuts the turn off. That says nothing about the step, so however often
+/// it happens, the retries of the step are still there when it fails by itself.
+#[test]
+fn a_turn_cut_off_by_stopping_the_host_spends_no_retry() {
+    let directory = tempfile::tempdir().unwrap();
+    let provider = Arc::new(Provider::default());
+    let (mut e, root) = worker(directory.path(), &provider);
+    for _ in 0..3 {
+        provider.refuse([Turn::Running]);
+        drive(&e, 4);
+        assert_eq!(step(&e, &root)["status"], "running");
+        e.stop_owned_runtime().unwrap();
+        provider.running.lock().unwrap().clear();
+        drop(e);
+        e = engine(directory.path());
+        e.harness = provider.clone();
+        drive(&e, 12);
+        let stopped = step(&e, &root);
+        assert_eq!(stopped["status"], "failed", "{stopped}");
+        cmd(
+            &e,
+            "workflow.step.retry",
+            Some(&root),
+            json!({"step":"write","reason":"Host 已重新启动"}),
+        )
+        .unwrap();
+        cmd(
+            &e,
+            "workflow.step.dispatch",
+            Some(&root),
+            json!({"step":"write"}),
+        )
+        .unwrap();
+        assert_eq!(retries(&e, &root), 0);
+    }
+    drive(&e, 8);
+    assert_eq!(step(&e, &root)["status"], "awaiting_acceptance");
+    assert_eq!(retries(&e, &root), 0);
+}
+
 #[test]
 fn repeated_refusals_without_a_stated_reset_wait_longer_each_time() {
     with_clock(|clock| {

@@ -285,6 +285,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
         key.kind.as_str(),
         "work_archive"
             | "workflow_repair_history"
+            | "workflow_signed_decisions"
             | "workflow_session_rounds"
             | "workflow_round_messages"
             | "workflow_operation_attempts"

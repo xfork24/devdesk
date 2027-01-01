@@ -395,6 +395,8 @@ mod operation_evidence;
 mod plan_scope;
 #[path = "application/ports.rs"]
 pub mod ports;
+#[path = "workflow/evidence/signed_decisions.rs"]
+mod signed_decisions;
 #[path = "workflow/evidence/step_sessions.rs"]
 mod step_sessions;
 #[path = "session/worker_reconciliation.rs"]

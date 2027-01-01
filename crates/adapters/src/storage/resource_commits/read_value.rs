@@ -357,10 +357,12 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             // a new round or a replacement Agent. One that delivered and was sent
             // back uses the rework budget of the review instead: nothing technical
             // failed, and the next failure still has all its retries.
-            // A turn the provider refused before any output is not an attempt either.
+            // A turn the provider refused before any output is not an attempt either, nor is one
+            // that ended because the Host was stopped: neither says anything about the step.
             const REFUSED: &str = "EXISTS (SELECT 1 FROM conversation_events e WHERE e.turn_id=t.id AND e.kind='status'
                 AND CASE WHEN json_valid(e.content) THEN json_extract(e.content,'$.provider_limit.effect')='none'
-                    AND json_extract(e.content,'$.provider_limit.kind') IN ('quota','throttled','platform','unreachable') ELSE 0 END)";
+                    AND json_extract(e.content,'$.provider_limit.kind') IN ('quota','throttled','platform','unreachable')
+                  ELSE e.content='host_shutdown_stopped_writer_outcome_unknown' END)";
             let sql = r#"
                 WITH attempts AS (
                     SELECT data, refs, 0 AS current FROM governance_records
@@ -372,7 +374,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
                      WHERE g.id=?2 AND g.owner_project=?1 AND json_extract(step.value,'$.id')=?4
                 ), observed AS (
                     SELECT json_extract(a.data,'$.id') AS execution_id, current, CASE
-                        WHEN current=0 AND json_extract(a.data,'$.status')='completed'
+                        WHEN current=0 AND json_extract(a.data,'$.status') IN ('completed','awaiting_acceptance')
                              AND coalesce(json_extract(a.data,'$.outputs'),'{}')<>'{}' THEN 0
                         ELSE coalesce(json_extract(a.refs,'$.physically_started'),
                         CASE WHEN json_extract(a.data,'$.started') IS NULL THEN 0
@@ -422,6 +424,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
         "workflow_session_rounds"=>workflow_observations::session_rounds(conn, &key.id).map(Some),
         "workflow_round_messages"=>workflow_observations::round_messages(conn, &key.id).map(Some),
         "workflow_operation_attempts"=>workflow_observations::operation_attempts(conn, &key.id).map(Some),
+        "workflow_signed_decisions" => runtime_queries::signed_decisions(conn, &key.id).map(Some),
         "workflow_repair_history"=>{
             let (project,logical):(String,String)=serde_json::from_str(&key.id).map_err(storage)?;
             let mut statement=conn.prepare_cached(r#"

@@ -94,7 +94,6 @@ impl Engine {
         )?;
         commit.witness([version(&manifest)])?;
         let mut inputs = BTreeMap::new();
-        let mut signed = BTreeMap::new();
         if let Some(raw) = &manifest.value {
             require(
                 raw["type"] == "workflow_input_manifest"
@@ -121,14 +120,6 @@ impl Engine {
                         .cloned()
                         .unwrap_or_default();
                     if !runs.is_empty() {
-                        if let Some(reference) =
-                            raw["data"]["provenance"]["approved_input_ref"].as_str()
-                        {
-                            signed.insert(
-                                text(target, "input")?,
-                                (id.to_owned(), reference.to_owned()),
-                            );
-                        }
                         inputs.insert(
                             text(target, "input")?,
                             json!({"source_output_id":id,"runtime_executions":runs}),
@@ -171,6 +162,11 @@ impl Engine {
             }
         }
         let mut context = json!({"human_exceptions":exceptions});
+        if let Some(signed) =
+            signed_decisions::facts(self, commit, &resources.instance.root_instance_id)?
+        {
+            context["signed_decisions"] = signed;
+        }
         // Only a declared review consuming a producer's entire current output
         // can see a note for its last continuation. A stale execution, partial
         // pointer or unrelated branch cannot inherit a manager clarification.
@@ -181,7 +177,6 @@ impl Engine {
             .any(|p| p.review_step == step.key)
         {
             let mut notes = BTreeMap::new();
-            let mut approvals = BTreeMap::new();
             for (name, binding) in &step.inputs {
                 let InputBinding::Source { source } = binding else {
                     continue;
@@ -205,29 +200,6 @@ impl Engine {
                 {
                     continue;
                 }
-                if let Some((origin, reference)) = signed.get(name)
-                    && origin == output
-                    && producer.plan_revision_id == resources.execution.plan_revision_id
-                {
-                    let selected = one(self.store.as_ref(), "governance", reference)?;
-                    commit.witness([version(&selected)])?;
-                    if selected.value.is_some() {
-                        let receipt = restored(self, &selected)?;
-                        if receipt.id == *reference
-                            && receipt.scope == resources.record.scope
-                            && receipt.r#type == "workflow_human_decision"
-                            && receipt.immutable
-                            && let Some(input) = approved_input(
-                                &receipt.data,
-                                &producer.id,
-                                &producer.plan_revision_id,
-                            )
-                        {
-                            approvals.insert(name,json!({"output_id":output,"execution_id":producer.id,
-                            "decision_ref":reference,"plan_revision_id":producer.plan_revision_id,"approved_input":input}));
-                        }
-                    }
-                }
                 let attempt_id = crate::workflow_recovery::repair_attempt_id(producer);
                 let attempt = one(self.store.as_ref(), "governance", &attempt_id)?;
                 commit.witness([version(&attempt)])?;
@@ -239,12 +211,6 @@ impl Engine {
                         json!({"output_id":output,"attempt_id":attempt_id,"note":note}),
                     );
                 }
-            }
-            if !approvals.is_empty() {
-                context["review_input_decisions"] = json!({
-                    "inputs":approvals,
-                    "instructions":"These are authenticated approvals of the exact supplemental input to the named producer. Cite the decision and compare its scope with the frozen documents. They do not approve the output, waive any check or authorize an action."
-                });
             }
             if !notes.is_empty() {
                 context["review_clarifications"] = json!({
@@ -715,19 +681,6 @@ fn names(value: &Value, id: &str) -> bool {
     }
 }
 
-fn approved_input<'a>(data: &'a Value, execution: &str, plan: &str) -> Option<&'a str> {
-    let request = &data["request"];
-    let args = &request["arguments"];
-    (data["approved"] == true
-        && data["actor"]["kind"] == "human"
-        && data["plan_revision_id"] == plan
-        && request["operation"] == "workflow.step.input"
-        && args["execution_id"] == execution)
-        .then(|| args["input"].as_str())
-        .flatten()
-        .filter(|v| !v.trim().is_empty())
-}
-
 fn bound_review_note<'a>(row: &'a Value, execution: &str) -> Option<&'a str> {
     let data = &row["data"];
     (row["type"] == "workflow_repair_attempt"
@@ -742,25 +695,6 @@ fn bound_review_note<'a>(row: &'a Value, execution: &str) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn signed_input_is_exact_and_never_includes_the_approver_private_reason() {
-        let data = json!({"actor":{"kind":"human"},"plan_revision_id":"p","approved":true,"reason":"private",
-            "request":{"operation":"workflow.step.input","arguments":{"execution_id":"x","input":"agreed scope"}}});
-        assert_eq!(approved_input(&data, "x", "p"), Some("agreed scope"));
-        assert!(approved_input(&data, "old", "p").is_none());
-        assert!(approved_input(&data, "x", "old").is_none());
-        for (pointer, value) in [
-            ("/approved", json!(false)),
-            ("/actor/kind", json!("controller")),
-            ("/request/operation", json!("workflow.step.confirm")),
-            ("/request/arguments/input", json!("")),
-        ] {
-            let mut other = data.clone();
-            *other.pointer_mut(pointer).unwrap() = value;
-            assert!(approved_input(&other, "x", "p").is_none());
-        }
-    }
 
     #[test]
     fn review_note_is_bound_to_an_immutable_same_execution_attempt() {

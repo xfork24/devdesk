@@ -423,6 +423,30 @@ pub(super) fn controller_rejected_reviews(conn: &Connection, id: &str) -> Result
         .map_err(storage)?;
     Ok(json!(ids))
 }
+
+/// The decisions people signed in any member of the run `root`, oldest first.
+pub(super) fn signed_decisions(conn: &Connection, root: &str) -> Result<Value> {
+    let mut query = conn
+        .prepare_cached(
+            "SELECT json_object('id',human.id,'data',json(human.data))
+        FROM governance_records member
+        JOIN governance_records pending ON pending.type='workflow_pending_decision'
+          AND pending.definition_id=member.id
+        JOIN governance_records human ON human.type='workflow_human_decision'
+          AND human.definition_id=pending.id AND human.immutable=1
+        WHERE member.type='workflow_instance'
+          AND json_extract(member.data,'$.root_instance_id')=?1
+        ORDER BY human.created_at,human.id",
+        )
+        .map_err(storage)?;
+    let rows = query
+        .query_map([root], |row| row.get::<_, String>(0))
+        .map_err(storage)?
+        .map(|row| serde_json::from_str(&row.map_err(storage)?).map_err(storage))
+        .collect::<Result<Vec<Value>>>()?;
+    Ok(json!(rows))
+}
+
 // Values are supplied by the application clock. This hint neither authorizes
 // expiry nor compares monotonic counters from different process epochs.
 pub(super) const WORKFLOW_TIME_READY: &str = concat!(

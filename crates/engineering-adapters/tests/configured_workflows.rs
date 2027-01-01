@@ -2903,6 +2903,107 @@ fn a_review_can_check_the_upstream_output_that_the_reviewed_result_cites() {
     }
 }
 
+/// The author asks, a person answers, and the first review still returns the work. The next round
+/// of the author and both reviews read the answer itself and not just the question.
+#[test]
+fn every_later_round_reads_what_a_person_answered_in_this_run() {
+    const SAID: &str = "以平台核验报告为准，不需要另设步骤";
+    let dir = tempfile::tempdir().unwrap();
+    let mut engine = engine(dir.path());
+    let recorder = Arc::new(RecordingAgent::default());
+    engine.harness = recorder.clone();
+    let (role, agent) = research_agent(&engine);
+    let by = json!({"type":"agent","role_ref":role["id"]});
+    let object = json!({"delivery_ref":"fixture-delivery-object:1"});
+    let workflow = publish(
+        &engine,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"签署的答复"}],
+        "rework_policies":{"repair":{"entry_step":"author","allowed_targets":["producer_step"],"max_reworks":2}},
+        "review_policies":{"review":{"review_step":"review","rejected_when":{"op":"equals","source":{"step":"review","port":"report","pointer":"/approve"},"value":false},"rework_policy":"repair","allow_human_approval":false}},
+        "steps":[
+            {"key":"author","name":"设计","stage":"work","executor":by,"task_instructions":"写设计","outputs":{"doc":object}},
+            {"key":"review","name":"独立评审","stage":"work","dependencies":["author"],"executor":by,"task_instructions":"核对设计",
+                "inputs":{"doc":{"type":"source","source":{"step":"author","port":"doc"}}},"outputs":{"report":object},
+                "completion":{"op":"equals","source":{"step":"review","port":"report","pointer":"/approve"},"value":true}}]}),
+    );
+    let project = command(
+        &engine,
+        "project.create",
+        None,
+        json!({"title":"签署的答复"}),
+    )
+    .unwrap();
+    recorder.responses.lock().unwrap().extend([
+        json!({"status":"needs_input","input_kind":"business_decision","summary":"哪一步出具证据？","outputs":{}}),
+        json!({"status":"completed","summary":"已写","outputs":{"doc":{"text":"一稿"}}}),
+        json!({"status":"completed","summary":"退回","outputs":{"report":{"approve":false}}}),
+        json!({"status":"completed","summary":"已改","outputs":{"doc":{"text":"二稿"}}}),
+        json!({"status":"completed","summary":"通过","outputs":{"report":{"approve":true}}}),
+    ]);
+    let run = command(&engine, "workflow.start", project["id"].as_str(),
+        json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
+    drive(&engine, 12);
+    let asked = instance(&engine, &run["id"])["steps"][0].clone();
+    assert_eq!(asked["status"], "waiting_input");
+    let waiting = instance(&engine, &run["id"]);
+    let step =
+        concurrency::ResourceKey::new("workflow_step", json!([run["id"], asked["id"]]).to_string());
+    let mut arguments = json!({"instance_id":run["id"],"step":"author","execution_id":asked["id"],
+        "plan_revision_id":waiting["active_plan_revision_id"],"control_version":waiting["control_version"],
+        "expected_step_revision":engine.store.read_resources(&[step]).unwrap()[0].revision,
+        "input":"哪一步出具证据？"});
+    let pending = command(
+        &engine,
+        "workflow.decision.request",
+        run["id"].as_str(),
+        json!({"operation":"workflow.step.input","reason":"合同没有写明",
+            "plan_revision_id":waiting["active_plan_revision_id"],"arguments":arguments}),
+    )
+    .unwrap();
+    let signed = command(
+        &engine,
+        "workflow.decision.resolve",
+        pending["id"].as_str(),
+        json!({"approved":true,"reason":SAID}),
+    )
+    .unwrap();
+    arguments["decision_ref"] = signed["decision_ref"].clone();
+    command(
+        &engine,
+        "workflow.step.input",
+        run["id"].as_str(),
+        arguments,
+    )
+    .unwrap();
+    drive(&engine, 16);
+    command(
+        &engine,
+        "workflow.step.rework",
+        run["id"].as_str(),
+        json!({"step":"author","reason":"按评审补齐"}),
+    )
+    .unwrap();
+    drive(&engine, 16);
+    let done = instance(&engine, &run["id"]);
+    assert_eq!(done["status"], "completed", "{}", done["steps"]);
+    let calls = recorder.calls.lock().unwrap();
+    let read = |step: &str| -> Vec<Value> {
+        calls
+            .iter()
+            .filter_map(|call| serde_json::from_str::<Value>(&call.turn.input).ok())
+            .filter(|sent| sent["source"]["step"] == step)
+            .map(|sent| sent["runtime_context"]["signed_decisions"]["decisions"].clone())
+            .collect()
+    };
+    let (author, review) = (read("author"), read("review"));
+    assert_eq!(review.len(), 2, "{}", done["steps"]);
+    for decisions in review.iter().chain(author.last()) {
+        assert_eq!(decisions[0]["words"], SAID, "{decisions}");
+        assert_eq!(decisions[0]["asked"], "哪一步出具证据？");
+        assert_eq!(decisions[0]["step"], "author");
+    }
+}
+
 #[test]
 fn dynamic_spec_rejection_cannot_be_confirmed_and_rework_keeps_the_original_report() {
     let dir = tempfile::tempdir().unwrap();
@@ -6704,9 +6805,9 @@ fn preflight_project(
 ) {
     let configured = case != "preflight-unconfigured";
     let sandbox = if case == "preflight-sandbox" {
-        "engineering-sandbox-docker-rust:1"
+        "engineering-sandbox-docker-rust:2"
     } else {
-        "builtin-sandbox-docker:4"
+        "builtin-sandbox-docker:5"
     };
     let image = docker.then(|| docker_fixture::image("codex"));
     let mut selection = if configured {
@@ -6748,7 +6849,7 @@ fn preflight_project(
                 command_id: id(),
                 target: Some(owner.clone()),
                 expected_revision: Some(1),
-                payload: json!({"workflow_ref":"software-development.project-test-preflight:5",
+                payload: json!({"workflow_ref":"software-development.project-test-preflight:6",
                     "orchestration":{"mode":"rust"}, "role_agent_bindings":{},
                     "inputs":{"test_configuration":configuration}}),
             },
@@ -7264,7 +7365,7 @@ fn actual_git_candidate(
     }
     if regression.is_some() {
         document["inputs"] = json!({"test_configuration":{"delivery_ref":runtime::shipped("software-development.delivery-project-test-configuration"),"provided_by":"engineering.tests/1"}});
-        document["steps"].as_array_mut().unwrap().push(json!({"key":"project_regression","name":"项目回归","stage":"work","dependencies":["candidate"],"executor":{"type":"tool","tool_ref":"engineering-tool-project-tests:3","arguments":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}}}},"outputs":{"result":{"delivery_ref":crate::runtime::shipped("software-development.delivery-regression-test-receipt")}},"completion":{"op":"equals","source":{"step":"project_regression","port":"result","pointer":"/status"},"value":"succeeded"}}));
+        document["steps"].as_array_mut().unwrap().push(json!({"key":"project_regression","name":"项目回归","stage":"work","dependencies":["candidate"],"executor":{"type":"tool","tool_ref":"engineering-tool-project-tests:4","arguments":{"workspace":{"type":"source","source":{"step":"candidate","port":"candidate"}}}},"outputs":{"result":{"delivery_ref":crate::runtime::shipped("software-development.delivery-regression-test-receipt")}},"completion":{"op":"equals","source":{"step":"project_regression","port":"result","pointer":"/status"},"value":"succeeded"}}));
         if regression == Some("contradicted") {
             let steps = document["steps"].as_array_mut().unwrap();
             for (key, after) in [
@@ -13147,7 +13248,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
         tasks.budget.timeout_seconds >= 7200,
         "汇合预算必须覆盖真实 Task 开发与回归，不能继承 300 秒工具默认值"
     );
-    for step in graph.steps.iter().filter(|s| matches!(&s.executor, StepExecutor::Tool {tool_ref,..} if tool_ref == "engineering-tool-project-tests:3")) {
+    for step in graph.steps.iter().filter(|s| matches!(&s.executor, StepExecutor::Tool {tool_ref,..} if tool_ref == "engineering-tool-project-tests:4")) {
         assert!(step.budget.timeout_seconds >= 7200, "项目配方可配置至 7200 秒，工具预算不能提前截断");
     }
     let collection_ref = &tasks.outputs["result"].delivery_ref;

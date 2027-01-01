@@ -86,6 +86,19 @@ fn within(pointer: &str, granted: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
 
+/// Two different ids never come this close by chance, so `id` is `known` with a slip of a few
+/// characters. Shown side by side without a word about it, the two look the same to an Agent.
+fn miscopied(id: &str, known: &str) -> bool {
+    id.len() == known.len()
+        && known.len() >= 32
+        && id
+            .bytes()
+            .zip(known.bytes())
+            .filter(|(a, b)| a != b)
+            .count()
+            <= 4
+}
+
 /// Names what this step could read instead of the id or the field it asked for.
 fn unreadable(id: &str, pointer: &str, readable: &[Readable]) -> String {
     let choices = readable
@@ -103,6 +116,8 @@ fn unreadable(id: &str, pointer: &str, readable: &[Readable]) -> String {
     };
     let wrong = if readable.iter().any(|(known, ..)| known == id) {
         format!("产物 {id} 可读，但不能用 pointer={pointer}")
+    } else if let Some((known, ..)) = readable.iter().find(|(known, ..)| miscopied(id, known)) {
+        format!("编号抄错了：你写的是 {id}，正确的是 {known}。用 ids=[{known}] 重新读取即可")
     } else {
         format!("产物 {id} 不在本步骤的读取范围内")
     };
@@ -142,6 +157,16 @@ fn a_refused_read_lists_what_the_step_may_read() {
     assert!(
         unreadable("o-1", "/rows", &may_read).contains("产物 o-1 可读，但不能用 pointer=/rows")
     );
+}
+
+#[test]
+fn a_miscopied_id_is_named_together_with_the_right_one() {
+    let known = "8b731b9a-6bb5-b527-fbcf-15addd604fb3";
+    let readable = vec![(known.to_owned(), Some(String::new()), "输入 design".into())];
+    let said = unreadable("8b731b9a-6bb5-b527-bfcf-15addd604fb3", "", &readable);
+    assert!(said.contains(&format!("正确的是 {known}")), "{said}");
+    let other = unreadable("99797451-46d9-be55-e6d3-f9d5c0fd1c30", "", &readable);
+    assert!(other.contains("不在本步骤的读取范围内"), "{other}");
 }
 
 #[test]
