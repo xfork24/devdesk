@@ -30,12 +30,16 @@ impl Engine {
             };
             cursor.clone_from(last);
             for id in &page {
-                let run = crate::workflow_commits::WorkflowHeaderFacts::read(self, id)?;
-                for step in &run.instance.steps {
-                    if step.status == StepExecutionStatus::WaitingInput {
-                        questions.extend(self.open_question(&run, &step.id)?);
+                questions.extend(crate::workflow_control_reads::reread(|| {
+                    let run = crate::workflow_commits::WorkflowHeaderFacts::read(self, id)?;
+                    let mut asked = Vec::new();
+                    for step in &run.instance.steps {
+                        if step.status == StepExecutionStatus::WaitingInput {
+                            asked.extend(self.open_question(&run, &step.id)?);
+                        }
                     }
-                }
+                    Ok(asked)
+                })?);
             }
         }
     }

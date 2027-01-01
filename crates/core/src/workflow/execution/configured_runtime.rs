@@ -952,7 +952,9 @@ impl Engine {
         p: &Value,
     ) -> Option<Result<Value>> {
         match method {
-            "query.workflow_instance" => Some(self.workflow_instance_detail(p)),
+            "query.workflow_instance" => Some(crate::workflow_control_reads::reread(|| {
+                self.workflow_instance_detail(p)
+            })),
             "query.execution_task" => {
                 let turn = match crate::read_models::identifier(p, "turn_id") {
                     Ok(turn) => turn,

@@ -3,6 +3,18 @@ use crate::{
     platform_facts::{one, restored},
     *,
 };
+/// A read looks at a run more than once, and a step can move in between. Nothing was written,
+/// so it starts over. Only a run that moves every time is reported.
+pub(crate) fn reread<T>(mut read: impl FnMut() -> Result<T>) -> Result<T> {
+    for _ in 0..4 {
+        match read() {
+            Err(error) if error.retryable_conflict() => {}
+            settled => return settled,
+        }
+    }
+    read()
+}
+
 impl Engine {
     pub(crate) fn finite_workflow_control_read(
         &self,
@@ -18,7 +30,7 @@ impl Engine {
         {
             return None;
         }
-        Some((|| {
+        Some(reread(|| {
             let instance = p["id"]
                 .as_str()
                 .or_else(|| p["instance_id"].as_str())
@@ -105,7 +117,7 @@ impl Engine {
                 out["publication"] = progress;
             }
             Ok(out)
-        })())
+        }))
     }
     /// The workflow of an execution under the same root. A manager names an execution that a step
     /// or a report cites, and often does not know which subtask ran it.
@@ -208,5 +220,33 @@ impl Engine {
         Ok(
             json!({"outputs":out,"material_transfer":{"tool":"workflow.step.input","input":"When the receiver is waiting_input, forward the returned input_ref verbatim as workflow.step.input's input string. Several sources go in one reply, one input_ref per line and nothing else. This grants read access to those exact source fields; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. The source may belong to any workflow of the same root, never to another root. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed."}}),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_read_starts_over_when_a_step_moved_and_reports_anything_else() {
+        let run = |codes: &[&'static str]| {
+            let mut left = codes.iter();
+            let mut reads = 0;
+            let result = reread(|| {
+                reads += 1;
+                match left.next() {
+                    Some(code) => Err(err(*code, "moved")),
+                    None => Ok(reads),
+                }
+            });
+            (result.map_err(|e| e.code.to_string()), reads)
+        };
+        assert_eq!(run(&[]), (Ok(1), 1));
+        assert_eq!(run(&["revision_conflict", "storage_busy"]), (Ok(3), 3));
+        assert_eq!(run(&["not_found"]), (Err("not_found".into()), 1));
+        assert_eq!(
+            run(&["revision_conflict"; 9]),
+            (Err("revision_conflict".into()), 5)
+        );
     }
 }

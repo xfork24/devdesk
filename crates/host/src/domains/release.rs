@@ -1004,6 +1004,14 @@ fn acceptance_for(
     Ok(stated)
 }
 
+/// The reason goes into the step, where the person who decides about a retry reads it.
+fn failed_trial(error: &Value) -> Error {
+    let reason = error["message"].as_str().unwrap_or("试装没有给出原因");
+    let at = error["location"].as_str().filter(|at| !at.is_empty());
+    let at = at.map(|at| format!("（{at}）")).unwrap_or_default();
+    err("blocked", format!("隔离环境试装失败：{reason}{at}")).with_context("trial", error.clone())
+}
+
 fn isolated_trial(
     engine: &Engine,
     project: &str,
@@ -1093,8 +1101,9 @@ fn isolated_trial(
         }
         return Err(err("holdout_invalid", "留验文件或隔离试装未通过核验"));
     }
-    require(reply["ok"] == true, "隔离环境试装失败")
-        .map_err(|e| e.with_context("trial", reply["error"].clone()))?;
+    if reply["ok"] != true {
+        return Err(failed_trial(&reply["error"]));
+    }
     let mut result = reply["result"].take();
     require(
         result.get("batch_evidence").is_some()
