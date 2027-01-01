@@ -33,9 +33,11 @@
         "software-development.workflow-feature-development:35",
         "software-development.workflow-feature-development:36",
         "software-development.workflow-feature-development:37",
+        "software-development.workflow-feature-development:38",
         "software-development.workflow-task-development:28",
         "software-development.workflow-task-development:29",
-        "software-development.workflow-task-development:30"
+        "software-development.workflow-task-development:30",
+        "software-development.workflow-task-development:31"
       ]
     },
     {
@@ -57,9 +59,11 @@
         "software-development.workflow-feature-development:35",
         "software-development.workflow-feature-development:36",
         "software-development.workflow-feature-development:37",
+        "software-development.workflow-feature-development:38",
         "software-development.workflow-task-development:28",
         "software-development.workflow-task-development:29",
-        "software-development.workflow-task-development:30"
+        "software-development.workflow-task-development:30",
+        "software-development.workflow-task-development:31"
       ]
     }
   ],
@@ -140,7 +144,7 @@
       "kind": "command",
       "target": "domain.workflow.start",
       "fixed": {
-        "workflow_ref": "software-development.project-test-preflight:4",
+        "workflow_ref": "software-development.project-test-preflight:5",
         "mode": "rust"
       }
     },

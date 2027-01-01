@@ -1,0 +1,612 @@
+{
+ "repository": "example/devdesk",
+ "commit": "112720f00f091409def89b12902609d90718064c",
+ "responses": {
+  "repos/example/devdesk/actions/runs?head_sha=112720f00f091409def89b12902609d90718064c&per_page=100&page=1": {
+   "total_count": 6,
+   "workflow_runs": [
+    {
+     "id": 53054766570,
+     "name": "runtime",
+     "display_title": "runtime",
+     "path": ".github/workflows/runtime.yml",
+     "event": "pull_request",
+     "status": "completed",
+     "conclusion": "success",
+     "run_attempt": 1,
+     "head_branch": "devdesk/tasks/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "created_at": "2026-12-31T23:21:54Z",
+     "updated_at": "2026-12-31T23:46:00Z",
+     "head_repository": {
+      "full_name": "example/devdesk"
+     }
+    },
+    {
+     "id": 53054766527,
+     "name": "dependency-audit",
+     "display_title": "dependency-audit",
+     "path": ".github/workflows/dependency-audit.yml",
+     "event": "pull_request",
+     "status": "completed",
+     "conclusion": "success",
+     "run_attempt": 1,
+     "head_branch": "devdesk/tasks/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "created_at": "2026-12-31T23:21:54Z",
+     "updated_at": "2026-12-31T23:25:24Z",
+     "head_repository": {
+      "full_name": "example/devdesk"
+     }
+    },
+    {
+     "id": 53054766508,
+     "name": "web",
+     "display_title": "web",
+     "path": ".github/workflows/web.yml",
+     "event": "pull_request",
+     "status": "completed",
+     "conclusion": "success",
+     "run_attempt": 1,
+     "head_branch": "devdesk/tasks/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "created_at": "2026-12-31T23:21:54Z",
+     "updated_at": "2026-12-31T23:25:08Z",
+     "head_repository": {
+      "full_name": "example/devdesk"
+     }
+    },
+    {
+     "id": 53054766518,
+     "name": "domain-release",
+     "display_title": "domain-release",
+     "path": ".github/workflows/domain-release.yml",
+     "event": "pull_request",
+     "status": "completed",
+     "conclusion": "failure",
+     "run_attempt": 1,
+     "head_branch": "devdesk/tasks/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "created_at": "2026-12-31T23:21:54Z",
+     "updated_at": "2026-12-31T23:38:24Z",
+     "head_repository": {
+      "full_name": "example/devdesk"
+     }
+    },
+    {
+     "id": 53054766542,
+     "name": "rust",
+     "display_title": "rust",
+     "path": ".github/workflows/rust.yml",
+     "event": "pull_request",
+     "status": "completed",
+     "conclusion": "failure",
+     "run_attempt": 1,
+     "head_branch": "devdesk/tasks/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "created_at": "2026-12-31T23:21:54Z",
+     "updated_at": "2026-12-31T23:32:43Z",
+     "head_repository": {
+      "full_name": "example/devdesk"
+     }
+    },
+    {
+     "id": 53054766507,
+     "name": "quality-pilots",
+     "display_title": "quality-pilots",
+     "path": ".github/workflows/quality-pilots.yml",
+     "event": "pull_request",
+     "status": "completed",
+     "conclusion": "failure",
+     "run_attempt": 1,
+     "head_branch": "devdesk/tasks/a0a82212-b4ee-54a1-b4b8-3be23fe4e10f",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "created_at": "2026-12-31T23:21:54Z",
+     "updated_at": "2026-12-31T23:43:19Z",
+     "head_repository": {
+      "full_name": "example/devdesk"
+     }
+    }
+   ]
+  },
+  "repos/example/devdesk/actions/runs/53054766570/attempts/1/jobs?per_page=100&page=1": {
+   "total_count": 13,
+   "jobs": [
+    {
+     "id": 164285367568,
+     "run_id": 53054766570,
+     "run_attempt": 1,
+     "name": "Host and store",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:21:57Z",
+     "completed_at": "2026-12-31T23:33:22Z",
+     "steps": []
+    },
+    {
+     "id": 164289536075,
+     "run_id": 53054766570,
+     "run_attempt": 1,
+     "name": "Linux deployment",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:33:25Z",
+     "completed_at": "2026-12-31T23:35:59Z",
+     "steps": []
+    },
+    {
+     "id": 164289536224,
+     "run_id": 53054766570,
+     "run_attempt": 1,
+     "name": "saga-targets",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:33:25Z",
+     "completed_at": "2026-12-31T23:38:54Z",
+     "steps": []
+    },
+    {
+     "id": 164289536264,
+     "run_id": 53054766570,
+     "run_attempt": 1,
+     "name": "saga",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:33:26Z",
+     "completed_at": "2026-12-31T23:35:40Z",
+     "steps": []
+    },
+    {
+     "id": 164289536281,
+     "run_id": 53054766570,
+     "run_attempt": 1,
+     "name": "agents",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:33:25Z",
+     "completed_at": "2026-12-31T23:38:34Z",
+     "steps": []
+    },
+    {
+     "id": 164289536300,
+     "run_id": 53054766570,
+     "run_attempt": 1,
+     "name": "transactions",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:33:25Z",
+     "completed_at": "2026-12-31T23:34:38Z",
+     "steps": []
+    },
+    {
+     "id": 164289536354,
+     "run_id": 53054766570,
+     "run_attempt": 1,
+     "name": "execution",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:33:26Z",
+     "completed_at": "2026-12-31T23:45:49Z",
+     "steps": []
+    },
+    {
+     "id": 164289536382,
+     "run_id": 53054766570,
+     "run_attempt": 1,
+     "name": "clients",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:33:26Z",
+     "completed_at": "2026-12-31T23:40:12Z",
+     "steps": []
+    },
+    {
+     "id": 164289536411,
+     "run_id": 53054766570,
+     "run_attempt": 1,
+     "name": "retention",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:33:26Z",
+     "completed_at": "2026-12-31T23:41:58Z",
+     "steps": []
+    },
+    {
+     "id": 164289536430,
+     "run_id": 53054766570,
+     "run_attempt": 1,
+     "name": "boundaries",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:33:26Z",
+     "completed_at": "2026-12-31T23:40:29Z",
+     "steps": []
+    },
+    {
+     "id": 164289536468,
+     "run_id": 53054766570,
+     "run_attempt": 1,
+     "name": "recovery",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:33:26Z",
+     "completed_at": "2026-12-31T23:44:23Z",
+     "steps": []
+    },
+    {
+     "id": 164289537426,
+     "run_id": 53054766570,
+     "run_attempt": 1,
+     "name": "matrix.group",
+     "status": "completed",
+     "conclusion": "skipped",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:33:23Z",
+     "completed_at": "2026-12-31T23:33:23Z",
+     "steps": []
+    },
+    {
+     "id": 164293992009,
+     "run_id": 53054766570,
+     "run_attempt": 1,
+     "name": "Required runtime suites",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:45:56Z",
+     "completed_at": "2026-12-31T23:46:00Z",
+     "steps": []
+    }
+   ]
+  },
+  "repos/example/devdesk/actions/runs/53054766527/attempts/1/jobs?per_page=100&page=1": {
+   "total_count": 1,
+   "jobs": [
+    {
+     "id": 164285367298,
+     "run_id": 53054766527,
+     "run_attempt": 1,
+     "name": "Required dependency audit",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:21:57Z",
+     "completed_at": "2026-12-31T23:25:23Z",
+     "steps": []
+    }
+   ]
+  },
+  "repos/example/devdesk/actions/runs/53054766508/attempts/1/jobs?per_page=100&page=1": {
+   "total_count": 1,
+   "jobs": [
+    {
+     "id": 164285366816,
+     "run_id": 53054766508,
+     "run_attempt": 1,
+     "name": "Required Web",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:21:57Z",
+     "completed_at": "2026-12-31T23:25:07Z",
+     "steps": []
+    }
+   ]
+  },
+  "repos/example/devdesk/actions/runs/53054766518/attempts/1/jobs?per_page=100&page=1": {
+   "total_count": 10,
+   "jobs": [
+    {
+     "id": 164285366951,
+     "run_id": 53054766518,
+     "run_attempt": 1,
+     "name": "core-host (ubuntu-24.04)",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:21:58Z",
+     "completed_at": "2026-12-31T23:29:00Z",
+     "steps": []
+    },
+    {
+     "id": 164285367293,
+     "run_id": 53054766518,
+     "run_attempt": 1,
+     "name": "core-host (macos-latest)",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:21:58Z",
+     "completed_at": "2026-12-31T23:32:58Z",
+     "steps": []
+    },
+    {
+     "id": 164285369003,
+     "run_id": 53054766518,
+     "run_attempt": 1,
+     "name": "release-source",
+     "status": "completed",
+     "conclusion": "skipped",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:21:55Z",
+     "completed_at": "2026-12-31T23:21:55Z",
+     "steps": []
+    },
+    {
+     "id": 164285369096,
+     "run_id": 53054766518,
+     "run_attempt": 1,
+     "name": "release-audit",
+     "status": "completed",
+     "conclusion": "skipped",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:21:55Z",
+     "completed_at": "2026-12-31T23:21:55Z",
+     "steps": []
+    },
+    {
+     "id": 164289387548,
+     "run_id": 53054766518,
+     "run_attempt": 1,
+     "name": "domain-sdk",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:33:01Z",
+     "completed_at": "2026-12-31T23:33:54Z",
+     "steps": []
+    },
+    {
+     "id": 164289726868,
+     "run_id": 53054766518,
+     "run_attempt": 1,
+     "name": "independent-build (domain-onboarding)",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:33:57Z",
+     "completed_at": "2026-12-31T23:34:25Z",
+     "steps": []
+    },
+    {
+     "id": 164289726938,
+     "run_id": 53054766518,
+     "run_attempt": 1,
+     "name": "independent-build (software-development)",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:33:57Z",
+     "completed_at": "2026-12-31T23:34:26Z",
+     "steps": []
+    },
+    {
+     "id": 164289923835,
+     "run_id": 53054766518,
+     "run_attempt": 1,
+     "name": "driver-modes",
+     "status": "completed",
+     "conclusion": "failure",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:34:29Z",
+     "completed_at": "2026-12-31T23:38:10Z",
+     "steps": [
+      {
+       "conclusion": "failure",
+       "name": "Run python3 tests/entrypoints/package_driver_modes.py --packages independent --out \"$RUNNER_TEMP/driver-modes\"",
+       "number": 8,
+       "status": "completed"
+      }
+     ]
+    },
+    {
+     "id": 164289923881,
+     "run_id": 53054766518,
+     "run_attempt": 1,
+     "name": "workbench",
+     "status": "completed",
+     "conclusion": "success",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:34:29Z",
+     "completed_at": "2026-12-31T23:38:23Z",
+     "steps": []
+    },
+    {
+     "id": 164291353090,
+     "run_id": 53054766518,
+     "run_attempt": 1,
+     "name": "publish",
+     "status": "completed",
+     "conclusion": "skipped",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:38:24Z",
+     "completed_at": "2026-12-31T23:38:23Z",
+     "steps": []
+    }
+   ]
+  },
+  "repos/example/devdesk/actions/jobs/164289923835/logs": "2026-12-31T23:36:03.5085139Z \n2026-12-31T23:36:03.5085570Z running 1 test\n2026-12-31T23:36:23.6106873Z software-development.workflow-feature-development:32 manual: Ok(Object {\"status\": String(\"running\"), \"steps\": Array [Object {\"agent\": String(\"software-development.agent-analyst-pi-glm-5-3-flash:8\"), \"execution\": String(\"be46d662-e766-c566-62b9-dd62bed6c05f\"), \"method\": String(\"session.open\")}]})\n2026-12-31T23:36:32.0995770Z software-development.workflow-feature-development:32 rust: Ok(Object {\"status\": String(\"running\"), \"steps\": Array [Object {\"agent\": String(\"software-development.agent-analyst-pi-glm-5-3-flash:8\"), \"execution\": String(\"2b446914-73b9-cfcc-81d1-1de6b523443a\"), \"method\": String(\"session.open\")}]})\n2026-12-31T23:36:41.6611341Z software-development.workflow-feature-development:32 agent: Ok(Object {\"status\": String(\"running\"), \"steps\": Array [Object {\"agent\": String(\"software-development.agent-analyst-pi-glm-5-3-flash:8\"), \"execution\": String(\"309bb283-3044-412c-67ec-65a97d3a4aa7\"), \"method\": String(\"session.open\")}]})\n2026-12-31T23:36:51.6832365Z software-development.workflow-feature-development:32 agent_auto: Ok(Object {\"status\": String(\"running\"), \"steps\": Array [Object {\"agent\": String(\"software-development.agent-analyst-pi-glm-5-3-flash:8\"), \"execution\": String(\"56bc1e5c-16e0-a607-7bdc-12904c88ebed\"), \"method\": String(\"session.open\")}]})\n2026-12-31T23:36:58.5759334Z software-development.repository-preflight:3 manual: Ok(Object {\"status\": String(\"running\"), \"steps\": Array [Object {\"agent\": Null, \"execution\": Null, \"method\": String(\"workflow.tool.execute\")}]})\n2026-12-31T23:37:03.5087030Z test domains::package_modes_tests::builtin_packages_run_in_every_driver_mode has been running for over 60 seconds\n2026-12-31T23:37:05.0859039Z software-development.repository-preflight:3 rust: Ok(Object {\"status\": String(\"running\"), \"steps\": Array [Object {\"agent\": Null, \"execution\": Null, \"method\": String(\"workflow.tool.execute\")}]})\n2026-12-31T23:37:13.2464305Z software-development.repository-preflight:3 agent: Ok(Object {\"status\": String(\"running\"), \"steps\": Array [Object {\"agent\": Null, \"execution\": Null, \"method\": String(\"workflow.tool.execute\")}]})\n2026-12-31T23:37:21.8468326Z software-development.repository-preflight:3 agent_auto: Ok(Object {\"status\": String(\"running\"), \"steps\": Array [Object {\"agent\": Null, \"execution\": Null, \"method\": String(\"workflow.tool.execute\")}]})\n2026-12-31T23:37:28.8865491Z software-development.project-test-preflight:3 manual: Ok(Object {\"status\": String(\"running\"), \"steps\": Array [Object {\"agent\": Null, \"execution\": Null, \"method\": String(\"workflow.tool.execute\")}]})\n2026-12-31T23:37:35.4265106Z software-development.project-test-preflight:3 rust: Ok(Object {\"status\": String(\"running\"), \"steps\": Array [Object {\"agent\": Null, \"execution\": Null, \"method\": String(\"workflow.tool.execute\")}]})\n2026-12-31T23:37:43.3864952Z software-development.project-test-preflight:3 agent: Ok(Object {\"status\": String(\"running\"), \"steps\": Array [Object {\"agent\": Null, \"execution\": Null, \"method\": String(\"workflow.tool.execute\")}]})\n2026-12-31T23:37:51.7457666Z software-development.project-test-preflight:3 agent_auto: Ok(Object {\"status\": String(\"running\"), \"steps\": Array [Object {\"agent\": Null, \"execution\": Null, \"method\": String(\"workflow.tool.execute\")}]})\n2026-12-31T23:37:53.0935147Z domain-onboarding.onboarding:27 manual: Err(\"blocked: 一次读取的资源过多\")\n2026-12-31T23:37:54.4283238Z domain-onboarding.onboarding:27 rust: Err(\"blocked: 一次读取的资源过多\")\n2026-12-31T23:37:55.7689602Z domain-onboarding.onboarding:27 agent: Err(\"blocked: 一次读取的资源过多\")\n2026-12-31T23:37:57.1064403Z domain-onboarding.onboarding:27 agent_auto: Err(\"blocked: 一次读取的资源过多\")\n2026-12-31T23:37:58.4522606Z domain-onboarding.clarification:11 manual: Err(\"blocked: 一次读取的资源过多\")\n2026-12-31T23:37:59.8097966Z domain-onboarding.clarification:11 rust: Err(\"blocked: 一次读取的资源过多\")\n2026-12-31T23:38:01.1542907Z domain-onboarding.clarification:11 agent: Err(\"blocked: 一次读取的资源过多\")\n2026-12-31T23:38:02.5078844Z domain-onboarding.clarification:11 agent_auto: Err(\"blocked: 一次读取的资源过多\")\n2026-12-31T23:38:03.8618723Z domain-onboarding.model_review:14 manual: Err(\"blocked: 一次读取的资源过多\")\n2026-12-31T23:38:05.2337193Z domain-onboarding.model_review:14 rust: Err(\"blocked: 一次读取的资源过多\")\n2026-12-31T23:38:06.5906706Z domain-onboarding.model_review:14 agent: Err(\"blocked: 一次读取的资源过多\")\n2026-12-31T23:38:07.9388118Z domain-onboarding.model_review:14 agent_auto: Err(\"blocked: 一次读取的资源过多\")\n2026-12-31T23:38:07.9392180Z \n2026-12-31T23:38:07.9394883Z thread 'domains::package_modes_tests::builtin_packages_run_in_every_driver_mode' (2687) panicked at crates/host/src/domains/package_modes_tests.rs:744:5:\n2026-12-31T23:38:07.9395585Z domain-onboarding.onboarding:27 manual: blocked: 一次读取的资源过多\n2026-12-31T23:38:07.9395879Z domain-onboarding.onboarding:27 rust: blocked: 一次读取的资源过多\n2026-12-31T23:38:07.9396134Z domain-onboarding.onboarding:27 agent: blocked: 一次读取的资源过多\n2026-12-31T23:38:07.9396394Z domain-onboarding.onboarding:27 agent_auto: blocked: 一次读取的资源过多\n2026-12-31T23:38:07.9396673Z domain-onboarding.clarification:11 manual: blocked: 一次读取的资源过多\n2026-12-31T23:38:07.9396938Z domain-onboarding.clarification:11 rust: blocked: 一次读取的资源过多\n2026-12-31T23:38:07.9397199Z domain-onboarding.clarification:11 agent: blocked: 一次读取的资源过多\n2026-12-31T23:38:07.9397469Z domain-onboarding.clarification:11 agent_auto: blocked: 一次读取的资源过多\n2026-12-31T23:38:07.9397739Z domain-onboarding.model_review:14 manual: blocked: 一次读取的资源过多\n2026-12-31T23:38:07.9398338Z domain-onboarding.model_review:14 rust: blocked: 一次读取的资源过多\n2026-12-31T23:38:07.9398586Z domain-onboarding.model_review:14 agent: blocked: 一次读取的资源过多\n2026-12-31T23:38:07.9398851Z domain-onboarding.model_review:14 agent_auto: blocked: 一次读取的资源过多\n2026-12-31T23:38:07.9399052Z stack backtrace:\n2026-12-31T23:38:07.9515370Z    0: __rustc::rust_begin_unwind\n2026-12-31T23:38:07.9515632Z    1: core::panicking::panic_fmt\n2026-12-31T23:38:07.9515919Z    2: core::panicking::panic_display::<alloc::string::String>\n2026-12-31T23:38:07.9516292Z    3: devdesk_host::domains::package_modes_tests::builtin_packages_run_in_every_driver_mode\n2026-12-31T23:38:07.9517579Z    4: devdesk_host::domains::package_modes_tests::builtin_packages_run_in_every_driver_mode::{closure#0}\n2026-12-31T23:38:07.9518255Z    5: <devdesk_host::domains::package_modes_tests::builtin_packages_run_in_every_driver_mode::{closure#0} as core::ops::function::FnOnce<()>>::call_once\n2026-12-31T23:38:07.9518780Z note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.\n2026-12-31T23:38:08.4296226Z test domains::package_modes_tests::builtin_packages_run_in_every_driver_mode ... FAILED\n2026-12-31T23:38:08.4296581Z \n2026-12-31T23:38:08.4296663Z failures:\n2026-12-31T23:38:08.4297086Z \n2026-12-31T23:38:08.4298829Z failures:\n2026-12-31T23:38:08.4299045Z     domains::package_modes_tests::builtin_packages_run_in_every_driver_mode\n2026-12-31T23:38:08.4299211Z \n2026-12-31T23:38:08.4299363Z test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 754 filtered out; finished in 124.92s\n2026-12-31T23:38:08.4299558Z \n2026-12-31T23:38:08.4727715Z \u001b[1m\u001b[91merror\u001b[0m: test failed, to rerun pass `-p devdesk-host --bin devdesk-host`\n2026-12-31T23:38:08.4994730Z evidence: /home/runner/work/_temp/driver-modes/driver-modes.json\n2026-12-31T23:38:08.5146138Z ##[error]Process completed with exit code 101.\n2026-12-31T23:38:08.5368845Z Post job cleanup.\n2026-12-31T23:38:08.5451931Z Post job cleanup.\n2026-12-31T23:38:08.6616220Z [command]/usr/bin/git version\n2026-12-31T23:38:08.6677703Z git version 2.56.1\n2026-12-31T23:38:08.6697465Z Temporarily overriding HOME='/home/runner/work/_temp/6a908b54-6e2c-48e5-b815-bda7c1cbd165' before making global git config changes\n2026-12-31T23:38:08.6702553Z Adding repository directory to the temporary git global config as a safe directory\n2026-12-31T23:38:08.6718002Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/devdesk/devdesk\n2026-12-31T23:38:08.6797736Z [command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n2026-12-31T23:38:08.6941682Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n2026-12-31T23:38:08.7229841Z [command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\n2026-12-31T23:38:08.7305783Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n2026-12-31T23:38:08.7555186Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n2026-12-31T23:38:08.7589840Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\n2026-12-31T23:38:08.7904319Z Cleaning up orphan processes\n2026-12-31T23:38:08.8139735Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/\n",
+  "repos/example/devdesk/actions/runs/53054766542/attempts/1/jobs?per_page=100&page=1": {
+   "total_count": 3,
+   "jobs": [
+    {
+     "id": 164285367306,
+     "run_id": 53054766542,
+     "run_attempt": 1,
+     "name": "Rust (macos-latest)",
+     "status": "completed",
+     "conclusion": "failure",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:21:58Z",
+     "completed_at": "2026-12-31T23:32:36Z",
+     "steps": [
+      {
+       "conclusion": "failure",
+       "name": "Run python3 scripts/check/cargo-test.py -p devdesk-host --no-default-features --locked",
+       "number": 15,
+       "status": "completed"
+      }
+     ]
+    },
+    {
+     "id": 164285367604,
+     "run_id": 53054766542,
+     "run_attempt": 1,
+     "name": "Rust (ubuntu-24.04)",
+     "status": "completed",
+     "conclusion": "failure",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:21:58Z",
+     "completed_at": "2026-12-31T23:29:44Z",
+     "steps": [
+      {
+       "conclusion": "failure",
+       "name": "Run python3 scripts/check/cargo-test.py -p devdesk-host --no-default-features --locked",
+       "number": 15,
+       "status": "completed"
+      }
+     ]
+    },
+    {
+     "id": 164289249880,
+     "run_id": 53054766542,
+     "run_attempt": 1,
+     "name": "Required Rust matrix",
+     "status": "completed",
+     "conclusion": "failure",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:32:39Z",
+     "completed_at": "2026-12-31T23:32:42Z",
+     "steps": [
+      {
+       "conclusion": "failure",
+       "name": "Require success on all matrix runners",
+       "number": 2,
+       "status": "completed"
+      }
+     ]
+    }
+   ]
+  },
+  "repos/example/devdesk/actions/jobs/164285367306/logs": "2026-12-31T23:32:23.8835060Z test workspace::permission_resources::tests::project_target_bindings_remain_in_their_own_catalog ... ok\n2026-12-31T23:32:23.8938650Z test workspace::source_projects::tests::no_project_or_several_give_a_reason_and_never_a_choice ... ok\n2026-12-31T23:32:23.9039790Z test workspace::source_projects::tests::the_only_connected_project_is_named_however_the_repository_is_written ... ok\n2026-12-31T23:32:23.9166970Z devdesk-domain: 生成 15 个 SDK 输入文件\n2026-12-31T23:32:24.1501660Z devdesk-domain: /private/var/folders/td/609dj45d7gl546wl1mn7dsbh0000gn/T/.tmprIno3T/fixture.zip — 14 个文件，8302 字节\n2026-12-31T23:32:24.3726560Z test workspace::pure_l0_host_tests::pure_l0_host_runs_non_engineering_domain_and_gates_engineering_packages ... ok\n2026-12-31T23:32:24.4338230Z test workspace::source_projects::tests::a_project_without_a_declaring_package_still_reaches_the_platform_source ... ok\n2026-12-31T23:32:24.8390360Z test workspace::templates::tests::revising_a_harness_does_not_rebind_defaults_or_grant_permissions ... ok\n2026-12-31T23:32:25.8329150Z test workspace::tests::a_pending_driver_does_not_starve_the_improvement_observer ... ok\n2026-12-31T23:32:26.5535450Z test workspace::tests::execution_summaries_bypass_the_catalog_gate_and_legacy_project_writer ... ok\n2026-12-31T23:32:27.5159030Z test workspace::tests::idle_rounds_publish_experience_metadata_without_restoring_project_history ... ok\n2026-12-31T23:32:28.2937230Z test workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project ... FAILED\n2026-12-31T23:32:29.0952920Z test workspace::tests::project_updates_reject_obsolete_or_unrecognized_execution_settings ... ok\n2026-12-31T23:32:29.2034130Z test workspace::tests::invalid_project_reads_preserve_other_projects_and_creation_resumes_reserved_identity ... ok\n2026-12-31T23:32:29.4249920Z test workspace::tests::runtime_registration_uses_finite_receipts_and_rejects_another_creation ... ok\n2026-12-31T23:32:30.0349140Z test workspace::templates::tests::reset_reads_stay_consistent_until_each_store_adopts_the_new_catalog ... ok\n2026-12-31T23:32:30.0634190Z test workspace::tests::workspace_reads_do_not_publish_directory_state_and_idle_ticks_repair_it ... ok\n2026-12-31T23:32:30.0635680Z \n2026-12-31T23:32:30.0636280Z failures:\n2026-12-31T23:32:30.0636830Z \n2026-12-31T23:32:30.0638570Z ---- workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project stdout ----\n2026-12-31T23:32:30.0644870Z {\"context\":[{\"details\":{\"command_id\":\"5e8ddd6b-4dcc-473c-915d-74ca7a5b501e\",\"target_id\":\"4737b0cf-daf6-4c2e-8187-1a459b270173\"},\"operation\":\"apply template reset target\"}],\"error_code\":\"blocked\",\"generation\":2,\"message\":\"项目数据库缺失，不能自动重建\",\"type\":\"template_reset_recovery\"}\n2026-12-31T23:32:30.0647840Z \n2026-12-31T23:32:30.0650020Z thread 'workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project' (40489) panicked at crates/host/src/workspace/configuration/templates.rs:734:9:\n2026-12-31T23:32:30.0651980Z assertion `left == right` failed\n2026-12-31T23:32:30.0653780Z   left: 5\n2026-12-31T23:32:30.0654400Z  right: 4\n2026-12-31T23:32:30.0654870Z stack backtrace:\n2026-12-31T23:32:30.0655550Z    0: __rustc::rust_begin_unwind\n2026-12-31T23:32:30.0656340Z    1: core::panicking::panic_fmt\n2026-12-31T23:32:30.0657260Z    2: core::panicking::assert_failed_inner\n2026-12-31T23:32:30.0658260Z    3: core::panicking::assert_failed::<u64, u64>\n2026-12-31T23:32:30.0659870Z    4: devdesk_host::workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project\n2026-12-31T23:32:30.0666630Z    5: <devdesk_host::workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project::{closure#0} as core::ops::function::FnOnce<()>>::call_once\n2026-12-31T23:32:30.0669150Z note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.\n2026-12-31T23:32:30.0669870Z \n2026-12-31T23:32:30.0669890Z \n2026-12-31T23:32:30.0671280Z failures:\n2026-12-31T23:32:30.0673520Z     workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project\n2026-12-31T23:32:30.0674090Z \n2026-12-31T23:32:30.0674580Z test result: FAILED. 674 passed; 1 failed; 13 ignored; 0 measured; 0 filtered out; finished in 83.14s\n2026-12-31T23:32:30.0675000Z \n2026-12-31T23:32:30.0731010Z \u001b[1m\u001b[91merror\u001b[0m: test failed, to rerun pass `-p devdesk-host --bin devdesk-host`\n2026-12-31T23:32:30.0774940Z \u001b[1m\u001b[91merror\u001b[0m: 1 target failed:\n2026-12-31T23:32:30.0776050Z     `-p devdesk-host --bin devdesk-host`\n2026-12-31T23:32:30.0942470Z ##[error]workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project\n{\"context\":[{\"details\":{\"command_id\":\"5e8ddd6b-4dcc-473c-915d-74ca7a5b501e\",\"target_id\":\"4737b0cf-daf6-4c2e-8187-1a459b270173\"},\"operation\":\"apply template reset target\"}],\"error_code\":\"blocked\",\"generation\":2,\"message\":\"项目数据库缺失，不能自动重建\",\"type\":\"template_reset_recovery\"}\n\nthread 'workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project' (40489) panicked at crates/host/src/workspace/configuration/templates.rs:734:9:\nassertion `left == right` failed\n  left: 5\n right: 4\nstack backtrace:\n   0: __rustc::rust_begin_unwind\n   1: core::panicking::panic_fmt\n   2: core::panicking::assert_failed_inner\n   3: core::panicking::assert_failed::<u64, u64>\n   4: devdesk_host::workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project\n   5: <devdesk_host::workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project::{closure#0} as core::ops::function::FnOnce<()>>::call_once\nnote: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.\n2026-12-31T23:32:30.1040260Z ##[error]Process completed with exit code 101.\n2026-12-31T23:32:30.1471540Z Post job cleanup.\n2026-12-31T23:32:30.1564030Z Post job cleanup.\n2026-12-31T23:32:30.7505250Z [command]/opt/homebrew/bin/git version\n2026-12-31T23:32:30.7848020Z git version 2.56.1\n2026-12-31T23:32:30.7876110Z Copying '/Users/runner/.gitconfig' to '/Users/runner/work/_temp/d2342732-aa3f-41c1-98da-d5363574d695/.gitconfig'\n2026-12-31T23:32:30.7881950Z Temporarily overriding HOME='/Users/runner/work/_temp/d2342732-aa3f-41c1-98da-d5363574d695' before making global git config changes\n2026-12-31T23:32:30.7883250Z Adding repository directory to the temporary git global config as a safe directory\n2026-12-31T23:32:30.7892060Z [command]/opt/homebrew/bin/git config --global --add safe.directory /Users/runner/work/devdesk/devdesk\n2026-12-31T23:32:30.8062950Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp core\\.sshCommand\n2026-12-31T23:32:30.8144720Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n2026-12-31T23:32:30.9565660Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\n2026-12-31T23:32:30.9675370Z [command]/opt/homebrew/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n2026-12-31T23:32:31.1237700Z [command]/opt/homebrew/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n2026-12-31T23:32:31.1545620Z [command]/opt/homebrew/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\n2026-12-31T23:32:31.3012550Z Cleaning up orphan processes\n",
+  "repos/example/devdesk/actions/jobs/164285367604/logs": "2026-12-31T23:29:34.3367737Z test workspace::source_projects::tests::no_project_or_several_give_a_reason_and_never_a_choice ... ok\n2026-12-31T23:29:34.3396934Z test workspace::source_projects::tests::the_only_connected_project_is_named_however_the_repository_is_written ... ok\n2026-12-31T23:29:34.6791760Z devdesk-domain: 生成 15 个 SDK 输入文件\n2026-12-31T23:29:34.9488211Z test workspace::source_projects::tests::a_project_without_a_declaring_package_still_reaches_the_platform_source ... ok\n2026-12-31T23:29:34.9756469Z devdesk-domain: /tmp/.tmp93j3cN/fixture.zip — 14 个文件，8302 字节\n2026-12-31T23:29:35.2026837Z test workspace::pure_l0_host_tests::pure_l0_host_runs_non_engineering_domain_and_gates_engineering_packages ... ok\n2026-12-31T23:29:35.2077456Z test workspace::permission_resources::tests::project_target_bindings_remain_in_their_own_catalog ... ok\n2026-12-31T23:29:35.4919506Z test workspace::templates::tests::revising_a_harness_does_not_rebind_defaults_or_grant_permissions ... ok\n2026-12-31T23:29:36.1277276Z test workspace::tests::a_pending_driver_does_not_starve_the_improvement_observer ... ok\n2026-12-31T23:29:36.4617057Z test workspace::tests::execution_summaries_bypass_the_catalog_gate_and_legacy_project_writer ... ok\n2026-12-31T23:29:37.0767179Z test workspace::tests::idle_rounds_publish_experience_metadata_without_restoring_project_history ... ok\n2026-12-31T23:29:37.9827313Z test workspace::tests::project_updates_reject_obsolete_or_unrecognized_execution_settings ... ok\n2026-12-31T23:29:38.1948127Z test workspace::tests::invalid_project_reads_preserve_other_projects_and_creation_resumes_reserved_identity ... ok\n2026-12-31T23:29:38.3204645Z test workspace::tests::runtime_registration_uses_finite_receipts_and_rejects_another_creation ... ok\n2026-12-31T23:29:39.1212625Z test workspace::tests::workspace_reads_do_not_publish_directory_state_and_idle_ticks_repair_it ... ok\n2026-12-31T23:29:39.3556451Z test workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project ... FAILED\n2026-12-31T23:29:40.6314931Z test workspace::templates::tests::reset_reads_stay_consistent_until_each_store_adopts_the_new_catalog ... ok\n2026-12-31T23:29:40.6315978Z \n2026-12-31T23:29:40.6316197Z failures:\n2026-12-31T23:29:40.6316439Z \n2026-12-31T23:29:40.6317364Z ---- workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project stdout ----\n2026-12-31T23:29:40.6320871Z {\"context\":[{\"details\":{\"command_id\":\"afc87243-07b0-4dff-8504-7c70381dc632\",\"target_id\":\"7d2c290b-df00-4c25-9eb3-28f0ce20bef2\"},\"operation\":\"apply template reset target\"}],\"error_code\":\"blocked\",\"generation\":2,\"message\":\"项目数据库缺失，不能自动重建\",\"type\":\"template_reset_recovery\"}\n2026-12-31T23:29:40.6321933Z \n2026-12-31T23:29:40.6322885Z thread 'workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project' (4604) panicked at crates/host/src/workspace/configuration/templates.rs:734:9:\n2026-12-31T23:29:40.6323822Z assertion `left == right` failed\n2026-12-31T23:29:40.6324144Z   left: 5\n2026-12-31T23:29:40.6324400Z  right: 4\n2026-12-31T23:29:40.6324662Z stack backtrace:\n2026-12-31T23:29:40.6324986Z    0: __rustc::rust_begin_unwind\n2026-12-31T23:29:40.6325583Z    1: core::panicking::panic_fmt\n2026-12-31T23:29:40.6325977Z    2: core::panicking::assert_failed_inner\n2026-12-31T23:29:40.6326395Z    3: core::panicking::assert_failed::<u64, u64>\n2026-12-31T23:29:40.6327124Z    4: devdesk_host::workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project\n2026-12-31T23:29:40.6328347Z    5: <devdesk_host::workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project::{closure#0} as core::ops::function::FnOnce<()>>::call_once\n2026-12-31T23:29:40.6329433Z note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.\n2026-12-31T23:29:40.6329879Z \n2026-12-31T23:29:40.6329890Z \n2026-12-31T23:29:40.6329998Z failures:\n2026-12-31T23:29:40.6330541Z     workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project\n2026-12-31T23:29:40.6330996Z \n2026-12-31T23:29:40.6331429Z test result: FAILED. 674 passed; 1 failed; 13 ignored; 0 measured; 0 filtered out; finished in 66.92s\n2026-12-31T23:29:40.6331852Z \n2026-12-31T23:29:40.6529814Z \u001b[1m\u001b[91merror\u001b[0m: test failed, to rerun pass `-p devdesk-host --bin devdesk-host`\n2026-12-31T23:29:40.6532248Z \u001b[1m\u001b[91merror\u001b[0m: 1 target failed:\n2026-12-31T23:29:40.6532662Z     `-p devdesk-host --bin devdesk-host`\n2026-12-31T23:29:40.6626084Z ##[error]workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project\n{\"context\":[{\"details\":{\"command_id\":\"afc87243-07b0-4dff-8504-7c70381dc632\",\"target_id\":\"7d2c290b-df00-4c25-9eb3-28f0ce20bef2\"},\"operation\":\"apply template reset target\"}],\"error_code\":\"blocked\",\"generation\":2,\"message\":\"项目数据库缺失，不能自动重建\",\"type\":\"template_reset_recovery\"}\n\nthread 'workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project' (4604) panicked at crates/host/src/workspace/configuration/templates.rs:734:9:\nassertion `left == right` failed\n  left: 5\n right: 4\nstack backtrace:\n   0: __rustc::rust_begin_unwind\n   1: core::panicking::panic_fmt\n   2: core::panicking::assert_failed_inner\n   3: core::panicking::assert_failed::<u64, u64>\n   4: devdesk_host::workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project\n   5: <devdesk_host::workspace::templates::tests::template_reset_resumes_the_original_generation_with_a_missing_project::{closure#0} as core::ops::function::FnOnce<()>>::call_once\nnote: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.\n2026-12-31T23:29:40.6642440Z ##[error]Process completed with exit code 101.\n2026-12-31T23:29:40.6904068Z Post job cleanup.\n2026-12-31T23:29:40.6973319Z Post job cleanup.\n2026-12-31T23:29:40.7836536Z [command]/usr/bin/git version\n2026-12-31T23:29:40.7876781Z git version 2.56.1\n2026-12-31T23:29:40.7913698Z Temporarily overriding HOME='/home/runner/work/_temp/0cbd1e16-92c0-4ad8-8540-0b683c757f33' before making global git config changes\n2026-12-31T23:29:40.7915556Z Adding repository directory to the temporary git global config as a safe directory\n2026-12-31T23:29:40.7920511Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/devdesk/devdesk\n2026-12-31T23:29:40.7961090Z [command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n2026-12-31T23:29:40.7995338Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n2026-12-31T23:29:40.8233071Z [command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\n2026-12-31T23:29:40.8280673Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n2026-12-31T23:29:40.8547957Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n2026-12-31T23:29:40.8578775Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\n2026-12-31T23:29:40.9118192Z Cleaning up orphan processes\n",
+  "repos/example/devdesk/actions/jobs/164289249880/logs": "﻿2026-12-31T23:32:40.0531025Z Current runner version: '2.338.2'\n2026-12-31T23:32:40.0553888Z ##[group]Runner Image Provisioner\n2026-12-31T23:32:40.0554663Z Hosted Compute Agent\n2026-12-31T23:32:40.0555165Z Version: 20261216.650\n2026-12-31T23:32:40.0555683Z Commit: 986ba954cf47196e0e30b8eb79190c7831863610\n2026-12-31T23:32:40.0556327Z Build Date: 2026-12-16T19:58:31Z\n2026-12-31T23:32:40.0556945Z Worker ID: {f6f9b58f-be54-4017-8ba1-1cd3cf0fe072}\n2026-12-31T23:32:40.0557582Z Region: westus3\n2026-12-31T23:32:40.0558048Z Cloud: Azure\n2026-12-31T23:32:40.0558491Z ##[endgroup]\n2026-12-31T23:32:40.0559758Z ##[group]Operating System\n2026-12-31T23:32:40.0560269Z Ubuntu\n2026-12-31T23:32:40.0561041Z 26.04.1\n2026-12-31T23:32:40.0561561Z LTS\n2026-12-31T23:32:40.0561990Z ##[endgroup]\n2026-12-31T23:32:40.0562480Z ##[group]Runner Image\n2026-12-31T23:32:40.0563030Z Image: ubuntu-26.04\n2026-12-31T23:32:40.0563506Z Version: 20261220.41.1\n2026-12-31T23:32:40.0564644Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261220.41/images/ubuntu/Ubuntu2604-Readme.md\n2026-12-31T23:32:40.0565909Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261220.41\n2026-12-31T23:32:40.0566729Z ##[endgroup]\n2026-12-31T23:32:40.0567710Z ##[group]GITHUB_TOKEN Permissions\n2026-12-31T23:32:40.0569356Z Contents: read\n2026-12-31T23:32:40.0569830Z Metadata: read\n2026-12-31T23:32:40.0570417Z ##[endgroup]\n2026-12-31T23:32:40.0572408Z Secret source: Actions\n2026-12-31T23:32:40.0573253Z Cache mode: write\n2026-12-31T23:32:40.0573874Z Prepare workflow directory\n2026-12-31T23:32:40.0858778Z Prepare all required actions\n2026-12-31T23:32:40.0959098Z Complete job name: Required Rust matrix\n2026-12-31T23:32:40.1871354Z ##[group]Run test \"$RESULT\" = success\n2026-12-31T23:32:40.1872040Z \u001b[36;1mtest \"$RESULT\" = success\u001b[0m\n2026-12-31T23:32:40.2669459Z shell: /usr/bin/bash -e {0}\n2026-12-31T23:32:40.2670940Z env:\n2026-12-31T23:32:40.2671495Z   RESULT: failure\n2026-12-31T23:32:40.2672060Z ##[endgroup]\n2026-12-31T23:32:40.2877989Z ##[error]Process completed with exit code 1.\n2026-12-31T23:32:40.3082436Z Cleaning up orphan processes\n",
+  "repos/example/devdesk/actions/runs/53054766507/attempts/1/jobs?per_page=100&page=1": {
+   "total_count": 1,
+   "jobs": [
+    {
+     "id": 164285366989,
+     "run_id": 53054766507,
+     "run_attempt": 1,
+     "name": "report",
+     "status": "completed",
+     "conclusion": "failure",
+     "head_sha": "112720f00f091409def89b12902609d90718064c",
+     "started_at": "2026-12-31T23:21:58Z",
+     "completed_at": "2026-12-31T23:43:19Z",
+     "steps": [
+      {
+       "conclusion": "failure",
+       "name": "Check contracts, implementation size and impacted PR tests",
+       "number": 7,
+       "status": "completed"
+      },
+      {
+       "conclusion": "failure",
+       "name": "Collate results for this candidate",
+       "number": 15,
+       "status": "completed"
+      }
+     ]
+    }
+   ]
+  },
+  "repos/example/devdesk/actions/jobs/164285366989/logs": "2026-12-31T23:26:19.6722535Z Running rust-sessions\n2026-12-31T23:28:35.3977490Z rust-sessions: failed (135.7s)\n2026-12-31T23:28:35.3977841Z Running rust-archive\n2026-12-31T23:28:56.3527215Z rust-archive: passed (21.0s)\n2026-12-31T23:28:56.3527572Z Running rust-drivers\n2026-12-31T23:29:53.6736346Z rust-drivers: passed (57.3s)\n2026-12-31T23:29:53.6736697Z Running rust-exceptions\n2026-12-31T23:31:03.8493848Z rust-exceptions: passed (70.2s)\n2026-12-31T23:31:03.8494206Z Running rust-export\n2026-12-31T23:31:06.8592764Z rust-export: passed (3.0s)\n2026-12-31T23:31:06.8593132Z Running rust-unit\n2026-12-31T23:32:10.4493315Z rust-unit: passed (63.6s)\n2026-12-31T23:32:10.4493907Z Running rust-orchestration\n2026-12-31T23:35:08.4207111Z rust-orchestration: passed (178.0s)\n2026-12-31T23:35:08.4207914Z Running rust-commits\n2026-12-31T23:35:27.5194704Z rust-commits: passed (19.1s)\n2026-12-31T23:35:27.5195046Z Running rust-freeze\n2026-12-31T23:36:15.5510247Z rust-freeze: passed (48.0s)\n2026-12-31T23:36:15.5511775Z Running rust-workspace\n2026-12-31T23:36:34.7370955Z rust-workspace: passed (19.2s)\n2026-12-31T23:36:34.7371301Z Running rust-principals\n2026-12-31T23:38:02.8100021Z rust-principals: passed (88.1s)\n2026-12-31T23:38:02.8100419Z Running rust-pure-host\n2026-12-31T23:38:28.7302399Z rust-pure-host: passed (25.9s)\n2026-12-31T23:38:28.7302860Z Running rust-engineering-retry\n2026-12-31T23:42:28.7909720Z rust-engineering-retry: passed (240.1s)\n2026-12-31T23:42:28.7911703Z Running rust-engineering-candidate\n2026-12-31T23:43:09.9398448Z rust-engineering-candidate: passed (41.1s)\n2026-12-31T23:43:09.9398863Z Running node-delivery\n2026-12-31T23:43:10.2379241Z node-delivery: passed (0.3s)\n2026-12-31T23:43:10.2379681Z Running engineering-evidence\n2026-12-31T23:43:13.9440603Z engineering-evidence: passed (3.7s)\n2026-12-31T23:43:13.9522484Z ##[error]Process completed with exit code 1.\n2026-12-31T23:43:13.9589972Z ##[group]Run flags=()\n2026-12-31T23:43:13.9590219Z \u001b[36;1mflags=()\u001b[0m\n2026-12-31T23:43:13.9590545Z \u001b[36;1mif [[ \"$GITHUB_EVENT_NAME\" == pull_request ]]; then flags=(--pr \"$PR_BASE\"); fi\u001b[0m\n2026-12-31T23:43:13.9590870Z \u001b[36;1mresult=0\u001b[0m\n2026-12-31T23:43:13.9591165Z \u001b[36;1mpython3 scripts/quality/run.py --output \"$QUALITY_OUTPUT\" --report \"${flags[@]}\" || result=$?\u001b[0m\n2026-12-31T23:43:13.9591613Z \u001b[36;1mcat \"$QUALITY_OUTPUT/report.md\" >> \"$GITHUB_STEP_SUMMARY\"\u001b[0m\n2026-12-31T23:43:13.9591854Z \u001b[36;1mexit \"$result\"\u001b[0m\n2026-12-31T23:43:13.9622465Z shell: /usr/bin/bash -e {0}\n2026-12-31T23:43:13.9622664Z env:\n2026-12-31T23:43:13.9622855Z   PR_BASE: 43221cae30997d8b3af42c0a750fe2d2c5e5b980\n2026-12-31T23:43:13.9623092Z   QUALITY_OUTPUT: review/quality-pilots\n2026-12-31T23:43:13.9623288Z   CARGO_BUILD_JOBS: 3\n2026-12-31T23:43:13.9623463Z   CARGO_PROFILE_DEV_DEBUG: 0\n2026-12-31T23:43:13.9623807Z   CARGO_PROFILE_TEST_DEBUG: 0\n2026-12-31T23:43:13.9624112Z   pythonLocation: /opt/hostedtoolcache/Python/3.13.11/x64\n2026-12-31T23:43:13.9624421Z   PKG_CONFIG_PATH: /opt/hostedtoolcache/Python/3.13.11/x64/lib/pkgconfig\n2026-12-31T23:43:13.9624917Z   Python_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.11/x64\n2026-12-31T23:43:13.9625207Z   Python2_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.11/x64\n2026-12-31T23:43:13.9625484Z   Python3_ROOT_DIR: /opt/hostedtoolcache/Python/3.13.11/x64\n2026-12-31T23:43:13.9625759Z   LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.13.11/x64/lib\n2026-12-31T23:43:13.9625994Z   CARGO_INCREMENTAL: 0\n2026-12-31T23:43:13.9626171Z   CARGO_TERM_COLOR: always\n2026-12-31T23:43:13.9626343Z   RUST_BACKTRACE: short\n2026-12-31T23:43:13.9626510Z   RUSTFLAGS: -D warnings\n2026-12-31T23:43:13.9626693Z   CARGO_UNSTABLE_SPARSE_REGISTRY: true\n2026-12-31T23:43:13.9626915Z   CARGO_REGISTRIES_CRATES_IO_PROTOCOL: sparse\n2026-12-31T23:43:13.9627121Z ##[endgroup]\n2026-12-31T23:43:14.1547899Z ##[error]Process completed with exit code 1.\n2026-12-31T23:43:14.1602760Z ##[group]Run actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02\n2026-12-31T23:43:14.1603068Z with:\n2026-12-31T23:43:14.1603303Z   name: quality-pilots-78a7363cf04636c34ddb3ff6354eb62c4ca638a3-1\n2026-12-31T23:43:14.1603595Z   if-no-files-found: error\n2026-12-31T23:43:14.1605206Z   path: review/quality-pilots/identity.json\nreview/quality-pilots/report.*\nreview/quality-pilots/selection.json\nreview/quality-pilots/steps/\nreview/quality-pilots/logs/\nreview/quality-pilots/*coverage.json\nreview/quality-pilots/platform-capabilities.json\nreview/quality-pilots/dependencies.json\nreview/quality-pilots/pure-host.json\nreview/quality-pilots/handoffs/summary.json\nreview/quality-pilots/navigation.json\nreview/quality-pilots/artifacts/identity.json\n\n2026-12-31T23:43:14.1606428Z   compression-level: 6\n2026-12-31T23:43:14.1606598Z   overwrite: false\n2026-12-31T23:43:14.1606768Z   include-hidden-files: false\n2026-12-31T23:43:14.1606950Z env:\n2026-12-31T23:43:14.1607155Z   PR_BASE: 43221cae30997d8b3af42c0a750fe2d2c5e5b980\n2026-12-31T23:43:14.1607390Z   QUALITY_OUTPUT: review/quality-pilots\n2026-12-31T23:43:14.1607589Z   CARGO_BUILD_JOBS: 3\n",
+  "repos/example/devdesk/actions/runs?event=workflow_run&created=%3E%3D2026-12-31T23:21:54Z&per_page=100&page=1": {
+   "total_count": 5,
+   "workflow_runs": [
+    {
+     "id": 53077514257,
+     "name": "e2e",
+     "display_title": "e2e",
+     "path": ".github/workflows/e2e.yml",
+     "event": "workflow_run",
+     "status": "completed",
+     "conclusion": "skipped",
+     "run_attempt": 1,
+     "head_branch": "main",
+     "head_sha": "e02bdb9c22f16341d9fae64587ff121d6d746f86",
+     "created_at": "2027-01-01T02:42:53Z",
+     "updated_at": "2027-01-01T02:42:54Z"
+    },
+    {
+     "id": 53077514261,
+     "name": "runner-retry",
+     "display_title": "runner-retry",
+     "path": ".github/workflows/runner-retry.yml",
+     "event": "workflow_run",
+     "status": "completed",
+     "conclusion": "success",
+     "run_attempt": 1,
+     "head_branch": "main",
+     "head_sha": "e02bdb9c22f16341d9fae64587ff121d6d746f86",
+     "created_at": "2027-01-01T02:42:53Z",
+     "updated_at": "2027-01-01T02:43:04Z"
+    },
+    {
+     "id": 53073744028,
+     "name": "runner-retry",
+     "display_title": "runner-retry",
+     "path": ".github/workflows/runner-retry.yml",
+     "event": "workflow_run",
+     "status": "completed",
+     "conclusion": "skipped",
+     "run_attempt": 1,
+     "head_branch": "main",
+     "head_sha": "e02bdb9c22f16341d9fae64587ff121d6d746f86",
+     "created_at": "2027-01-01T02:08:35Z",
+     "updated_at": "2027-01-01T02:08:36Z"
+    },
+    {
+     "id": 53073743990,
+     "name": "e2e",
+     "display_title": "e2e",
+     "path": ".github/workflows/e2e.yml",
+     "event": "workflow_run",
+     "status": "completed",
+     "conclusion": "failure",
+     "run_attempt": 2,
+     "head_branch": "main",
+     "head_sha": "e02bdb9c22f16341d9fae64587ff121d6d746f86",
+     "created_at": "2027-01-01T02:08:35Z",
+     "updated_at": "2027-01-01T03:14:04Z"
+    },
+    {
+     "id": 53070300252,
+     "name": "e2e",
+     "display_title": "e2e",
+     "path": ".github/workflows/e2e.yml",
+     "event": "workflow_run",
+     "status": "completed",
+     "conclusion": "skipped",
+     "run_attempt": 1,
+     "head_branch": "main",
+     "head_sha": "e02bdb9c22f16341d9fae64587ff121d6d746f86",
+     "created_at": "2027-01-01T01:37:33Z",
+     "updated_at": "2027-01-01T01:37:34Z"
+    }
+   ]
+  }
+ }
+}

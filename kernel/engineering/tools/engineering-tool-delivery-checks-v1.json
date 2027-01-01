@@ -1,0 +1,28 @@
+{
+  "type": "tool",
+  "identity": "engineering-tool-delivery-checks",
+  "revision": 1,
+  "name": "Read Remote CI of a Candidate",
+  "scope": "global",
+  "data": {
+    "qualified_name": "git.delivery.checks",
+    "description": "读取 GitHub Actions 对已推送候选提交的全部工作流与作业结论，失败作业附日志末尾。作业未结束时等待并说明在等什么，结束后自动完成。回执只绑定该提交，只读，不触发、重跑或取消任何作业。",
+    "implementation": "platform",
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "publication": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "publication"
+      ],
+      "additionalProperties": false
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

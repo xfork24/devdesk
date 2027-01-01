@@ -11,6 +11,8 @@ use std::time::Duration;
 use std::{cell::RefCell, process::Command};
 #[path = "actions.rs"]
 pub(crate) mod actions;
+#[path = "checks.rs"]
+pub(crate) mod checks;
 const CHECK: &str = "devdesk/merge-regression";
 fn rejected_by_remote_gate(value: &Value) -> bool {
     let code = value["status"]

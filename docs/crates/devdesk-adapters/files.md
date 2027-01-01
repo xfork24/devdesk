@@ -313,6 +313,7 @@
 | [tests/support/manager_replay.rs](../../../crates/adapters/tests/support/manager_replay.rs) | The recorded misuse of the last pilot, one entry at a time. The tests run over the files, so a record added later is replayed without a new test. |
 | [tests/support/mod.rs](../../../crates/adapters/tests/support/mod.rs) | 集成测试共享夹具与 Docker 安装内容 ID 冻结辅助 |
 | [tests/support/native_context_recovery.rs](../../../crates/adapters/tests/support/native_context_recovery.rs) | Real context admission and SQLite, with only reader/provider I/O substituted. |
+| [tests/support/parallel_calls.rs](../../../crates/adapters/tests/support/parallel_calls.rs) | `MovedController`、`root`、`snapshot` |
 | [tests/support/peer_learning.rs](../../../crates/adapters/tests/support/peer_learning.rs) | Cross-project approval and paired-evaluation policy admission against two real stores. |
 | [tests/support/phase_gate.rs](../../../crates/adapters/tests/support/phase_gate.rs) | Generic phase with two independently named results and a post-approval tool. The reviewer is a scripted native Harness. The test exercises the Host's dispatch, typed deliveries and human decisions, not model quality. |
 | [tests/support/platform_acceptance.rs](../../../crates/adapters/tests/support/platform_acceptance.rs) | What the platform ran itself it also accepts, when its rules hold. The manager is asked for judgement, not to confirm what was already checked. |

@@ -357,10 +357,13 @@ impl Eng<'_> {
             return Ok(Some(index));
         }
         let members = self.delivery_members(parent, reads, Some(&plan.basis))?;
-        let excluded_paths = published
-            .projection
-            .as_ref()
-            .map_or(&[][..], |projection| projection.validation_paths.as_slice());
+        // A candidate without a projection is the plain merge of the same two revisions.
+        let projection = published.projection.clone().unwrap_or(DeliveryProjection {
+            source_revision: published.source_revision.clone(),
+            target_revision: published.target_revision.clone(),
+            validation_paths: vec![],
+            domain_package_path: None,
+        });
         let mut tasks = Vec::with_capacity(members.len());
         for child in members {
             let mut task =
@@ -373,19 +376,23 @@ impl Eng<'_> {
                     let ancestry =
                         self.git()
                             .is_ancestor(context, merged, &published.source_revision);
-                    let comparison = self.git().same_changed_paths(
+                    let comparison = self.git().preserved_changes(
                         context,
                         &text(&task, "merge_target_revision")?,
                         merged,
                         &candidate,
-                        excluded_paths,
+                        &projection,
                     );
                     match ancestry {
                         Ok(included) => task["merged_revision_in_parent_source"] = json!(included),
                         Err(error) => task["ancestry_unavailable"] = json!(error.code),
                     }
                     match comparison {
-                        Ok(same) => task["candidate_matches_merged_changes"] = json!(same),
+                        Ok(kept) => {
+                            task["candidate_matches_merged_changes"] =
+                                json!(kept.as_ref().and_then(PreservedChanges::matches));
+                            task["candidate_changes"] = json!(kept);
+                        }
                         Err(error) => task["candidate_comparison_unavailable"] = json!(error.code),
                     }
                 }

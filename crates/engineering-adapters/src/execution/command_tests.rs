@@ -7,20 +7,22 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const NODE_REPORTER_DIGEST: &str =
     "c4c8b9854e5c6e4b933420a7d80b0343476077ca3add3a7325df4937080baf36";
 const PROJECT_REPORTER_DIGEST: &str =
-    "a7424eaf004cb85d7c884d82183c7c22c89e64375d0ceacd49ceae4762abdce6";
+    "206989cb79e160af525a995edf33dcd0dab223806bd6ab40b5403b76926c4d07";
 
 // The executor regression embeds frozen reporter fixtures; packages supply their own.
 #[cfg(any(feature = "test-fixtures", test))]
-fn fixture_reporter(runner: &TestRunner) -> Result<&'static [u8]> {
-    Ok(if *runner == TestRunner::NodeTest {
-        include_bytes!("../../../../tests/fixtures/reporters/node-reporter.mjs")
-    } else {
-        include_bytes!("../../../../tests/fixtures/reporters/project-tests.py")
+fn fixture_reporter(runner: &TestRunner) -> Result<String> {
+    let node = include_str!("../../../../tests/fixtures/reporters/node-reporter.mjs");
+    let project = include_str!("../../../../tests/fixtures/reporters/project-tests.py");
+    Ok(match runner {
+        TestRunner::NodeTest => node.into(),
+        TestRunner::Mixed => devdesk_engineering::mixed_reporter(project, node),
+        _ => project.into(),
     })
 }
 
 #[cfg(not(any(feature = "test-fixtures", test)))]
-fn fixture_reporter(_runner: &TestRunner) -> Result<&'static [u8]> {
+fn fixture_reporter(_runner: &TestRunner) -> Result<String> {
     Err(err(
         "configuration_required",
         "请选择提供该测试运行器报告器的领域包",
@@ -222,7 +224,7 @@ impl CommandTests {
                             == source.digest,
                     "测试报告器与冻结摘要不符",
                 )?;
-                source.content.as_bytes()
+                source.content.clone()
             } else {
                 fixture_reporter(&recipe.runner)?
             };
@@ -380,7 +382,8 @@ impl CommandTests {
         log: &str,
         timed_out: bool,
     ) -> Result<Value> {
-        let (counts, environment) = parse_test_report(log, receipt.exit_code, timed_out);
+        let (counts, environment) =
+            parse_recipe_report(&json!(recipe), log, receipt.exit_code, timed_out);
         let failed = counts["failed"].as_u64().unwrap_or_default();
         let assertion_failed = !environment && failed > 0;
         let expected_failure = r.expect_assertion_failure && assertion_failed;
@@ -422,6 +425,9 @@ impl CommandTests {
         result["recipe"] = json!(recipe);
         result["permissions"] = json!(recipe.permissions());
         result["counts"] = counts;
+        if recipe.runner == TestRunner::Mixed {
+            result["parts"] = report_parts(log);
+        }
         result["report_sha256"] = json!(format!("{:x}", Sha256::digest(log.as_bytes())));
         result["writer_revoked"] = json!(true);
         Ok(result)

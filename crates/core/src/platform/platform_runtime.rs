@@ -42,6 +42,17 @@ struct PlatformCall {
     guard: ResourceVersion,
     request: PlatformToolRequest,
 }
+/// Reads something outside until it has a result, and changes nothing there.
+fn only_waits(action: &PlatformAction) -> bool {
+    matches!(
+        action,
+        PlatformAction::EngineExtension {
+            read_only: true,
+            staged: true,
+            ..
+        }
+    )
+}
 impl PlatformCall {
     fn read(engine: &Engine, id: &str) -> Result<Self> {
         let selected = one(engine.store.as_ref(), "governance", id)?;
@@ -504,7 +515,9 @@ impl PlatformCall {
                 Err(error) if error.code == "revision_conflict" => error,
                 Err(error) => return Err(error),
             };
-            if effect.data["controls"] != self.controls(engine)? {
+            // What a read found while it waited does not depend on a pause. The step, its input
+            // and its plan are still checked below.
+            if !only_waits(&plan.action) && effect.data["controls"] != self.controls(engine)? {
                 let mut error = error;
                 error.message = format!(
                     "工具执行期间流程被暂停、恢复或改了计划，结果等待核对。{}",
@@ -512,7 +525,7 @@ impl PlatformCall {
                 );
                 return self.rejected(engine, effect, observation, &error);
             }
-            match self.still_entitled(engine, &reads, &error)? {
+            match self.still_entitled(engine, &reads, &error, only_waits(&plan.action))? {
                 Some(current) if attempt < crate::workflow_controls::ATTEMPTS => reads = current,
                 _ => return self.rejected(engine, effect, observation, &error),
             }
@@ -542,12 +555,14 @@ impl PlatformCall {
     /// The basis on the current workflow header, when only that moved while the effect ran:
     /// a step beside this one advanced the workflow. The step, its input, its contract, its
     /// plan and everything above it are checked again as they are now. Any other change since
-    /// the effect was granted keeps the result out.
+    /// the effect was granted keeps the result out. A wait also outlasts a pause, which moves
+    /// the authority of the run.
     fn still_entitled(
         &self,
         engine: &Engine,
         reads: &ReadSet,
         conflict: &devdesk_domain::Error,
+        waits: bool,
     ) -> Result<Option<ReadSet>> {
         let authority: crate::tool_calls::WorkflowToolAuthority =
             serde_json::from_value(self.row.data["workflow_authority"].clone())
@@ -557,8 +572,10 @@ impl PlatformCall {
             .iter()
             .find(|context| context.operation == "verify_read_set")
             .map(|context| &context.details["resource"]);
+        let may_move =
+            |kind: &str| kind == "workflow_header" || waits && kind == "workflow_run_authority";
         let Some(moved) = moved.filter(|resource| {
-            resource["kind"] == "workflow_header"
+            resource["kind"].as_str().is_some_and(may_move)
                 && authority.instances.iter().any(|id| resource["id"] == **id)
         }) else {
             return Ok(None);
@@ -573,11 +590,10 @@ impl PlatformCall {
         {
             return Ok(None);
         }
-        let header = |v: &&ResourceVersion| v.resource.kind == "workflow_header";
         let current = live
             .versions()
             .iter()
-            .filter(header)
+            .filter(|v| may_move(&v.resource.kind))
             .cloned()
             .chain([version(&now.header)])
             .collect::<Vec<_>>();
@@ -706,7 +722,12 @@ impl PlatformCall {
             }
             Ok(()) => {
                 let active = if matches!(&plan.action, PlatformAction::EngineExtension { .. }) {
-                    self.active(engine)?.0
+                    let (active, suspended, _) = self.active(engine)?;
+                    // A wait has nothing to stop. It goes on after the pause.
+                    if suspended && only_waits(&plan.action) {
+                        return Ok(());
+                    }
+                    active
                 } else {
                     true
                 };

@@ -212,6 +212,14 @@
         "requires_network": false,
         "requires_runtime_lease": false
       },
+      "git.delivery.checks": {
+        "extension": "engineering.git/1",
+        "layer": "L1",
+        "read_only_agent_call": false,
+        "reconciliation": "none",
+        "requires_network": true,
+        "requires_runtime_lease": false
+      },
       "git.delivery.merge": {
         "extension": "engineering.git/1",
         "layer": "L1",
@@ -1198,6 +1206,13 @@
       },
       "git.candidate": {
         "access": "platform_mutation",
+        "extension": null,
+        "layer": "L1",
+        "precondition": "execution_binding",
+        "scope": "explicit"
+      },
+      "git.delivery.checks": {
+        "access": "platform_read",
         "extension": null,
         "layer": "L1",
         "precondition": "execution_binding",
@@ -3460,6 +3475,7 @@
         "workspace.target",
         "git.source.publish",
         "git.delivery.open",
+        "git.delivery.checks",
         "git.delivery.merge",
         "git.candidate",
         "git.advance",
@@ -3564,6 +3580,7 @@
     "workspace.target",
     "git.source.publish",
     "git.delivery.open",
+    "git.delivery.checks",
     "git.delivery.merge",
     "git.candidate",
     "git.advance",
@@ -3655,6 +3672,7 @@
     "extension.external.upgrade",
     "git.advance",
     "git.candidate",
+    "git.delivery.checks",
     "git.delivery.merge",
     "git.delivery.open",
     "git.publish",

@@ -21,6 +21,15 @@
       ]
     },
     {
+      "method": "git.delivery.checks",
+      "access": "platform_read",
+      "scope": "explicit",
+      "precondition": "execution_binding",
+      "sites": [
+        "crates/core/src/platform/platform_tools.rs"
+      ]
+    },
+    {
       "method": "git.delivery.merge",
       "access": "platform_mutation",
       "scope": "explicit",

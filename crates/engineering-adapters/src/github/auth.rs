@@ -84,6 +84,7 @@ impl GitHubPullRequests {
             credential_update: Mutex::new(()),
             checked_auth: Mutex::new(None),
             repository_updates: Mutex::new(()),
+            watches: Default::default(),
         })
     }
 

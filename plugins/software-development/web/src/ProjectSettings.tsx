@@ -32,6 +32,12 @@ const isSandboxProfile = (row: Row) =>
   row.type === "permission_profile" && row.data?.target_kind === "sandbox";
 const isSandbox = (row: Row) => row.type === "sandbox";
 const DEFAULT_MANAGER_TURN_TIMEOUT_MINUTES = 30;
+const INDEPENDENT_RUNNERS: Record<string, string> = {
+  node_test: "Node test",
+  python_unittest: "Python unittest",
+  cargo_test: "Cargo test",
+  mixed: "按文件类型选择（Node、Python、Rust）",
+};
 const roleIdentity = (reference: string) => reference.replace(/:[1-9]\d*$/, "");
 const agentForRole = (role: string) => (row: Row) =>
   row.type === "agent" &&
@@ -829,11 +835,9 @@ export function ProjectSettings({
               <legend>项目测试</legend>
               <p>
                 独立测试：
-                {testSummary?.independent_runner === "python_unittest"
-                  ? "Python unittest"
-                  : testSummary?.independent_runner === "cargo_test"
-                    ? "Cargo test"
-                    : "Node test"}
+                {INDEPENDENT_RUNNERS[
+                  testSummary?.independent_runner ?? "node_test"
+                ] ?? testSummary?.independent_runner}
                 {" · "} 回归入口：
                 {testCommand ||
                   (testFiles

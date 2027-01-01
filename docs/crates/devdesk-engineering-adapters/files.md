@@ -20,6 +20,8 @@
 | [src/github/actions.rs](../../../crates/engineering-adapters/src/github/actions.rs) | The SDK owns this workflow. Commit statuses (including our own regression status) and successful checks from other workflows cannot satisfy it. |
 | [src/github/auth.rs](../../../crates/engineering-adapters/src/github/auth.rs) | `SavedCredential`、`GitHubAuthStatus`、`CheckedAuth` |
 | [src/github/candidate.rs](../../../crates/engineering-adapters/src/github/candidate.rs) | 只读核对候选提交、双亲与已测目录树，外部交付和回执核对仍由交付客户端执行。 |
+| [src/github/checks.rs](../../../crates/engineering-adapters/src/github/checks.rs) | Every workflow GitHub Actions ran for one pushed commit, as evidence for the people and agents who judge the delivery. It decides nothing: a failed run is a complete receipt. |
+| [src/github/checks_tests.rs](../../../crates/engineering-adapters/src/github/checks_tests.rs) | Recorded responses of GitHub Actions (`tests/fixtures/github-actions`): a commit whose workflows all passed, one with failures, and one with a workflow that was started three times. A run in progress and a foreign commit are the same recordings with that one field changed. |
 | [src/github/delivery.rs](../../../crates/engineering-adapters/src/github/delivery.rs) | PR publication observes existing repository rules without installing policy. Unprotected targets use an exact remote CAS; protected targets use PR gates. |
 | [src/github/mod.rs](../../../crates/engineering-adapters/src/github/mod.rs) | GitHub PR publication and observed merges; existing rules are never changed or bypassed. |
 | [src/github/preflight.rs](../../../crates/engineering-adapters/src/github/preflight.rs) | Read-only checks of the GitHub side before a request is accepted. They ask the questions `repositories::prepare` asks later, so a request that would stop there is refused with a reason while nothing has been started yet. |
@@ -39,6 +41,7 @@
 | [tests/published_head.rs](../../../crates/engineering-adapters/tests/published_head.rs) | The read-only core of cross-root reuse: is a merged revision still on the remote mainline? |
 | [tests/support/git_daemon.rs](../../../crates/engineering-adapters/tests/support/git_daemon.rs) | A loopback Git server for tests that need a `git://` remote; it stops when dropped. |
 | [tests/support/manual_retry.rs](../../../crates/engineering-adapters/tests/support/manual_retry.rs) | Isolated Host recovery tests. No provider or running project is used. |
+| [tests/support/remote_checks.rs](../../../crates/engineering-adapters/tests/support/remote_checks.rs) | The step that reads remote CI waits for it, says what it waits for, and continues by itself. |
 | [tests/support/revision_exports.rs](../../../crates/engineering-adapters/tests/support/revision_exports.rs) | D03/D04/D12. No remote access, private disposable project, exact local Git objects. |
 | [tests/support/staged_publication_contention.rs](../../../crates/engineering-adapters/tests/support/staged_publication_contention.rs) | Resume a real staged engineering action; only the remote Git port is substituted. |
 | [tests/support/workspace_waits.rs](../../../crates/engineering-adapters/tests/support/workspace_waits.rs) | A step waits for a working copy only while the platform is still making it. |

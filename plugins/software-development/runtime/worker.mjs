@@ -23,7 +23,37 @@ function regression(runner, files, argv = null) {
   };
 }
 
-export function discoverTests({ revision, files, paths, matches }) {
+const unittestFile = (path) => {
+  const name = path.split("/").at(-1);
+  return name.startsWith("test") && name.endsWith(".py") && (path.startsWith("tests/") || !path.includes("/"));
+};
+
+const npmTest = (manifest) => {
+  const script = manifest?.scripts?.test;
+  return typeof script === "string" && script.trim() && !script.includes("no test specified");
+};
+
+// Each language the independent tests of this repository may use. With more than one, every
+// test file goes to the runner of its own language. The Host applies the same rule
+// (crates/engineering-adapters/src/git/test_configuration.rs).
+function testLanguages(files, paths) {
+  let node = paths.some((path) => /\.test\.[cm]?[jt]s$/.test(path));
+  try {
+    node ||= npmTest(JSON.parse(files["package.json"] ?? "null"));
+  } catch { /* an unreadable manifest is reported where the entry point is looked up */ }
+  const python = files["pytest.ini"] !== undefined || files["pyproject.toml"]?.includes("[tool.pytest.ini_options]")
+    || files["setup.cfg"]?.includes("[tool:pytest]") || paths.some(unittestFile);
+  return [node, files["Cargo.toml"] !== undefined, python].filter(Boolean).length;
+}
+
+export function discoverTests(input) {
+  const result = entryPoint(input);
+  const repositoryFile = input.files[".devdesk/tests.json"] !== undefined;
+  if (!repositoryFile && testLanguages(input.files, input.paths) > 1) result.configuration.independent_runner = "mixed";
+  return result;
+}
+
+function entryPoint({ revision, files, paths, matches }) {
   const result = {
     revision,
     source: "unconfigured",
@@ -65,8 +95,7 @@ export function discoverTests({ revision, files, paths, matches }) {
   if (files["package.json"] !== undefined) {
     try {
       const manifest = JSON.parse(files["package.json"]);
-      const script = manifest?.scripts?.test;
-      if (typeof script === "string" && script.trim() && !script.includes("no test specified")) {
+      if (npmTest(manifest)) {
         const field = manifest?.packageManager;
         const tool = typeof field === "string" && field.indexOf("@") > 0 ? field.slice(0, field.indexOf("@")) : "";
         if (tool === "pnpm") {
@@ -86,8 +115,7 @@ export function discoverTests({ revision, files, paths, matches }) {
   }
   if (files["Cargo.toml"] !== undefined) {
     result.configuration.language = "Rust";
-    // A project has one independent runner. Where Node tests exist already, they stay the choice.
-    if (!paths.some((path) => /\.test\.[cm]?[jt]s$/.test(path))) result.configuration.independent_runner = "cargo_test";
+    result.configuration.independent_runner = "cargo_test";
     if (matches.rust_tests || files["Cargo.toml"].includes("[[test]]")
       || paths.some((path) => path.endsWith(".rs") && path.split("/").includes("tests"))) {
       return command("Cargo.toml", "Rust", ["cargo", "test", "--workspace"],
@@ -110,10 +138,7 @@ export function discoverTests({ revision, files, paths, matches }) {
       return command(pythonManifests.find((path) => files[path] !== undefined), "Python 3",
         ["python3", "-m", "pytest"], "运行环境需要 pytest 与项目依赖。");
     }
-    const unittest = paths.filter((path) => {
-      const name = path.split("/").at(-1);
-      return name.startsWith("test") && name.endsWith(".py") && (path.startsWith("tests/") || !path.includes("/"));
-    });
+    const unittest = paths.filter(unittestFile);
     if (unittest.length) {
       result.configuration.regression = regression("python_unittest", unittest);
       result.source = "repository";
@@ -263,6 +288,12 @@ function tested(fact, revision, project, config, red = false) {
     || !present(value.container_id)) return false;
   if (!project && (!Array.isArray(execution.files) || !execution.files.length
     || execution.files.some(file => !present(file?.path) || !/^[0-9a-f]{64}$/.test(file.sha256)))) return false;
+  // Tests in several languages are one receipt: a part that ran nothing voids all of it.
+  if (!project && value.recipe.runner === "mixed") {
+    const parts = Array.isArray(value.parts) ? value.parts : [];
+    if (!parts.length || parts.some(part => !(part?.counts?.tests > 0))
+      || !same(parts.flatMap(part => part.files).sort(), [...value.recipe.files].sort())) return false;
+  }
   if (red) return value.exit_code !== 0 && counts.failed > 0;
   if (value.exit_code !== 0 || counts.failed !== 0) return false;
   if (!project) return config?.independent_runner === value.recipe.runner;

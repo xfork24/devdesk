@@ -417,6 +417,7 @@
       "entry": [
         "engineering.git/1",
         "git.delivery.open",
+        "git.delivery.checks",
         "git.delivery.merge",
         "engineering.git.head",
         "engineering.git.snapshot",

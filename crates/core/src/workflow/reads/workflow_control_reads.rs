@@ -154,6 +154,19 @@ impl Engine {
         }
         Ok(None)
     }
+    /// What a running step waits for outside the platform, as its extension last saw it.
+    pub(crate) fn step_waits_for(&self, instance: &str, execution: &str) -> Result<Option<Value>> {
+        let root = crate::workflow_commits::WorkflowHeaderFacts::read(self, instance)?;
+        let resources = root.step(self, execution)?;
+        let progress = self.publication_read_progress(
+            &root.instance.project_id,
+            &root.instance.root_instance_id,
+            &resources.execution,
+        )?;
+        Ok(progress
+            .map(|progress| progress["waiting"].clone())
+            .filter(|waiting| !waiting.is_null()))
+    }
     pub(crate) fn native_root_outputs(
         &self,
         project: &str,

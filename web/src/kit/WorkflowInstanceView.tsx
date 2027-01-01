@@ -1176,6 +1176,13 @@ export function WorkflowInstanceView({
                             </>
                           )
                         )}
+                        {execution.status === "running" &&
+                          completion?.waiting?.reason && (
+                            <>
+                              {" · "}
+                              {displayText(completion.waiting.reason)}
+                            </>
+                          )}
                         {execution.failure_code && (
                           <>
                             {" "}

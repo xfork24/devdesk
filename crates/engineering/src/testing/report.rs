@@ -79,6 +79,43 @@ pub fn parse_test_report(log: &str, exit_code: i64, timed_out: bool) -> (Value, 
     (counts, environment)
 }
 
+/// What each part of a mixed report ran, as its one summary states it.
+pub fn report_parts(log: &str) -> Value {
+    log.lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find(|event| event["devdesk_test_report"] == 1 && event["event"] == "summary")
+        .map_or(Value::Null, |mut summary| summary["parts"].take())
+}
+
+/// A report of a mixed recipe counts only when every part of that recipe ran tests.
+pub fn parse_recipe_report(
+    recipe: &Value,
+    log: &str,
+    exit_code: i64,
+    timed_out: bool,
+) -> (Value, bool) {
+    let (counts, environment) = parse_test_report(log, exit_code, timed_out);
+    if recipe["runner"] != json!(super::TestRunner::Mixed) {
+        return (counts, environment);
+    }
+    let parts = report_parts(log);
+    let parts = parts.as_array().map_or(&[][..], Vec::as_slice);
+    let complete =
+        serde_json::from_value::<super::VerificationRecipe>(recipe.clone()).is_ok_and(|recipe| {
+            let expected = recipe.parts();
+            expected.len() == parts.len()
+                && expected.iter().zip(parts).all(|((runner, files), part)| {
+                    part["runner"] == json!(runner)
+                        && part["files"] == json!(files)
+                        && part["counts"]["tests"].as_u64().is_some_and(|n| n > 0)
+                })
+        }) && ["tests", "passed", "failed"].iter().all(|key| {
+            let sum: Option<u64> = parts.iter().map(|part| part["counts"][key].as_u64()).sum();
+            sum.is_some() && sum == counts[key].as_u64()
+        });
+    (counts, environment || !complete)
+}
+
 /// A receipt whose recipe cannot be read never had the room a Rust build gets.
 fn expected_permissions(recipe: &Value) -> Value {
     json!(
@@ -98,7 +135,8 @@ impl Report {
         let log = printed.unwrap_or_default();
         let runner = &r["recipe"]["runner"];
         let digest = |id: &str| id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit());
-        let (observed, environment) = parse_test_report(
+        let (observed, environment) = parse_recipe_report(
+            &r["recipe"],
             log,
             r["exit_code"].as_i64().unwrap_or(-1),
             r["failure_type"] == "timeout",
@@ -109,6 +147,7 @@ impl Report {
                 && (r["expected_failure"] == false || (red_trial && r["expected_failure"] == true))
                 && printed.is_some()
                 && observed == r["counts"]
+                && (*runner != json!(super::TestRunner::Mixed) || r["parts"] == report_parts(log))
                 && matches!(candidate.len(), 40 | 64)
                 && candidate.bytes().all(|b| b.is_ascii_hexdigit())
                 && arguments["workspace"]["revision"] == candidate
@@ -407,6 +446,59 @@ mod tests {
         ] {
             assert!(parse_test_report(&log, 0, false).1, "{log}");
         }
+    }
+
+    #[test]
+    fn every_part_of_a_mixed_recipe_has_to_run() {
+        let (node, python) = ("tests/a.test.mjs", "tests/test_b.py");
+        let recipe = json!({"runner":"mixed","files":[node,python],"timeout_seconds":60});
+        let part = |runner: &str, file: &str, tests: u64, failed: u64| {
+            json!({"runner":runner,"files":[file],
+                "counts":{"tests":tests,"passed":tests - failed,"failed":failed}})
+        };
+        let report = |tests: u64, failed: u64, parts: Value| {
+            let mut log = String::new();
+            if failed > 0 {
+                log += "{\"devdesk_test_report\":1,\"event\":\"fail\",\"classification\":\"assertion\"}\n";
+            }
+            let summary = json!({"devdesk_test_report":1,"event":"summary","parts":parts,
+                "counts":{"tests":tests,"passed":tests - failed,"failed":failed}});
+            log + &summary.to_string()
+        };
+        let complete = json!([
+            part("node_test", node, 2, 1),
+            part("python_unittest", python, 1, 0)
+        ]);
+        let read = |log: &str, exit: i64| parse_recipe_report(&recipe, log, exit, false);
+        let (counts, environment) = read(&report(3, 1, complete.clone()), 1);
+        assert!(!environment);
+        assert_eq!(counts["failed"], 1);
+        for (why, tests, parts) in [
+            ("no parts", 3, Value::Null),
+            ("a missing part", 2, json!([part("node_test", node, 2, 1)])),
+            (
+                "a part without tests",
+                2,
+                json!([
+                    part("node_test", node, 2, 1),
+                    part("python_unittest", python, 0, 0)
+                ]),
+            ),
+            (
+                "other files",
+                3,
+                json!([
+                    part("node_test", node, 2, 1),
+                    part("python_unittest", "tests/other.py", 1, 0)
+                ]),
+            ),
+            ("another sum", 4, complete.clone()),
+        ] {
+            assert!(read(&report(tests, 1, parts), 1).1, "{why}");
+        }
+        // The configuration of a single runner reads its report as before.
+        let single = json!({"runner":"node_test","files":[node],"timeout_seconds":60});
+        assert!(!parse_recipe_report(&single, &report(3, 1, Value::Null), 1, false).1);
     }
 
     #[test]

@@ -257,6 +257,14 @@ impl Engine {
                 Some(step.completion.evaluate(&facts))
             };
             completion_status.insert(id.clone(),json!({"satisfied":satisfied,"pending":satisfied.is_none(),"human_satisfied":step.confirmation!=ConfirmationPolicy::Human || confirmation.is_some() || waived,"confirmation":confirmation.map(|r|&r.data)}));
+            if execution["status"] == "running"
+                && matches!(step.executor, StepExecutor::Tool { .. })
+                && let Some(waiting) = self.step_waits_for(&row.id, &id)?
+            {
+                completion_status
+                    .entry(id.clone())
+                    .and_modify(|state| state["waiting"] = waiting);
+            }
             let actor = execution["session_id"]
                 .as_str()
                 .and_then(|s| selected.actors.get(s))

@@ -723,6 +723,19 @@ pub(super) fn check_opinions(report: &Value, candidate: &Value) -> Result<()> {
                 opinion["id"]
             ),
         )?;
+        let waits = opinion["verdict"] == "not_reviewed";
+        let defer = &opinion["defer"];
+        Rule::E10.require(
+            !waits || (filled(&defer["reason"]) && filled(&defer["first_order_check"])),
+            format!(
+                "{} 是 not_reviewed，须带 defer：reason 写为什么只能等首单，first_order_check 写首单核对什么",
+                opinion["id"]
+            ),
+        )?;
+        Rule::E10.require(
+            waits || defer.is_null(),
+            format!("{} 已有结论，不能再带 defer", opinion["id"]),
+        )?;
     }
     Rule::E10.require(
         opinions.is_empty() || opinions.iter().any(|o| o["verdict"] == "passed"),

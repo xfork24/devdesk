@@ -1,7 +1,7 @@
 {
   "workbench": false,
   "id": "software-development",
-  "version": "0.6.127",
+  "version": "0.6.128",
   "source": {
     "repository": "xfork24/devdesk"
   },
@@ -152,6 +152,7 @@
           "node_test": "runtime/node-reporter.mjs",
           "python_unittest": "runtime/project-tests.py",
           "cargo_test": "runtime/project-tests.py",
+          "mixed": "runtime/project-tests.py",
           "command": "runtime/project-tests.py"
         }
       }

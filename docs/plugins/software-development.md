@@ -57,7 +57,7 @@
   - `engineering.tests/1.handlers`：`test_discovery` → `software-development.tests.discover`。
   - `engineering.tests/1.resources`：
     - `authoring_guidance.independent_red`: `runtime/test-design-self-check.md`
-    - `reporters`: `node_test` → `runtime/node-reporter.mjs`，`python_unittest` / `command` → `runtime/project-tests.py`
+    - `reporters`: `node_test` → `runtime/node-reporter.mjs`，`python_unittest` / `cargo_test` / `command` / `mixed` → `runtime/project-tests.py`
 - 运行时入口：`runtime.entry = "runtime/worker.mjs"` 提供 6 个扩展钩子，`runtime.project_connection = "software-development.project.connect"`。另有 8 个服务处理器，各自的 `entry` 是 `services/<服务短名>/handler.mjs`，由 SDK 把 `src/` 和声明的共享库链接成单文件，每个服务一个 worker。
 - Web 呈现目标：`renderer: "web.react"`、`sdk: 1`、`kit: "0.6"`、`style_prefix: "sd-"`，样式 `ui/web/workbench.css`，打包排除 `web/` 源码目录与 `build.py`。
 
@@ -67,10 +67,10 @@
 
 | 对象类型 | 关系（Relations） | 关键字段 | 绑定工作流 |
 | --- | --- | --- | --- |
-| `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:3`（只读发现）与 `project-test-preflight:4`（执行正式配方） |
+| `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:3`（只读发现）与 `project-test-preflight:5`（执行正式配方） |
 | `software-development.test-configuration:1` | 无 | `revision`、`source`（`repository`/`unconfigured`）、`files`、`notes`、`configuration`（`language`、`independent_runner`、`regression` 配方及 `preparation`） | 无（作为预检产物持久化） |
-| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:37`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
-| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:30`（输入 `item`），保留 `:23`、`:24` |
+| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:38`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
+| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:31`（输入 `item`），保留 `:23`、`:24` |
 
 ### Feature Request 与委托接单
 
@@ -98,7 +98,7 @@
 
 ### 岗位与默认绑定
 
-项目按岗位（Role）、Agent、Capability 三级绑定，Capability 引用 Harness、模型、工具与 Spec。新项目默认采用 `software-development.standard-engineering-delivery:37`。工作流启动时冻结本次采用的 Agent 修订和运行时。各岗位的默认 Agent 修订见 `catalog/defaults.json`。
+项目按岗位（Role）、Agent、Capability 三级绑定，Capability 引用 Harness、模型、工具与 Spec。新项目默认采用 `software-development.standard-engineering-delivery:38`。工作流启动时冻结本次采用的 Agent 修订和运行时。各岗位的默认 Agent 修订见 `catalog/defaults.json`。
 
 | 岗位（Role） | 职责 | 默认 Harness 与模型 |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ Host 受理申请时按 `scripts/check/role-coverage.json` 中的最低修订检
 
 ## 交付与仓库预检工作流
 
-默认 Standard 将 `workflow-feature-development:37` 与 `workflow-task-development:30` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
+默认 Standard 将 `workflow-feature-development:38` 与 `workflow-task-development:31` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
 
 ### 1. Feature Development（v30）
 
@@ -180,13 +180,18 @@ Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.
    - 向主干开 Feature PR 时，`publication` 步传入 `validation_paths: ["tests/.devdesk", "evidence/.devdesk"]`，剔除流程临时验证目录。原 Feature 与 Task 分支保留完整材料。
 3. 随包报告器：
    - `runtime/node-reporter.mjs`（用于 `node_test`）：实现 `devdesk_test_report: 1` JSONL 协议。按错误链（最多 8 层 `cause`）把失败归为 `assertion`、`aggregate`（`subtestsFailed`）或 `environment`。子进程标准输出只作为 `diagnostic` 数据，不影响分类。
-   - `runtime/project-tests.py`（用于 `python_unittest`、`cargo_test` 与 `command`）：`cwd` 与测试文件路径不得离开 `/work`，先执行 `preparation` 命令。对 `python_unittest`，`failures` 标为 `assertion`，`errors` 标为 `environment`，出现 `skipped`、`expectedFailures` 或 `unexpectedSuccesses` 时也按 `environment` 失败。
+   - `runtime/project-tests.py`（用于 `python_unittest`、`cargo_test`、`command` 与 `mixed`）：`cwd` 与测试文件路径不得离开 `/work`，先执行 `preparation` 命令。对 `python_unittest`，`failures` 标为 `assertion`，`errors` 标为 `environment`，出现 `skipped`、`expectedFailures` 或 `unexpectedSuccesses` 时也按 `environment` 失败。
 4. Rust 独立测试（`cargo_test`）：
    - 用例是 `tests/.devdesk/<Task UUID>/` 下的一个独立 Cargo 包，用相对路径依赖被测 crate。`recipe.files` 包含它的 `Cargo.toml` 和全部 `.rs` 文件。
    - 源码保持只读，报告器在运行目录里搭好这个包，先编译再运行。只有测试源码中的断言宏失败，或 `#[should_panic]` 没有发生，才记为 `assertion`。编译失败、`unwrap` 和被测代码的 panic 都记为 `environment`，带 `#[ignore]` 的结果不被接受。
    - Rust 接口带有类型，平台不能预置占位，`interfaces` 必须为空，测试只能调用基线中已有的接口。
    - 仓库须提交 `Cargo.lock`。源码只读，缺少它时 `cargo test` 回归按环境错误失败。
    - 项目须选用带 Rust 的 Sandbox 并准备离线依赖，见[工程扩展目录清单](../kernel/engineering-catalog.md#带-rust-的沙箱)。
+5. 多语言独立测试（`mixed`）：
+   - 一个任务可以同时有 JavaScript 或 TypeScript、Python 和 Rust 用例。报告器按扩展名把 `recipe.files` 分给 Node 测试运行器、unittest 和 Rust 测试包，依次执行，合并成一份回执。
+   - 回执的 `parts` 逐部分记录运行器、文件和用例数。任一部分没有执行到用例，或出现编译、导入等环境失败，整份回执无效。Red 要求全部用例都执行到，且至少一条因业务断言失败。
+   - 只写一种语言的用例时也可以用 `mixed`，这时只有一个部分。`timeout_seconds` 是各部分合计的上限。
+   - Sandbox 须同时带有用到的全部运行器。带 Rust 的沙箱镜像含 Node 和 Python。
 
 ### 项目回归与测试入口发现
 
@@ -197,14 +202,16 @@ Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.
 - 显式配置优先。仓库根目录存在 `.devdesk/tests.json` 时，`software-development.tests.discover` 直接解析并作为 `source: "repository"` 生效。其中的 `regression.image` 只校验 `sha256:<64位hex>` 格式，返回前剥离，实际镜像由冻结的 Sandbox 决定。格式非法时以 `tests_json_invalid` 或 `tests_image_invalid` 拒绝。
 - 没有显式配置时按以下顺序探测，只读取 `engineering.git.snapshot`，不执行仓库脚本：
   1. `package.json`（存在非空且非 `"no test specified"` 的 `scripts.test`；`packageManager` 以 `pnpm@` 或 `yarn@` 开头时对应改为 `pnpm test` / `yarn test`）→ `npm test` / `pnpm test` / `yarn test`
-  2. `Cargo.toml`（命中 `rust_tests` 搜索或含 `[[test]]` 或 `tests/*.rs`）→ `cargo test --workspace`。仓库没有 `*.test.js`、`*.test.ts` 等 Node 测试文件时，独立测试使用 `cargo_test`，否则仍为 `node_test`，需要改用时写进 `.devdesk/tests.json` 或项目设置
+  2. `Cargo.toml`（命中 `rust_tests` 搜索或含 `[[test]]` 或 `tests/*.rs`）→ `cargo test --workspace`。独立测试使用 `cargo_test`
   3. `go.mod`（存在 `*_test.go`）→ `go test -v ./...`
   4. Python 仓库（`pytest.ini` / `pyproject.toml` 含 `[tool.pytest.ini_options]` / `setup.cfg` 含 `[tool:pytest]` → `python3 -m pytest`；否则登记根目录及 `tests/` 下的 `test*.py` → `python_unittest`）
   5. 若均未命中，返回 `source: "unconfigured"`、`regression: null`（除 Python 仓库外默认 `independent_runner: "node_test"`）。项目回归步骤随后返回 `no_regression_configured` 跳过回执，不阻止交付，需要回归把关的项目应在启动前补齐配方。已配置回归时，跳过用例、空套件与环境错误均不能通过交付验证。
 
+仓库同时有两种以上语言的测试时，自动发现给出的 `independent_runner` 是 `mixed`，项目回归命令仍按上面的顺序取第一项。只有一种语言时使用该语言的运行器。
+
 项目设置中保存的测试配置优先于自动发现。启动时从同一配置解析并冻结，之后修改项目设置仅影响新工作流。独立测试和独立评审始终必需。
 
-在「项目设置 → 项目测试」保存正式配方后，点击「运行已保存配方预检」。系统按已登记的主线提交和配置版本复用仓库版本对象，启动 `software-development.project-test-preflight:4`。流程先核对主线提交，再调用 `tests.project` 在断网容器执行准备步骤和回归。项目没有配置回归时返回跳过回执，预检照常通过。它沿用项目权限，项目默认工作流保持不变。`node_test` 配方不能包含 `preparation`，需要准备依赖时请使用 `command` 和受支持的测试命令。
+在「项目设置 → 项目测试」保存正式配方后，点击「运行已保存配方预检」。系统按已登记的主线提交和配置版本复用仓库版本对象，启动 `software-development.project-test-preflight:5`。流程先核对主线提交，再调用 `tests.project` 在断网容器执行准备步骤和回归。项目没有配置回归时返回跳过回执，预检照常通过。它沿用项目权限，项目默认工作流保持不变。`node_test` 配方不能包含 `preparation`，需要准备依赖时请使用 `command` 和受支持的测试命令。
 
 回到项目设置可查看提交、镜像摘要和通过数量。修改配方、切换提交或移除对应镜像后，旧结果失效。发生阻断时可选择「结束本次预检」，修复镜像、运行器、离线依赖或失败用例后重试。此操作只验证项目回归，独立测试、源分支和合入候选回归仍需各自核对。
 
@@ -237,6 +244,19 @@ Feature 与 Task 工作流都声明 `operation_evidence["git.delivery"]`，关�
 | `$completion` | `delivery_receipt` | `delivery_receipt` | 内核已见证真实的 `git.delivery.merge` 合并同步回执 |
 
 `hold` 必须先处理和复评。`needs_attention` 的待关注事项不阻止合入：受托交付时，它们成为委托方试装验收（H2）的必查项；没有委托方时，由签署人当场决定是否接受。产品意见、回归回执或候选变化后旧签署失效。例外不能代替独立评审、必需测试或人工签核。
+
+### 远端 CI 证据
+
+`publication` 推送候选并开 PR 后，`remote_ci` 步骤用 `engineering-tool-delivery-checks:1` 读取该提交在 GitHub Actions 上的全部工作流与作业结论，与 `merge_regression` 并行。Feature 把回执交给产品验收和人工批准，Task 交给 `delivery_review`。
+
+- **只认确切提交**：运行记录的提交与候选不符时拒绝使用。由 `workflow_run` 触发的后续工作流挂在默认分支下，平台按运行名称里的提交号认领，认不出来的列在 `unattributed`。其中有失败或未结束的，结论最多是 `inconclusive`。本仓库的 `e2e.yml` 为此把提交号写进了 `run-name`。
+- **未结束时等待**：执行详情的 `publication.waiting` 写明在等哪些工作流和作业，全部结束并稳定两分钟后步骤自动完成。暂停流程不影响等待，停止流程后不再读取。
+- **失败是证据，不是步骤失败**：回执的 `conclusion` 可以是 `success`、`failure`、`inconclusive` 或 `none`。失败作业列出失败的步骤和日志末尾，由评审与验收判断影响。同一工作流的几次运行分别计入，较晚的成功不会抵消较早的失败，只有同一次运行的重跑以最后一次尝试为准。在 GitHub 重跑后，按返工策略 `remote_ci` 重新读取。
+- **只读**：平台不触发、重跑或取消作业。令牌只在 Host 内使用，日志按外部不可信内容处理并限制大小。
+
+### 子流程成果的保留判断
+
+候选测试证据中的 `candidate_matches_merged_changes` 按三方合并判断：把子流程的改动再次合入候选，结果不变就说明成果还在。目标分支或后续子流程也改过的文件分别列在 `candidate_changes` 的 `merged_with_target` 和 `changed_later`，不算不匹配。同一处内容又被改写的文件列在 `rewritten`，这时结果为 `null`，由评审读取最终内容判断。`differing` 中的文件已不含子流程的改动。
 
 目标仓库主干开启 GitHub 分支保护时，平台通过 `engineering-tool-delivery-open:3` 与 `engineering-tool-delivery-merge:2` 创建 PR、试合并候选并在远端合并，再同步本地工作区，仓库保护规则照常生效。
 

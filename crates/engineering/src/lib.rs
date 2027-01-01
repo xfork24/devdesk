@@ -51,10 +51,10 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
 pub use ports::{
-    EngineeringServices, Git, PullRequests, TestExecutionObservation, TestReporter, TestRequest,
-    Tests, attach_engineering_services, engineering_services, set_adapter_git,
-    set_adapter_pull_requests, set_adapter_tests, set_engine_git, set_engine_pull_requests,
-    set_engine_tests,
+    EngineeringServices, Git, PullRequests, RemoteChecksRequest, TestExecutionObservation,
+    TestReporter, TestRequest, Tests, attach_engineering_services, engineering_services,
+    set_adapter_git, set_adapter_pull_requests, set_adapter_tests, set_engine_git,
+    set_engine_pull_requests, set_engine_tests,
 };
 pub use repository::*;
 pub use repository_ledger::{
@@ -349,7 +349,7 @@ impl EngineExtension for EngineeringEngineExtension {
                 "tool_call_name": "workflow_outputs_read",
                 "arguments": {"instance_id": execution.workflow_instance_id, "ids": [id], "max_bytes": 65536},
                 "citations": "Cite original receipt IDs and tested SHAs in the check's evidence text. Never put candidate-test-receipt IDs or their digests in locations. Use only the matching source_ref, value_digest and locator from this attempt's input_sources.<input>.location_guidance for each location.",
-                "instructions": "Read the evidence index using this call, then the red.id and green.id for each child workflow listed. Read one ID at a time and continue with offset set to the returned next_offset until it is null. Verify each receipt's value_digest against the index. Cite the original receipt IDs and tested SHAs. Verify Red shows the expected assertion failure and Green passes with the same frozen recipe. Check whether the tested source matches the child publication, the child merge is included in the parent source, and the candidate preserves the merged changes outside validation paths. Use the frozen candidate regression to assess the final SHA. Report missing evidence, failures, skipped tests or unverified links precisely. Do not ask a human to retrieve a receipt listed here."
+                "instructions": "Read the evidence index using this call, then the red.id and green.id for each child workflow listed. Read one ID at a time and continue with offset set to the returned next_offset until it is null. Verify each receipt's value_digest against the index. Cite the original receipt IDs and tested SHAs. Verify Red shows the expected assertion failure and Green passes with the same frozen recipe. Check whether the tested source matches the child publication, the child merge is included in the parent source, and the candidate preserves the merged changes outside validation paths: candidate_matches_merged_changes is the three-way result, explained by candidate_changes. Files in merged_with_target also changed on the target and files in changed_later were changed elsewhere by a later child. Both still have the change and are not a mismatch. Files in rewritten had the same lines written again, and then the result is null: read their final content and decide. Files in differing no longer have the change. Check whether a later child removed it on purpose, and report it as lost if none did. Use the frozen candidate regression to assess the final SHA. Report missing evidence, failures, skipped tests or unverified links precisely. Do not ask a human to retrieve a receipt listed here."
             });
             if leaf {
                 input["candidate_test_instructions"]["instructions"] = json!(
@@ -968,6 +968,19 @@ impl EngineExtension for EngineeringEngineExtension {
             return Ok(None);
         };
         let call = ConfigurationRecord::from_storage(raw)?;
+        if call.r#type == "platform_call" && call.data["handler"] == "git.delivery.checks" {
+            // Kept in the memory of the adapter, so only the current Host can say it.
+            let waiting = (call.data["status"] == "running"
+                && call.scope.project_id() == Some(project)
+                && call.data["root_instance_id"] == root)
+                .then(|| {
+                    Eng(engine)
+                        .pull_requests()?
+                        .remote_checks_progress(&call.id)
+                })
+                .flatten();
+            return Ok(waiting.map(|view| json!({"call_id":id,"kind":"remote_ci","waiting":view})));
+        }
         if call.r#type != "platform_call"
             || !call.data["handler"]
                 .as_str()

@@ -109,10 +109,27 @@ pub(crate) fn test_reporter(
     let Some(group) = registered_group_for_resource("reporters") else {
         return Ok(None);
     };
-    let key = json!(runner);
-    Ok(domain
-        .resource(project, &group, "reporters", key.as_str().unwrap_or(""))?
-        .map(|(digest, content)| ports::TestReporter { digest, content }))
+    let named = |runner: &TestRunner| {
+        let key = json!(runner);
+        domain.resource(project, &group, "reporters", key.as_str().unwrap_or(""))
+    };
+    let Some((digest, content)) = named(runner)? else {
+        return Ok(None);
+    };
+    if *runner != TestRunner::Mixed {
+        return Ok(Some(ports::TestReporter { digest, content }));
+    }
+    let (_, node) = named(&TestRunner::NodeTest)?.ok_or_else(|| {
+        err(
+            "configuration_required",
+            "领域包提供了 mixed 的报告器，但缺少它需要的 node_test 报告器",
+        )
+    })?;
+    let content = crate::testing::mixed_reporter(&content, &node);
+    Ok(Some(ports::TestReporter {
+        digest: MaterialRef::digest(content.as_bytes()),
+        content,
+    }))
 }
 
 /// The test entries a package recognizes in a tracked snapshot; `None` when it binds no policy.
