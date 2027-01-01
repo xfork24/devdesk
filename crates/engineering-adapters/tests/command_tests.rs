@@ -3,7 +3,7 @@ use devdesk_core::id;
 use devdesk_domain::*;
 use devdesk_engineering::{
     TestRequest,
-    ports::{TestBaseline, Tests},
+    ports::{TestBaseline, TestBaselineKind, Tests},
     *,
 };
 use devdesk_engineering_adapters::{CliGit, CommandTests};
@@ -893,7 +893,10 @@ test('new module', () => assert.equal(evaluate(), 'new'));";
     // The module the implementation added does not exist at the start. Its declared
     // interface stands in, so the tests reach their assertions there.
     let baseline = |interfaces| TestBaseline {
+        kind: TestBaselineKind::TaskStart,
         revision: start.clone(),
+        sealed: false,
+        passes_on: None,
         interfaces,
     };
     let added = TestInterface {
@@ -922,8 +925,47 @@ test('new module', () => assert.equal(evaluate(), 'new'));";
     assert_eq!(on_start["status"], "succeeded", "{on_start:#}");
     assert_eq!(on_start["expected_failure"], true);
     assert_eq!(on_start["candidate"], candidate);
-    assert_eq!(on_start["baseline"], start);
+    assert_eq!(
+        on_start["baseline"],
+        json!({"kind":"task_start","revision":start})
+    );
     assert_eq!(on_start["source_files"][0]["path"], test);
+    // A later round meets the candidate the review rejected: only what it lacks fails.
+    let round = commit(
+        &[(
+            test.clone(),
+            &format!("{body}\ntest('missing input', () => assert.equal(evaluate(null), 'empty'));"),
+        )],
+        "New case for the rejected candidate",
+    );
+    let mut again = seed.clone();
+    again.candidate = round.clone();
+    again.operation_id = id();
+    again.runtime.as_mut().unwrap().operation_id = again.operation_id.clone();
+    again.baseline = Some(TestBaseline {
+        kind: TestBaselineKind::PreviousCandidate,
+        revision: candidate.clone(),
+        ..baseline(vec![added.clone()])
+    });
+    let again = finish(&tests, &again);
+    assert_eq!(again["counts"]["failed"], 1, "{again:#}");
+    assert_eq!(again["counts"]["passed"], 2);
+    assert_eq!(again["expected_failure"], true);
+    assert_eq!(
+        again["baseline"],
+        json!({"kind":"previous_candidate","revision":candidate})
+    );
+    // A first Red runs as sealed and still names the version it started from.
+    let mut first = seed.clone();
+    first.operation_id = id();
+    first.runtime.as_mut().unwrap().operation_id = first.operation_id.clone();
+    first.baseline = Some(TestBaseline {
+        sealed: true,
+        ..baseline(vec![])
+    });
+    let first = finish(&tests, &first);
+    assert_eq!(first["failure_type"], "unexpected_pass");
+    assert_eq!(first["baseline"]["kind"], "task_start");
     // Files outside the task's own sealed tests never travel to the baseline.
     let mut other = seed.clone();
     other.operation_id = id();

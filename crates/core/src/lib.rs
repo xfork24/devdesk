@@ -379,6 +379,8 @@ mod bootstrap_recovery;
 mod controller_definitions;
 #[path = "session/conversation/conversation_admission.rs"]
 mod conversation_admission;
+#[path = "workflow/evidence/delivery_rows.rs"]
+mod delivery_rows;
 #[path = "workflow/execution/dispatch_queue.rs"]
 mod dispatch_queue;
 #[path = "session/formal_inputs.rs"]
@@ -430,8 +432,8 @@ mod workflow_readiness;
 #[path = "workflow/recovery/mod.rs"]
 mod workflow_recovery;
 pub use workflow_recovery::{
-    DISPATCH_EVIDENCE_TAG, ProviderWaitEntry, controller_provider_wait, provider_wait_view,
-    step_operation, step_provider_wait,
+    DISPATCH_EVIDENCE_TAG, ProviderWaitEntry, REPEAT_ON_START, controller_provider_wait,
+    provider_wait_view, step_operation, step_provider_wait,
 };
 #[path = "workflow/execution/launch_bindings.rs"]
 mod launch_bindings;

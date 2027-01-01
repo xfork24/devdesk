@@ -147,8 +147,28 @@ fn deliveries_of(contract: &ComposeContract, refs: &BTreeSet<String>) -> BTreeMa
         .collect()
 }
 
+/// A plan may leave out a step a rejection could start from. The rework policy's own entry
+/// then applies, so such a step is not an obligation.
+fn without_entries(policy: &ReviewPolicy) -> ReviewPolicy {
+    ReviewPolicy {
+        rework_from: vec![],
+        ..policy.clone()
+    }
+}
+
+fn remap_review(policy: &ReviewPolicy, key_map: &BTreeMap<String, String>) -> Option<ReviewPolicy> {
+    Some(ReviewPolicy {
+        rework_from: policy
+            .rework_from
+            .iter()
+            .filter_map(|entry| remap_policy(entry, &REVIEW_FIELDS, key_map))
+            .collect(),
+        ..remap_policy(&without_entries(policy), &REVIEW_FIELDS, key_map)?
+    })
+}
+
 fn review_refs(contract: &ComposeContract, policy: &ReviewPolicy) -> BTreeSet<String> {
-    let mut refs = step_keys(policy, &REVIEW_FIELDS);
+    let mut refs = step_keys(&without_entries(policy), &REVIEW_FIELDS);
     if let Some(rework) = contract.rework_policies.get(&policy.rework_policy) {
         refs.extend(step_keys(rework, &REWORK_FIELDS));
     }
@@ -289,7 +309,7 @@ pub(crate) fn resolve(
         let kept = resolved
             .rework_policies
             .contains_key(&policy.rework_policy)
-            .then(|| remap_policy(policy, &REVIEW_FIELDS, key_map))
+            .then(|| remap_review(policy, key_map))
             .flatten();
         if let Some(mapped) = kept {
             resolved.review_policies.insert(name.clone(), mapped);
@@ -543,6 +563,52 @@ mod tests {
             &[],
         );
         assert!(none.unwrap().review_policies.is_empty());
+    }
+
+    /// A plan without the step a report could start from keeps the review and its own entry.
+    #[test]
+    fn a_plan_may_leave_out_a_step_a_report_could_start_from() {
+        let mut base = contract();
+        base.step_profiles.clear();
+        base.base_step_deliveries
+            .insert("draft".into(), "d.draft:1".into());
+        let when = json!({"op": "exists", "source": {
+            "step": "check", "port": "result", "pointer": "/missing/0"}});
+        base.review_policies.insert(
+            "review".into(),
+            serde_json::from_value(json!({
+                "review_step": "check", "rejected_when": when, "rework_policy": "rework",
+                "allow_human_approval": false, "rework_from": [{"step": "draft", "when": when}]
+            }))
+            .unwrap(),
+        );
+        base.rework_policies.insert(
+            "rework".into(),
+            serde_json::from_value(json!({
+                "entry_step": "build", "allowed_targets": ["producer_step"], "max_reworks": 2
+            }))
+            .unwrap(),
+        );
+        let planned = |nodes: &[(&str, &str, &str)]| {
+            let key_map = nodes
+                .iter()
+                .map(|(base, key, _)| ((*base).to_owned(), (*key).to_owned()))
+                .collect();
+            let by_delivery = nodes
+                .iter()
+                .map(|(_, key, delivery)| ((*delivery).to_owned(), (*key).to_owned()))
+                .collect();
+            resolve(&base, &key_map, &by_delivery, &BTreeMap::new(), &[])
+                .unwrap()
+                .review_policies["review"]
+                .clone()
+        };
+        let work = ("build", "work", "d.build:1");
+        let verify = ("check", "verify", "d.check:1");
+        assert!(planned(&[work, verify]).rework_from.is_empty());
+        let full = planned(&[("draft", "outline", "d.draft:1"), work, verify]);
+        assert_eq!(full.rework_from[0].step, "outline");
+        assert_eq!(full.rework_from[0].when, full.rejected_when);
     }
 
     fn compose(nodes: Value, waivers: Value) -> Result<WorkflowDefinition> {

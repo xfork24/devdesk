@@ -263,7 +263,7 @@ impl CliGit {
     /// requested baseline carrying the candidate's sealed independent tests.
     /// The commit has no reference and always gets the same identity.
     pub(crate) fn tested_revision(&self, request: &TestRequest) -> Result<String> {
-        let Some(baseline) = &request.baseline else {
+        let Some(baseline) = request.baseline.as_ref().filter(|b| !b.sealed) else {
             return Ok(request.candidate.clone());
         };
         let context = request

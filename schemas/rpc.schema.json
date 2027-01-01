@@ -4283,6 +4283,82 @@
       ],
       "additionalProperties": false
     },
+    "RowSource": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "from": {
+              "const": "value"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/"
+            }
+          },
+          "required": [
+            "from",
+            "path"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "from": {
+              "const": "previous"
+            }
+          },
+          "required": [
+            "from"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "from": {
+              "const": "input"
+            },
+            "delivery": {
+              "type": "string",
+              "pattern": "^[^:]+$",
+              "description": "本步骤输入的交付类型标识，不带修订号"
+            },
+            "path": {
+              "type": "string",
+              "pattern": "^/"
+            },
+            "prefix": {
+              "type": "string",
+              "minLength": 1,
+              "description": "正文中编号的前缀，例如 AC- 取出 AC-1、AC-2"
+            },
+            "otherwise": {
+              "$ref": "#/$defs/RowSource",
+              "description": "本步骤没有这种输入时改用的来源"
+            }
+          },
+          "required": [
+            "from",
+            "delivery"
+          ],
+          "oneOf": [
+            {
+              "required": [
+                "path"
+              ]
+            },
+            {
+              "required": [
+                "prefix"
+              ]
+            }
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
     "DeliveryTypeDefinition": {
       "type": "object",
       "properties": {
@@ -4369,6 +4445,33 @@
               "additionalProperties": false
             }
           ]
+        },
+        "coverage": {
+          "type": "array",
+          "minItems": 1,
+          "description": "内容里必须列全的行。自检和提交都按产出步骤实际收到的输入核对：缺行或重复的编号会被拒绝",
+          "items": {
+            "type": "object",
+            "properties": {
+              "rows": {
+                "type": "string",
+                "pattern": "^/",
+                "description": "每一行的编号所在路径，* 表示每个成员，例如 /criteria/*/id"
+              },
+              "covers": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "$ref": "#/$defs/RowSource"
+                }
+              }
+            },
+            "required": [
+              "rows",
+              "covers"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [
@@ -7667,6 +7770,27 @@
         },
         "allow_human_approval": {
           "type": "boolean"
+        },
+        "rework_from": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "step": {
+                "type": "string",
+                "minLength": 1
+              },
+              "when": {
+                "$ref": "#/$defs/CompletionRule"
+              }
+            },
+            "required": [
+              "step",
+              "when"
+            ],
+            "additionalProperties": false
+          },
+          "description": "驳回报告写明从哪一步返工：依次核对，取第一条成立的步骤。都不成立时用返工策略的入口。省略表示报告不指定"
         }
       },
       "required": [

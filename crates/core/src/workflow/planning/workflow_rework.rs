@@ -5,7 +5,7 @@ use crate::{
     platform_facts::{one, restored},
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
     workflow_facts::FactSelection,
-    workflow_resources::version,
+    workflow_resources::{WorkflowResources, version},
     workflow_start::queued_execution,
     *,
 };
@@ -164,7 +164,81 @@ fn compact_review_history(mut row: Value) -> Value {
     row
 }
 
+/// Where a rejection report says its rework starts.
+pub(crate) struct RejectionEntry {
+    pub step: String,
+    /// The other steps this review can send work back to. Starting at one of them repeats work
+    /// the report does not ask for, or leaves out work it does ask for.
+    pub others: BTreeSet<String>,
+    reads: ReadSet,
+}
+
+impl RejectionEntry {
+    fn require(&self, instance: &ConfiguredWorkflowInstance, chosen: &str) -> Result<()> {
+        if !self.others.contains(chosen) {
+            return Ok(());
+        }
+        let output = instance
+            .steps
+            .iter()
+            .find(|step| step.step == self.step)
+            .and_then(|step| step.outputs.values().next())
+            .map_or("", String::as_str);
+        Err(err(
+            "invalid_params",
+            format!(
+                "评审报告已写明本次返工从步骤 {} 开始，不能从 {chosen} 开始。producer_output_id 改填 {output}",
+                self.step
+            ),
+        ))
+    }
+}
+
 impl Engine {
+    /// The step the rejecting report names. A policy without `rework_from` names none.
+    pub(crate) fn rejection_entry(
+        &self,
+        review: &WorkflowResources,
+        policy: &ReviewPolicy,
+    ) -> Result<Option<RejectionEntry>> {
+        if policy.rework_from.is_empty() {
+            return Ok(None);
+        }
+        let document = &review.instance.plan.document;
+        let default = &document
+            .rework_policies
+            .get(&policy.rework_policy)
+            .ok_or_else(|| err("storage", "评审的返工策略缺失"))?
+            .entry_step;
+        let default = document
+            .authoring_step(default)
+            .map_or(default, |step| &step.key);
+        let mut selection = FactSelection::default();
+        for entry in &policy.rework_from {
+            selection.rule(&entry.when);
+        }
+        let facts = review.selected_facts(self.store.as_ref(), &selection)?;
+        let step = policy
+            .rework_from
+            .iter()
+            .find(|entry| entry.when.evaluate(&facts.facts))
+            .map_or(default, |entry| &entry.step)
+            .clone();
+        let others = policy
+            .rework_from
+            .iter()
+            .map(|entry| &entry.step)
+            .chain([default])
+            .filter(|key| **key != step)
+            .cloned()
+            .collect();
+        Ok(Some(RejectionEntry {
+            step,
+            others,
+            reads: facts.reads,
+        }))
+    }
+
     pub(crate) fn review_repair_history(
         &self,
         root: &WorkflowHeaderFacts,
@@ -623,6 +697,14 @@ impl Engine {
                             producer.execution.step, author.key
                         ),
                     ));
+                }
+                if root.record.id == review.record.id
+                    && human_rejection.is_none()
+                    && id != selection.report_output_id
+                    && let Some(entry) = self.rejection_entry(&resources, review_policy)?
+                {
+                    commit.witness(entry.reads.versions().iter().cloned())?;
+                    entry.require(&root.instance, &producer.execution.step)?;
                 }
                 root.instance
                     .plan

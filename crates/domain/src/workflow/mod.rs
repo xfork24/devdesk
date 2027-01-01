@@ -161,6 +161,18 @@ pub struct ReviewPolicy {
     pub rejected_when: CompletionRule,
     pub rework_policy: String,
     pub allow_human_approval: bool,
+    /// 评审报告可以写明缺陷要从哪一步改起。依次核对，取第一条成立的步骤；
+    /// 都不成立时用返工策略的入口。
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rework_from: Vec<ReworkEntry>,
+}
+
+/// 驳回报告满足 `when` 时，返工从 `step` 开始。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReworkEntry {
+    pub step: String,
+    pub when: CompletionRule,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -673,6 +685,17 @@ impl WorkflowDefinition {
         found
     }
 
+    /// The port a source names: one of this workflow's inputs or an output of a step.
+    pub fn bound_port(&self, source: &PortSource) -> Option<&PortDefinition> {
+        if source.step == "$input" {
+            return self.inputs.get(&source.port);
+        }
+        self.steps
+            .iter()
+            .find(|step| step.key == source.step)
+            .and_then(|step| step.outputs.get(&source.port))
+    }
+
     /// The step whose work a change to `key` has to start from: `key` itself when an Agent
     /// or a child workflow does it, else the nearest such step it depends on. A tool only
     /// repeats what it already did with the same inputs.
@@ -868,8 +891,24 @@ impl WorkflowDefinition {
                 allowed.contains(rework.entry_step.as_str()),
                 "返工入口必须在评审依赖链中",
             )?;
+            for entry in &policy.rework_from {
+                let authored = self
+                    .steps
+                    .iter()
+                    .any(|step| step.key == entry.step && step.is_authored());
+                require(
+                    authored && allowed.contains(entry.step.as_str()),
+                    format!(
+                        "评审策略 {key} 的 rework_from 步骤 {} 须是评审依赖链中产出内容的步骤",
+                        entry.step
+                    ),
+                )?;
+            }
             allowed.insert(&step.key);
             policy.rejected_when.validate(self, &allowed)?;
+            for entry in &policy.rework_from {
+                entry.when.validate(self, &allowed)?;
+            }
         }
         for step in &self.steps {
             valid_key(&step.key)?;

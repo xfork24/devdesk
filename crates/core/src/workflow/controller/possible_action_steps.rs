@@ -2,7 +2,8 @@
 //! turned into exact calls, or into a named wait.
 use crate::{
     platform_facts::one, possible_action_delegations::Delegations, possible_actions::Allowance,
-    workflow_commits::WorkflowHeaderFacts, workflow_resources::WorkflowResources, *,
+    workflow_commits::WorkflowHeaderFacts, workflow_resources::WorkflowResources,
+    workflow_rework::RejectionEntry, *,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -623,7 +624,7 @@ impl StepScene<'_> {
             }
             "review_rework" => {
                 let repair = self.appended_repair(resources, recovery)?;
-                if let Some(entry) = self.review_rework(resources, recovery) {
+                if let Some(entry) = self.review_rework(resources, recovery)? {
                     if resources.execution.round == 1
                         && self.member.instance.parent_execution_id.is_none()
                         && recovery["human_decision_ref"].is_null()
@@ -678,6 +679,15 @@ impl StepScene<'_> {
                 let operation = recovery["operation"]
                     .as_str()
                     .unwrap_or("workflow.step.retry");
+                if recovery["repeat_on_start"] == "workflow.step.retry" {
+                    entries.push(self.call(
+                        "red_on_start",
+                        "workflow.step.retry",
+                        resources,
+                        "上一版候选已经满足这些用例。评审只要求补用例、没有指出实现缺陷时使用。平台改用任务起点重跑同一份封存用例，证明它们能发现缺陷，用例不重写",
+                        json!({"reason":"以 repeat_on_start: 开头，后面引用评审原文，说明本轮只补用例、实现没有待修的缺陷"}),
+                    ));
+                }
                 if operation != "workflow.step.input"
                     && !(limits.retry
                         && operation == "workflow.step.retry"
@@ -737,13 +747,37 @@ impl StepScene<'_> {
     }
 
     /// A rejected review: the preview call with the selection already filled in.
-    fn review_rework(&self, resources: &WorkflowResources, recovery: &Value) -> Option<Value> {
-        let execution = &resources.execution;
+    fn review_rework(
+        &self,
+        resources: &WorkflowResources,
+        recovery: &Value,
+    ) -> Result<Option<Value>> {
         let document = self.document();
-        let policy = document
+        let Some(policy) = document
             .review_policies
             .values()
-            .find(|policy| policy.review_step == execution.step)?;
+            .find(|policy| policy.review_step == resources.execution.step)
+        else {
+            return Ok(None);
+        };
+        // A person who sends the work back says what to change. The report does not.
+        let entry = if recovery["human_decision_ref"].is_null() {
+            self.engine.rejection_entry(resources, policy)?
+        } else {
+            None
+        };
+        Ok(self.review_rework_from(resources, recovery, policy, entry))
+    }
+
+    fn review_rework_from(
+        &self,
+        resources: &WorkflowResources,
+        recovery: &Value,
+        policy: &ReviewPolicy,
+        reported: Option<RejectionEntry>,
+    ) -> Option<Value> {
+        let execution = &resources.execution;
+        let document = self.document();
         let rework = document.rework_policies.get(&policy.rework_policy)?;
         let review = document
             .steps
@@ -763,17 +797,25 @@ impl StepScene<'_> {
             authors
         }
         .into_iter()
+        .filter(|key| {
+            reported
+                .as_ref()
+                .is_none_or(|entry| !entry.others.contains(*key))
+        })
         .filter_map(|key| {
             let producer = self.member.instance.steps.iter().find(|e| e.step == key)?;
             let output = producer.outputs.values().next()?;
             Some(json!({"step":producer.step,"producer_output_id":output}))
         })
         .collect::<Vec<_>>();
+        let first = reported
+            .as_ref()
+            .map_or(&rework.entry_step, |entry| &entry.step);
         let entry_step = producers
             .iter()
             .find(|item| {
                 document
-                    .authoring_step(&rework.entry_step)
+                    .authoring_step(first)
                     .is_some_and(|step| item["step"] == step.key)
             })
             .or_else(|| producers.first());

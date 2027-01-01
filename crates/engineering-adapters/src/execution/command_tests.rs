@@ -417,7 +417,7 @@ impl CommandTests {
         };
         let mut result = json!(result);
         if let Some(baseline) = &r.baseline {
-            result["baseline"] = json!(baseline.revision);
+            result["baseline"] = baseline.receipt();
         }
         result["exit_code"] = json!(receipt.exit_code);
         result["container_id"] = json!(receipt.id);
