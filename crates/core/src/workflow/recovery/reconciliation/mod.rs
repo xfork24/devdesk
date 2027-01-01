@@ -22,7 +22,9 @@ mod unstarted_input;
 pub(crate) use driver::retry_pending;
 pub use predicates::interrupted_agent_retry_safe;
 use predicates::*;
-pub(crate) use predicates::{INTERRUPTED_AGENT, OBSERVED_AFTER_STOP, result_kept_after_stop};
+pub(crate) use predicates::{
+    INTERRUPTED_AGENT, OBSERVED_AFTER_STOP, cut_off, result_kept_after_stop,
+};
 #[derive(Serialize, Deserialize)]
 pub(super) enum ReconciliationFact {
     Pending,

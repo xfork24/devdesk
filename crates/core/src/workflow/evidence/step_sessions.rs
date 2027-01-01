@@ -764,7 +764,7 @@ fn unresolved_rounds(prior: &Value) -> Vec<&str> {
         if row["status"] == "completed" {
             ids.clear();
         } else if row["failure"].is_object()
-            && !refused_by_provider(&row["failure"])
+            && !not_its_doing(&row["failure"])
             && let Some(id) = row["execution_id"].as_str()
         {
             ids.push(id);
@@ -773,13 +773,15 @@ fn unresolved_rounds(prior: &Value) -> Vec<&str> {
     ids
 }
 
-/// The model never saw that request, so the Agent has nothing to correct or explain.
-fn refused_by_provider(failure: &Value) -> bool {
-    failure["effect"] == "not_applied"
-        && matches!(
-            failure["code"].as_str(),
-            Some("rate_limited" | "authentication_required" | "provider_balance")
-        )
+/// The model never saw that request, or the Host stopped in the middle of the turn, so the Agent
+/// has nothing to correct or explain.
+fn not_its_doing(failure: &Value) -> bool {
+    failure["code"].as_str().is_some_and(crate::workflow_recovery::cut_off)
+        || failure["effect"] == "not_applied"
+            && matches!(
+                failure["code"].as_str(),
+                Some("rate_limited" | "authentication_required" | "provider_balance")
+            )
 }
 
 /// A completion must explain what was fixed and actually rechecked for each

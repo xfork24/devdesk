@@ -462,7 +462,8 @@ fn a_turn_cut_off_by_stopping_the_host_spends_no_retry() {
         e.harness = provider.clone();
         drive(&e, 12);
         let stopped = step(&e, &root);
-        assert_eq!(stopped["status"], "failed", "{stopped}");
+        assert_eq!(stopped["status"], "needs_reconciliation", "{stopped}");
+        // The platform checks that the writer is gone, then does the step again.
         cmd(
             &e,
             "workflow.step.retry",
@@ -470,17 +471,22 @@ fn a_turn_cut_off_by_stopping_the_host_spends_no_retry() {
             json!({"step":"write","reason":"Host 已重新启动"}),
         )
         .unwrap();
-        cmd(
-            &e,
-            "workflow.step.dispatch",
-            Some(&root),
-            json!({"step":"write"}),
-        )
-        .unwrap();
+        drive(&e, 4);
+        let again = step(&e, &root);
+        if again["status"] == "ready" || again["status"] == "pending" {
+            cmd(
+                &e,
+                "workflow.step.dispatch",
+                Some(&root),
+                json!({"step":"write"}),
+            )
+            .unwrap();
+        }
         assert_eq!(retries(&e, &root), 0);
     }
     drive(&e, 8);
-    assert_eq!(step(&e, &root)["status"], "awaiting_acceptance");
+    let done = step(&e, &root);
+    assert_eq!(done["status"], "awaiting_acceptance", "{done}");
     assert_eq!(retries(&e, &root), 0);
 }
 

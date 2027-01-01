@@ -115,6 +115,13 @@ pub(super) fn stopped_agent_failure_without_effect(session: &Session, observatio
 }
 
 pub(crate) const INTERRUPTED_AGENT: &str = "agent_interrupted_retryable";
+/// As [`INTERRUPTED_AGENT`], without a checkpoint of the workspace the turn could write to.
+pub(super) const RESTART_IN_WORKSPACE: &str = "agent_workspace_restart";
+
+/// The turn was cut off from outside. That says nothing about the work of the Agent.
+pub(crate) fn cut_off(code: &str) -> bool {
+    matches!(code, INTERRUPTED_AGENT | RESTART_IN_WORKSPACE)
+}
 
 pub(super) fn stopped_agent_can_preserve_workspace(session: &Session, observation: &Value) -> bool {
     let turn = &observation["turn"];
@@ -309,8 +316,7 @@ pub(super) fn can_retry_after_reconciliation(execution: &StepExecution) -> bool 
             && execution.failure.as_ref().is_some_and(|f| {
                 (f.code == "tool_interrupted_retryable"
                     && f.effect == ExecutionFailureEffect::Unknown)
-                    || (f.code == "agent_workspace_restart"
-                        && f.kind == ExecutionFailureKind::Technical)
+                    || (f.code == RESTART_IN_WORKSPACE && f.kind == ExecutionFailureKind::Technical)
             }))
         || execution.failure.as_ref().is_some_and(|failure| {
             matches!(

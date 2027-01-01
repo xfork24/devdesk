@@ -88,8 +88,7 @@ export function nextStep({
   failure_claim,
   repair,
 }: Row): NextStep | "" {
-  if (status === "repairing")
-    return followed(repair) ? "" : "deployed";
+  if (status === "repairing") return followed(repair) ? "" : "deployed";
   if (status === "undiagnosed") return "judge";
   if (status !== "classified" || disposition !== "repair") return "";
   if (

@@ -96,7 +96,9 @@ export function SourceRepairGrant({
       {policy && (
         <>
           <p>
-            仅当本项目维护对应源码时授权。新发现的平台或流程问题经诊断后交给本项目研发，包括同一 Host 上其他项目发现、源码在本项目的问题。已有匹配策略优先，工程审批仍需逐项确认。
+            仅当本项目维护对应源码时授权。新发现的平台或流程问题经诊断后交给本项目研发，包括同一
+            Host
+            上其他项目发现、源码在本项目的问题。已有匹配策略优先，工程审批仍需逐项确认。
           </p>
           <p>
             项目 {value?.title} · {policy.platform.delivery_workflow_ref} ·{" "}

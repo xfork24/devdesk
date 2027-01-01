@@ -36,7 +36,7 @@
     },
     "domain-onboarding.plan.coordinator": {
       "spec_refs": ["builtin-devdesk-spec-text:1"],
-      "skills": ["domain-onboarding.skill.coordinator:32"],
+      "skills": ["domain-onboarding.skill.coordinator:33"],
       "not_its_call": ["workflow.delegation.offer"]
     },
     "domain-onboarding.role.analyst": {"spec_refs": ["domain-onboarding.spec.analysis:1", "domain-onboarding.spec.interview_notes:2", "domain-onboarding.spec.onboarding_definition:4"], "skills": ["domain-onboarding.skill.analyst:11"]},

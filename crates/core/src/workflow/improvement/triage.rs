@@ -747,7 +747,9 @@ impl Engine {
                     facts["reason_code"].as_str(),
                     Some("policy_changed" | "selection_changed")
                 );
-                let again = facts["reason_code"] == "invalid_evidence"
+                // The container or the model never got the question: nothing was judged yet.
+                let unasked = facts["execution_error"]["effect"] == "not_applied";
+                let again = (facts["reason_code"] == "invalid_evidence" || unasked)
                     && data["attempts"].as_u64().unwrap_or(ATTEMPTS) < ATTEMPTS;
                 data["blocked"] = json!({"code":facts.get("execution_error").map_or(&facts["reason_code"],|error|&error["code"]),
                         "reason":facts["reason"],"execution":facts["execution_error"],"at":now()});

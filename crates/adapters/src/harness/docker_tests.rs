@@ -232,6 +232,25 @@ fn desktop_bind_refresh_targets_only_existing_planned_mounts() {
     assert!(failed_desktop_bind(&output(73, denied(&runtime)), planned()).is_none());
     fs::remove_dir(&runtime).unwrap();
     assert!(failed_desktop_bind(&output(125, denied(&runtime)), planned()).is_none());
+    // A create is refused with 1, and what it does not see may be a single file.
+    let policy = directory.path().join(".permission-1.json");
+    fs::write(&policy, "{}").unwrap();
+    let mount = format!(
+        "type=bind,source={},target=/run/devdesk/p.json,readonly",
+        policy.display()
+    );
+    let arguments = ["--mount", mount.as_str(), "type=volume,source=a,target=/b"];
+    let unseen = format!(
+        "bind source path does not exist: /host_mnt{}",
+        policy.display()
+    );
+    assert_eq!(
+        failed_desktop_bind(
+            &output(1, unseen),
+            arguments.into_iter().filter_map(bind_source)
+        ),
+        Some(policy.as_path())
+    );
 }
 
 #[test]

@@ -1,0 +1,52 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.plan.coordinator.mcode-minimax-m3-1-flash",
+  "revision": 20,
+  "scope": "global",
+  "name": "Onboarding Coordination Capability · MCode · MiniMax M3.1 Flash",
+  "role_refs": [
+    "domain-onboarding.plan.coordinator:1"
+  ],
+  "model_ref": "builtin-model-minimax-m3-1-flash:1",
+  "harness_ref": "builtin-harness-mcode-managed:2",
+  "skills": [
+    "domain-onboarding.skill.coordinator:33"
+  ],
+  "tools": [
+    "builtin-tool-workflow-inspect:4",
+    "builtin-tool-workflow-execution-inspect:2",
+    "builtin-tool-workflow-execution-reconcile:3",
+    "builtin-tool-workflow-start:5",
+    "builtin-tool-workflow-step-dispatch:4",
+    "builtin-tool-workflow-step-accept:4",
+    "builtin-tool-workflow-outputs-read:4",
+    "builtin-tool-workflow-decision-request:6",
+    "builtin-tool-workflow-decision-accept:1",
+    "builtin-tool-workflow-step-input:4",
+    "builtin-tool-workflow-step-retry:3",
+    "builtin-tool-workflow-change-preview:7",
+    "builtin-tool-workflow-change-apply:8",
+    "builtin-tool-workflow-complete:3",
+    "builtin-tool-configuration-read:2",
+    "builtin-tool-spec-lint:4",
+    "builtin-tool-workflow-delegation-inspect:1",
+    "builtin-tool-workflow-delegation-adopt:1",
+    "builtin-tool-workflow-controller-wait:3",
+    "builtin-tool-workflow-events-read:2",
+    "builtin-tool-workflow-step-rework:4",
+    "builtin-tool-workflow-rework-preview:3",
+    "builtin-tool-workflow-execution-stop:3"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  },
+  "spec_refs": [
+    "builtin-devdesk-spec-text:1"
+  ]
+}

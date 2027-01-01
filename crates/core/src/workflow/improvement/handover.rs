@@ -149,6 +149,14 @@ impl Engine {
         };
         let snapshot = self.store.configuration_snapshot()?;
         let selected = adoption::current(&snapshot.state, &project)?;
+        if let Some(target) = &policy.platform {
+            match target.binding(self, &project) {
+                Ok(_) => {}
+                Err(error) if error.retryable_conflict() => return Err(error),
+                // A package that changed needs the operator again, `receiver_view` says so.
+                Err(_) => return Ok(None),
+            }
+        }
         Ok((!policy.source_scope()
             && policy.platform.is_some()
             && policy.delegation.is_some()
@@ -185,13 +193,12 @@ impl Engine {
             return Ok(None);
         };
         let (stored, policy) = &grant;
-        let (Some(delegation), Some(target)) = (&policy.delegation, &policy.platform) else {
+        let Some(delegation) = &policy.delegation else {
             return Ok(None);
         };
         if offer["opened"].as_u64() <= delegation["route_since"].as_u64() {
             return Ok(None);
         }
-        target.binding(self, &project)?;
         let category = serde_json::from_value(issue["category"].clone())
             .map_err(|_| err("invalid_params", "未知修复类型"))?;
         let origin = json!({"kind":"finding_repair","issue":issue,"digest":digest,

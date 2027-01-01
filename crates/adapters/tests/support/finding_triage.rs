@@ -9,6 +9,8 @@ struct Judge {
     misses: bool,
     /// How many of the next turns start and never answer.
     silent: std::sync::atomic::AtomicUsize,
+    /// How many of the next turns never leave the Host, as when no container can be created.
+    unsent: std::sync::atomic::AtomicUsize,
 }
 impl ports::Harness for Judge {
     fn open_session(&self, r: &ports::SessionStart) -> Result<ports::SessionReceipt> {
@@ -32,6 +34,11 @@ impl ports::Harness for Judge {
     fn dispatch_turn(&self, r: &ports::TurnDispatch) -> Result<()> {
         use ports::ConversationObservation as O;
         let turn = r.turn.id.clone();
+        use std::sync::atomic::Ordering::SeqCst;
+        let one_less = |left: usize| left.checked_sub(1);
+        if self.unsent.try_update(SeqCst, SeqCst, one_less).is_ok() {
+            return Err(err("provider_failure", "容器未创建").technical_not_applied());
+        }
         if self.misses {
             let missed = json!({"toolName":"read","isError":true,
                 "result":{"content":[{"type":"text","text":"ENOENT: no such file"}]}});
@@ -55,8 +62,6 @@ impl ports::Harness for Judge {
                 },
             ]);
         }
-        use std::sync::atomic::Ordering::SeqCst;
-        let one_less = |left: usize| left.checked_sub(1);
         if self.silent.try_update(SeqCst, SeqCst, one_less).is_ok() {
             self.said.lock().unwrap().extend([
                 O::Admitted {
@@ -342,6 +347,25 @@ fn a_diagnosis_cut_off_by_a_restart_is_done_again() {
     // The same request went on. A restart is not a failed attempt of the diagnosis.
     assert_eq!(data["attempts"], 1);
     assert_eq!(requests(&e).len(), 1);
+}
+
+/// A question that never reached the model judged nothing, so the platform asks again by itself,
+/// but not without end.
+#[test]
+fn a_diagnosis_that_was_never_asked_is_asked_again() {
+    for (unsent, status) in [(1, "classified"), (2, "undiagnosed")] {
+        let temp = tempfile::tempdir().unwrap();
+        let mut e = setup(temp.path());
+        e.harness = Arc::new(Judge {
+            unsent: unsent.into(),
+            ..Default::default()
+        });
+        refused(&e, "invalid_params", "缺少必填项，见「甲方 合同」");
+        let found = settled(&e, "invalid_params");
+        assert_eq!(found["data"]["status"], status, "{:?}", waits(&e));
+        assert_eq!(found["data"]["attempts"], 2);
+        assert_eq!(requests(&e).len(), 2);
+    }
 }
 
 /// Stopping the Host spends no attempt, however often it happens: the diagnosis still ends.

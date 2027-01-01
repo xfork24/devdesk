@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Prepare the crates of a Cargo.lock for the offline Rust sandbox.
+"""Prepare the locked dependencies of a project for the offline sandbox.
 
 python3 scripts/dev/prepare-cargo-cache.py OUTPUT CARGO_LOCK...
 python3 scripts/dev/prepare-cargo-cache.py OUTPUT --compile IMAGE PROJECT test --workspace
+python3 scripts/dev/prepare-cargo-cache.py OUTPUT --wheels IMAGE REQUIREMENTS...
 
 OUTPUT is the directory named by DEVDESK_PREPARED_DEPENDENCY_CACHE. Its `cargo/` becomes a local
 registry with exactly the locked crates: taken from this machine's Cargo cache or downloaded
@@ -12,6 +13,9 @@ manifest.json are kept. The digest printed last is DEVDESK_PREPARED_DEPENDENCY_C
 The second form compiles those crates once for the cargo command of PROJECT, in the sandbox IMAGE,
 so that tests do not each start from nothing. It sees the manifests of the project but none of its
 code, and its result is part of the same read-only set.
+
+The third form downloads the wheels of hash-locked requirements files for the Python of the sandbox
+IMAGE into `pip/`, where pip finds them without an index.
 """
 from concurrent.futures import ThreadPoolExecutor
 import hashlib
@@ -145,6 +149,25 @@ def compile_crates(output, image, project, arguments):
         return (scratch / 'out/cargo-target.tar').read_bytes()
 
 
+def wheels(output, image, requirements):
+    """Only wheels, checked against the hashes of the requirements: nothing of a package runs here."""
+    found = {}
+    with tempfile.TemporaryDirectory(dir=output.parent) as scratch:
+        for number, path in enumerate(requirements):
+            target = Path(scratch).resolve() / str(number)
+            target.mkdir()
+            subprocess.run([
+                'docker', 'run', '--rm', '--pull=never', '--read-only', '--cap-drop=ALL',
+                '--security-opt=no-new-privileges', '--user', f'{os.getuid()}:{os.getgid()}',
+                '--tmpfs', '/tmp:rw,nosuid,size=1g', '--env', 'HOME=/tmp',
+                '--volume', f'{Path(path).resolve()}:/requirements.txt:ro', '--volume', f'{target}:/out',
+                '--entrypoint', 'python3', image, '-I', '-m', 'pip', 'download', '--no-cache-dir', '--no-deps',
+                '--disable-pip-version-check', '--require-hashes', '--only-binary=:all:',
+                '--requirement', '/requirements.txt', '--dest', '/out'], check=True)
+            found.update({f'pip/{wheel.name}': wheel.read_bytes() for wheel in target.iterdir()})
+    return found
+
+
 def publish(output, files, replaced):
     """Write the files and the manifest. Of the files listed before, those not `replaced` stay."""
     manifest = output / 'manifest.json'
@@ -160,7 +183,8 @@ def publish(output, files, replaced):
 
 
 def main(arguments):
-    if len(arguments) < 2 or (arguments[1] == '--compile' and len(arguments) < 5):
+    if len(arguments) < 2 or (arguments[1] == '--compile' and len(arguments) < 5) \
+            or (arguments[1] == '--wheels' and len(arguments) < 4):
         raise SystemExit(__doc__)
     output = Path(arguments[0]).resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -168,6 +192,12 @@ def main(arguments):
         data = compile_crates(output, arguments[2], arguments[3], arguments[4:])
         print(f'compiled crates: {len(data) // 1024 ** 2} MB')
         print(publish(output, {TARGET: data}, lambda path: path == TARGET))
+        return
+    if arguments[1] == '--wheels':
+        files = wheels(output, arguments[2], arguments[3:])
+        shutil.rmtree(output / 'pip', ignore_errors=True)
+        print(f'{len(files)} wheels in {output}')
+        print(publish(output, files, lambda path: path.startswith('pip/')))
         return
     count, files = prepare(arguments[1:])
     shutil.rmtree(output / 'cargo', ignore_errors=True)

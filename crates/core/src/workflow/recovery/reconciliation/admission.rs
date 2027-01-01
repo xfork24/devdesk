@@ -583,7 +583,7 @@ impl Engine {
                 next.finished = Some(observation["turn"]["finished"].as_u64().unwrap_or_else(now));
                 next.failure = Some(WorkflowFailure {
                     code: if checkpoint.is_none() && !definition.access.writable_paths.is_empty() {
-                        "agent_workspace_restart"
+                        RESTART_IN_WORKSPACE
                     } else {
                         INTERRUPTED_AGENT
                     }

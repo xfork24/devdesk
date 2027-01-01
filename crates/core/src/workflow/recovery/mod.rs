@@ -21,7 +21,7 @@ pub use provider_waits::{
     step_provider_wait,
 };
 pub use reconciliation::interrupted_agent_retry_safe;
-pub(crate) use reconciliation::{result_kept_after_stop, retry_pending};
+pub(crate) use reconciliation::{cut_off, result_kept_after_stop, retry_pending};
 #[cfg(test)]
 pub(crate) use repair_attempts::example_step;
 pub(crate) use repair_attempts::{

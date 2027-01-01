@@ -835,7 +835,15 @@ impl Engine {
             .and_then(|v| v.as_array().cloned())
             .unwrap_or_default();
         let digest = action_digest(&resources.execution.input_digest, action);
+        // An interrupted turn did not judge the action. Doing the same again is the repair, and
+        // the retry budget ends it when the step itself keeps breaking off.
+        let interrupted = resources
+            .execution
+            .failure
+            .as_ref()
+            .is_some_and(|failure| super::reconciliation::cut_off(&failure.code));
         if phase != "human"
+            && !interrupted
             && history.iter().any(|item| {
                 item["started"].is_number() && item["record"]["action_digest"] == digest
             })

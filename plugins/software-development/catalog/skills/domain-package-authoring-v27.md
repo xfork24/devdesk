@@ -178,7 +178,7 @@
 
 以下区块由 `devdesk-domain rules --write` 生成，勿手改。
 
-<!-- devdesk-rules sha256=5f3362abc6c6 -->
+<!-- devdesk-rules sha256=33b39aa1c5ad -->
 # 领域包编写规则
 
 本文是领域包编写规则的唯一来源，随 SDK 版本发布。`devdesk-domain rules` 输出它；仓库里的 `AGENTS.md` 和软件开发包的编写技能都由它生成或引用，不另写一份。和本文冲突时，以 SDK 的 `check` 结论为准。
@@ -224,10 +224,10 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
 ## 3. 处理器协议
 
 - Host 每步调用 `handlers[<处理器>]({ delegation, request_id, mode, input, files, state, receipt })`，处理器返回 `{ state, effect, progress? }`。
-- `effect.kind` 取：`complete`（`files` 是 file_id 数组，`result` 符合 `output_schema`）、`fail`（`code`、`message`）、`interaction`（`role`、`actions`、`data`、`schema`；需要 `interactive` 模式）、`file`（`name`，加文本 `content` 或 `content_base64`）、`material`（`operation` 必须在契约 `materials` 里）、`transaction`（`operation` 必须在契约 `transactions` 里）、`wait`（`seconds`）、`continue`，以及 `business`、`workflow`、`call`、`observe`、`adopt`、`cancel_call`、`answer`、`forward`。
+- `effect.kind` 取：`complete`（`files` 是 file_id 数组，`result` 符合 `output_schema`，可选 `state` 见下文）、`fail`（`code`、`message`）、`interaction`（`role`、`actions`、`data`、`schema`；需要 `interactive` 模式）、`file`（`name`，加文本 `content` 或 `content_base64`）、`material`（`operation` 必须在契约 `materials` 里）、`transaction`（`operation` 必须在契约 `transactions` 里）、`wait`（`seconds`）、`continue`，以及 `business`、`workflow`、`call`、`observe`、`adopt`、`cancel_call`、`answer`、`forward`。
 - 在等人答复时，用 `progress.awaiting` 写明等谁、问题是什么、在哪里答复，提交方从 `service.get` 读取：`{ from, question, answer_at, where? }`。`from` 取 `requester`、`reviewer` 或 `team`。`answer_at` 取 `request`（在本请求里用 `service.respond` 答复）或 `team`（在负责团队的页面答复，此时 `where` 必填，写明页面）。只写问题本身，不写内部讨论。得到答复后，下一次返回的 `progress` 不再带这个字段。请求结束后平台不再展示它。等团队页面上的答复时，`wait` 带 `person: true`，这样的等待不计时限。
 - 在设计、编码、独立评审使用同一份已签的 `acceptance_criteria`。跨请求状态操作 `state_get` 用 `query/query.domain.entity`，`state_put` 用 `command/domain.entity.put`，`fixed.type_ref` 须逐字等于 `entity_types` 文件中的完整键（如包 `demo` 的 `demo.batch:1`）。不能只写本地名、文件路径或省略版本。此前首次建包的签署稿若仅含裸名，只能对应同名、唯一的本包首版类型；代码与测试均使用全名。不要改变权限和业务字段。
-- 开发提交前运行 `devdesk-domain ci .`。需要自行处理并重试 CAS 冲突时，写操作显式附带 `on_conflict: "receipt"`。recognize 一次可以传入本请求的全部图片和全部区域，数量不限，由平台分批调用识别引擎。所有图片共用同一份区域列表，不要按图片重复区域。结果 `materials` 按传入图片的顺序返回，每张图的 `regions` 按传入区域的顺序返回。识别引擎由 `service.json` 的 `ocr` 按先后顺序选择（`ocr.local/1` 即 GLM-OCR、`ocr.lighton/1`、`apple_vision`、`tesseract`），不写时为 GLM-OCR；处理器不能另选，平台也不会换用清单外的引擎。所选引擎都没有返回时由平台以技术失败结束本步骤，处理器不会收到空结果。
+- 开发提交前运行 `devdesk-domain ci .`。需要自行处理并重试 CAS 冲突时，写操作（`state_put`，或带 `state` 的 `complete`）显式附带 `on_conflict: "receipt"`。recognize 一次可以传入本请求的全部图片和全部区域，数量不限，由平台分批调用识别引擎。所有图片共用同一份区域列表，不要按图片重复区域。结果 `materials` 按传入图片的顺序返回，每张图的 `regions` 按传入区域的顺序返回。识别引擎由 `service.json` 的 `ocr` 按先后顺序选择（`ocr.local/1` 即 GLM-OCR、`ocr.lighton/1`、`apple_vision`、`tesseract`），不写时为 GLM-OCR；处理器不能另选，平台也不会换用清单外的引擎。所选引擎都没有返回时由平台以技术失败结束本步骤，处理器不会收到空结果。
 - 扣款、库存、发货等外部系统的操作用 `transaction`。处理器只写业务事实，目标地址、凭据、审批、查单和补偿由平台按契约与部署配置处理。
   - 单笔操作除 `kind` 外只写 `operation`、`key`、`units`、`payload`、`expires_at`。`units` 是正整数。`expires_at` 是 Unix 毫秒的正整数，从输入取得。
   - `key` 是业务键，同一笔业务始终用同一个值，不加时间戳或随机数。契约声明了 `business_key` 时，它须等于输入和载荷中指定位置的值。
@@ -249,13 +249,16 @@ runtime/worker.mjs              可选：没有服务契约的扩展钩子；所
   - `recognize`：`materials[i].regions[j]` 含 `key`、`text`、`confidence`（可为 null）、`candidates`。图片尺寸在 `materials[i].image.size`。
   - `pdf_read`：`pages[]`（`page`、`text`、`partial`）、`page_count`、`next_page`（读完为 null）。`pdf_render`、`pdf_merge` 有 `page_count`。
   - `sheet_read`：`rows[行][列]` 含 `address` 和 `data`（`type`、`value`），未读完时 `next_row` 为下一行。`word_read`：`blocks`、`next_offset`。`sheet_write`、`word_write` 只需读 `output.file_id`。
-  - `state_get`：`{ key, revision, data }`，没有记录时 `revision` 为 0、`data` 为 null。`state_put`：`{ key, revision }`，用了 `on_conflict: "receipt"` 且冲突时为 `{ key, conflict: true }`。
+  - `state_get`：`{ key, revision, data }`，没有记录时 `revision` 为 0、`data` 为 null。`state_put`：`{ key, revision }`，用了 `on_conflict: "receipt"` 且冲突时为 `{ key, conflict: true }`。`complete` 只在带 `state` 又写了 `on_conflict: "receipt"` 且冲突时才有下一步，回执是 `{ conflict: true, conflicts }`。
   - `transaction`：`items` 与提交的各项一一对应、顺序相同，单笔操作取 `items[0]`。每项含 `key`、`units`、`receipt`、`result_digest`（可为 null）。这里的 `key` 是平台计算的标识，需要业务键时按顺序取提交时的值。每一项都足额生效后处理器才会收到回执。契约的 `saga.on_refused` 为 `continue` 时，被拒的项带 `refused: true`，`units` 为 0，`receipt` 为 null，后续批次只提交其余各项；没有声明或全部被拒时整单停止。`target` 为 `local.inventory` 的原子操作没有 `items`，回执是 `changes`，按资源给出 `available` 和 `revision`。
   - `call`、`observe`：`status`、`interaction`、`error_code` 等。带 `calls` 的一步返回 `calls`，按提交的顺序逐项给出 `call_key`、`call_revision`、`status`、`interaction`、`error_code`（没有出错为 null）。`adopt` 另有 `result`。
   - 其他材料操作的字段见 SDK 的 `lib/material-receipts.mjs`。
 - 续办由平台保证。Host 中断或重启后，同一个 `request_id` 从最后一个已提交的步骤继续。步骤的命令号由请求、步号和效果类型算出，重做同一步时命令号不变，已经生效的 `state_put`、文件和事务返回原来的回执，不会再写一次。处理器把已取得的值放进返回的 `state` 即可，不必另存“请求对应哪个结果”，设计和验收也不需要为此另造断点。
-- 取消由平台受理。请求进入 `cancelling` 后不再调用处理器，结束为 `cancelled`，没有可取的结果。取消前已经生效的 `state_put` 不撤回：写号前取消不占号，写号后、交付前取消会留下一个空号，契约要写明这一点。需要一起撤回的写入用 `transaction`。
-- 处理顺序是先识别，再生成交付文件，最后用 `state_put` 写业务状态。识别引擎没有应答或文件没有存下时，平台让请求停在这一步，恢复后自动继续，不会通知处理器。写在它前面的状态已经生效，请求取消后编号就白白占用。
+- 占号、登记台账这类“交付了才算数”的写入，随办结一起提交：在 `complete` 里写 `state`，每项是 `{ operation, key, data, expected_revision }`，`operation` 是契约声明的 `state_put` 操作，可以有多项，同一个 `key` 只能出现一次。这些写入、交付文件、结果和办结一起生效，或者一样都不发生。`result` 里直接写准备写入的值（如新编号）。
+  - 写 `on_conflict: "receipt"`（写在 `complete` 上，不写在每一项里）时，任何一项的修订已变化，请求都没有办结，也没有写入，处理器下一步收到 `{ conflict: true, conflicts: [{ operation, key }] }`。这时重新 `state_get`，换下一个号，文件里写了编号的重新生成，再次 `complete`。不写时请求以 `revision_conflict` 失败。
+  - 不能和 `publish_key` 一起使用。契约声明了 `execution_v1` 时，`effects` 同时要有 `business`。集群的内部服务和受托服务不能用，由父服务办结时提交。
+- 取消由平台受理。请求进入 `cancelling` 后不再调用处理器，结束为 `cancelled`，没有可取的结果。随 `complete.state` 提交的写入，在办结之前取消就没有发生，不占号，办结之后取消已经来不及。单独一步的 `state_put` 已经生效的不撤回：写号后、交付前取消会留下一个空号，契约要写明允许留空。外部系统里需要一起撤回的操作用 `transaction`。
+- 处理顺序是先识别，再生成交付文件，最后写业务状态，能随 `complete.state` 提交的不要单独写。识别引擎没有应答或文件没有存下时，平台让请求停在这一步，恢复后自动继续，不会通知处理器。写在它前面的状态已经生效，请求取消后编号就白白占用。
 - 标准页面的逐格标记由平台画出。待确认页标出服务列为待核的格。结果页（含静默完成的结果）把 `confidence` 为 null 的格标为“待核”并用红框标出，契约写了 `ui.result.threshold` 时，置信度不高于它的格也用红框标出，需要这种提示就在契约里写明阈值。包负责 `confidence`、`box`、`file` 的值正确，验收核对这些值和契约里的阈值，不需要另造低置信的材料来检验页面。
 - 拒绝时抛出带 `code` 的 Error：`Object.assign(new Error(message), { code })`。
 

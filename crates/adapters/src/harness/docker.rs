@@ -134,16 +134,24 @@ fn is_desktop_bind_lookup(stderr: &[u8]) -> bool {
             || (stderr.contains("stat /host_mnt/") && stderr.contains(": operation not permitted")))
 }
 
+/// The Host path of a `--mount type=bind,source=…,target=…` argument.
+#[cfg(any(target_os = "macos", test))]
+fn bind_source(argument: &str) -> Option<&Path> {
+    let rest = argument.strip_prefix("type=bind,source=")?;
+    Some(Path::new(&rest[..rest.find(",target=")?]))
+}
+
 #[cfg(any(target_os = "macos", test))]
 fn failed_desktop_bind<'a>(
     probe: &Output,
     sources: impl Iterator<Item = &'a Path>,
 ) -> Option<&'a Path> {
-    if probe.code != 125 || !is_desktop_bind_lookup(&probe.stderr) {
+    // `docker run` reports the daemon's refusal as 125, `docker create` as 1.
+    if !matches!(probe.code, 1 | 125) || !is_desktop_bind_lookup(&probe.stderr) {
         return None;
     }
     let stderr = String::from_utf8_lossy(&probe.stderr);
-    sources.filter(|source| source.is_dir()).find(|source| {
+    sources.filter(|source| source.exists()).find(|source| {
         let mapped = format!("/host_mnt{}", source.display());
         stderr.lines().any(|line| {
             line.trim_end()
@@ -696,7 +704,7 @@ impl DockerSandbox {
                 "--entrypoint=/bin/sh".into(),
                 crate::domain_packages::worker::IMAGE_REFERENCE.into(),
                 "-c".into(),
-                "test -d \"$1\"".into(),
+                "test -e \"$1\"".into(),
                 "devdesk-bind-refresh".into(),
                 Path::new("/refresh")
                     .join(relative)
@@ -1371,6 +1379,14 @@ impl DockerSandbox {
                 "--env".into(),
                 format!("DEVDESK_PREPARED_CACHE_DIR={target}"),
             ]);
+            // The locked wheels of `prepare-cargo-cache.py --wheels`, an addition to the index
+            // of a sandbox with a network and the only source of one without.
+            if source.join("pip").is_dir() {
+                args.extend(["--env".into(), format!("PIP_FIND_LINKS={target}/pip")]);
+                if !spec.network {
+                    args.extend(["--env".into(), "PIP_NO_INDEX=1".into()]);
+                }
+            }
         }
 
         // Test the real Docker mount and actual UID before starting any agent,
@@ -1777,6 +1793,16 @@ done"#;
             }
             match pauses.next() {
                 Some(pause) if mount_not_yet_visible(&output.stderr) => {
+                    // The probe above covers only the runtime mounts. A file written since, such
+                    // as the frozen permissions, can stay unseen until someone walks to it.
+                    #[cfg(target_os = "macos")]
+                    if let Some(source) =
+                        failed_desktop_bind(&output, args.iter().filter_map(|arg| bind_source(arg)))
+                        && require_local_daemon().is_ok()
+                    {
+                        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+                        self.refresh_desktop_bind(source, deadline);
+                    }
                     std::thread::sleep(Duration::from_millis(*pause));
                 }
                 _ => return Err(create_failure(output.code, &output.stderr)),

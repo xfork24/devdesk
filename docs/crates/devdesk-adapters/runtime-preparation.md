@@ -48,4 +48,16 @@ python3 scripts/dev/prepare-cargo-cache.py /绝对路径/prepared --compile 镜�
 - 依赖变化后重新执行以上命令，用新的摘要设置 `DEVDESK_PREPARED_DEPENDENCY_CACHE_SHA256` 并重启 Host。缺少 crate 时，测试以环境错误结束，并列出缺少的名称和版本。
 - 只支持来自 crates.io 的依赖。
 
+### Python 离线依赖
+
+断网的沙箱安装不了 `requirements.txt` 里的包。同一个脚本按带哈希的清单下载 wheel，放进预制共享缓存的 `pip/`：
+
+```bash
+python3 scripts/dev/prepare-cargo-cache.py /绝对路径/prepared --wheels 镜像 path/to/requirements.txt
+```
+
+- wheel 按沙箱镜像里的 Python 版本和平台选择，逐个核对清单中的哈希。不接受源码包，准备时也不执行包里的任何代码。
+- 缓存里有 `pip/` 时，Host 为容器设置 `PIP_FIND_LINKS`，断网的容器另设 `PIP_NO_INDEX=1`，因此 `pip install --require-hashes -r requirements.txt` 不需要额外参数。
+- 重新执行时替换整个 `pip/`，要一次列出全部清单。之后同样更新 `DEVDESK_PREPARED_DEPENDENCY_CACHE_SHA256` 并重启 Host。
+
 相关验证：[runtime_resources.rs](../../../crates/adapters/tests/runtime_resources.rs)、[runtime_registry.rs](../../../crates/adapters/tests/runtime_registry.rs)、[model_providers.rs](../../../crates/adapters/tests/model_providers.rs) 与 `tests/entrypoints/runtime_preparation.py`。

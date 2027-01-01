@@ -227,8 +227,9 @@ fn a_switch_that_cannot_happen_is_explained_and_the_run_goes_on_as_it_was() {
     );
     open.store(false, std::sync::atomic::Ordering::SeqCst);
     let epoch = controller(&e, &manager)["epoch"].clone();
-    set("running");
     for _ in 0..10 {
+        // Nothing really runs here, so the platform would settle the step in between.
+        set("running");
         e.drive_workflow_changes().unwrap();
         drive(&e, 1);
     }
