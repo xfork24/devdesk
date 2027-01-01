@@ -17,6 +17,26 @@ pub(crate) fn session_actor_brief(
 }
 
 impl Engine {
+    /// What the steps of a run are asking a person right now. While a manager still has to
+    /// check whether a person is needed at all, the question stays inside the team.
+    pub fn workflow_open_questions(&self, id: &str) -> Result<Vec<String>> {
+        let root = crate::workflow_commits::WorkflowHeaderFacts::read(self, id)?;
+        let mut questions = Vec::new();
+        for step in &root.instance.steps {
+            if step.status != StepExecutionStatus::WaitingInput {
+                continue;
+            }
+            let resources = root.step(self, &step.id)?;
+            if resources.execution.status == StepExecutionStatus::WaitingInput
+                && self.native_step_readiness(&root, &resources)?["recovery"].is_null()
+            {
+                questions.push(resources.execution.reason.trim().to_owned());
+            }
+        }
+        questions.retain(|question| !question.is_empty());
+        Ok(questions)
+    }
+
     pub(crate) fn workflow_instance_detail(&self, p: &Value) -> Result<Value> {
         if p["view"] == "reason" {
             crate::read_models::fields(p, &["project_id", "id", "execution_id", "view"])?;

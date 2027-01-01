@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { effectProblems, loadService, runService } from "../testing.mjs";
+import { effectProblems, loadService, runService, stepService } from "../testing.mjs";
 import { PLATFORM_OPERATIONS } from "../lib/material-operations.mjs";
 import { transaction } from "../lib/transaction.mjs";
 import { contract, declaration, writePackage } from "./helpers.mjs";
@@ -218,4 +218,18 @@ test("execution_v1 交互回放按内核核对签署人数", () => {
     assert.match(effectProblems({...vote,quorum},contract).join(), /max_quorum/);
   assert.deepEqual(effectProblems({...vote, quorum:1},contract),[]);
   assert.match(effectProblems({...vote,role:"requester",quorum:1},contract).join(),/quorum/);
+});
+
+test("progress.awaiting 写不清时，夹具测试就报错", async () => {
+  const say = (awaiting) => stepService({
+    contract: {},
+    handler: () => ({ state: {}, effect: { kind: "wait", seconds: 60, person: true }, progress: { stage: "等待申请人答复", awaiting } }),
+  }, {});
+  const clear = { from: "requester", question: "以哪张表为准？", answer_at: "team", where: "团队的主管页" };
+  assert.deepEqual((await say(clear)).progress.awaiting, clear);
+  for (const [wrong, said] of [
+    [{ where: undefined }, /where/], [{ from: "somebody" }, /from/],
+    [{ question: " " }, /question/], [{ answer_at: "chat" }, /answer_at/], [{ session_id: "s" }, /session_id/],
+  ])
+    await assert.rejects(say({ ...clear, ...wrong }), said);
 });

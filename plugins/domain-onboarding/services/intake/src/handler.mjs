@@ -28,7 +28,7 @@ function intake({ input, files, receipt, state, request_id }) {
       .filter((item) => item.status === "deferred")
       .map(({ title, detail, when }) => ({ title, detail, when }));
     const question = "请说明输入来源、产物、授权边界和独立验收方法。";
-    return advance(
+    const asked = advance(
       "create",
       {
         kind: "interaction",
@@ -46,6 +46,13 @@ function intake({ input, files, receipt, state, request_id }) {
       },
       "核对范围",
     );
+    return {
+      ...asked,
+      progress: {
+        ...asked.progress,
+        awaiting: { from: "reviewer", question, answer_at: "request" },
+      },
+    };
   }
   if (state.phase === "create") {
     if (input.target_digest)
@@ -141,16 +148,32 @@ function intake({ input, files, receipt, state, request_id }) {
         { kind: "fail", message: "本次执行已结束，未取得有效签署和交付" },
         "办理中断",
       );
+    // The team asks in its own workflow and takes the answer there.
+    const question = receipt.questions?.join("\n");
     return {
       state: { ...state, phase: "poll" },
-      effect: { kind: "wait", until: "workflow", seconds: 60 },
+      effect: {
+        kind: "wait",
+        until: "workflow",
+        seconds: 60,
+        ...(question && { person: true }),
+      },
       progress: {
-        stage:
-          receipt.status === "failed"
+        stage: question
+          ? "等待申请人答复"
+          : receipt.status === "failed"
             ? "有步骤没有完成，等待团队处理"
             : "等待 H1 需求确认",
         title: input.title,
         workflow_status: receipt.status,
+        ...(question && {
+          awaiting: {
+            from: "requester",
+            question,
+            answer_at: "team",
+            where: "领域接入团队的主管页",
+          },
+        }),
       },
     };
   }

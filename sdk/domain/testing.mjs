@@ -259,6 +259,22 @@ export function effectProblems(effect, contract = null, mode = "none", input = {
   return problems;
 }
 
+// progress.awaiting 的写法。Host 按同样的规则核对，写错时不接受这一步。
+function awaitingProblems(progress) {
+  const awaiting = progress?.awaiting;
+  if (awaiting === undefined || awaiting === null) return [];
+  const text = (value) => typeof value === "string" && value.trim() !== "";
+  const names = Object.keys(awaiting);
+  const unknown = names.filter((name) => !["from", "question", "answer_at", "where"].includes(name));
+  return [
+    ...(unknown.length ? [`不接受字段 ${unknown.join("、")}`] : []),
+    ...(["requester", "reviewer", "team"].includes(awaiting.from) ? [] : ["from 取 requester、reviewer 或 team"]),
+    ...(text(awaiting.question) ? [] : ["question 写明问题"]),
+    ...(["request", "team"].includes(awaiting.answer_at) ? [] : ["answer_at 取 request 或 team"]),
+    ...(awaiting.answer_at === "request" || text(awaiting.where) ? [] : ["where 写明答复位置"]),
+  ];
+}
+
 // 调一步。返回 { state, effect, progress } 或 { error }（处理器抛出拒绝时）。
 export async function stepService(service, request) {
   const args = {
@@ -282,6 +298,8 @@ export async function stepService(service, request) {
     if (!next || typeof next !== "object") throw new Error("处理器必须返回 { state, effect }");
     const problems = effectProblems(next.effect, service.contract, args.mode, args.input, request.refused);
     if (problems.length) throw new Error(`effect 不合规：${problems.join("；")}`);
+    const unclear = awaitingProblems(next.progress);
+    if (unclear.length) throw new Error(`progress.awaiting 不合规：${unclear.join("；")}`);
     return next;
   } catch (error) {
     if (error?.code) return { error: { code: error.code, message: error.message } };

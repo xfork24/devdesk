@@ -303,7 +303,13 @@ pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value)
                 origin,
             );
             match view {
-                Ok(view) => approved_output(&view.value, &op["fixed"]),
+                Ok(view) => {
+                    let receipt = approved_output(&view.value, &op["fixed"])?;
+                    let asked = w
+                        .project_engine(Some(project))?
+                        .workflow_open_questions(execution)?;
+                    Ok(asking(receipt, asked))
+                }
                 Err(error) => unplanned(error, || {
                     w.project_engine(Some(project))?.planning(id, execution)
                 }),
@@ -396,6 +402,14 @@ fn unplanned(error: Error, planning: impl FnOnce() -> Result<Option<bool>>) -> R
     }
 }
 
+/// Adds what the run asks a person. A delivered result no longer depends on an answer.
+fn asking(mut receipt: Value, questions: Vec<String>) -> Value {
+    if receipt["delivery"].is_null() && !questions.is_empty() {
+        receipt["questions"] = json!(questions);
+    }
+    receipt
+}
+
 // Only expose the selected port, never the workflow, private discussion or
 // tool log. A human gate must refer to the exact current step and its outputs.
 fn approved_output(view: &Value, fixed: &Value) -> Result<Value> {
@@ -448,8 +462,23 @@ mod tests {
                 Vec::<String>::new()
             );
         }
+        let asked = || vec!["以哪张表为准？".to_owned()];
+        assert!(asking(approved, asked()).get("questions").is_none());
         view["completion_status"]["b"]["confirmation"]["input_digest"] = json!("stale");
-        assert!(approved_output(&view, &selector).unwrap()["delivery"].is_null());
+        let pending = approved_output(&view, &selector).unwrap();
+        assert!(pending["delivery"].is_null());
+        assert!(asking(pending.clone(), vec![]).get("questions").is_none());
+        let pending = asking(pending, asked());
+        assert_eq!(pending["questions"], json!(["以哪张表为准？"]));
+        assert_eq!(
+            receipts::misfits(
+                "business",
+                "status query.workflow_instance",
+                &pending,
+                &["status"]
+            ),
+            Vec::<String>::new()
+        );
     }
     #[test]
     fn a_workflow_its_manager_still_plans_is_progress() {

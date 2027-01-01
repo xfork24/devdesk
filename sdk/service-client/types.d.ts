@@ -54,6 +54,22 @@ export interface ServiceTransactionRef {
   digest: Sha256;
 }
 
+/** Whom the request waits for. question is what was asked. answer_at request: answer with service.respond on this request. answer_at team: the team that works on the request takes the answer on the page named by where. */
+export type ServiceAwaiting = {
+  from: "requester" | "reviewer" | "team";
+  question: string;
+  answer_at: "request" | "team";
+  where?: string;
+};
+
+/** What the service last said about its work. title, stage and every further field are the service's own. awaiting is present only while somebody owes an answer. */
+export type ServiceProgress = null | {
+  title?: unknown;
+  stage?: unknown;
+  awaiting?: ServiceAwaiting;
+  [key: string]: unknown;
+};
+
 /** Result of service.get and each element of service.list_requests items. Signer roles receive input = null and no input files. */
 export type ServiceSnapshot = {
   request_id: Identifier;
@@ -65,7 +81,7 @@ export type ServiceSnapshot = {
   version?: number;
   status?: RequestStatus;
   interaction_mode?: InteractionMode;
-  progress?: unknown;
+  progress?: ServiceProgress;
   saga_next?: null | {
     op: "continue" | "respond" | "approve" | "abort" | "close_permit" | "close_unsent" | "permit" | "probe" | "resume" | "review" | "inverse" | "settle";
     key?: string;

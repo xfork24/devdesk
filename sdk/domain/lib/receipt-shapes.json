@@ -20,7 +20,7 @@
     "start": {"execution_id": "text?", "entity_id": "text", "planning": "any"},
     "status domain.preflight": {"schema_version": "number", "id": "text", "command_id": "text", "project_id": "text", "service": "text", "service_version": "number", "submitted_sha256": "text", "checked_at": "number", "passed": "boolean", "message": "text", "items": ["any"]},
     "status query.domain.extension_targets": {"id": "text", "digest": "text", "version": "text", "active": "boolean", "signature": "text", "source": "any", "businesses": ["any"], "services": ["any"], "catalog": ["any"], "default_workflow": "any", "default_standard": "any"},
-    "status query.workflow_instance": {"status": "text", "waiting_recovery": "boolean", "delivery": "any", "approval_digest": "text", "output_digest": "text"},
+    "status query.workflow_instance": {"status": "text", "waiting_recovery": "boolean", "questions": ["text"], "delivery": "any", "approval_digest": "text", "output_digest": "text"},
     "state_get": {"key": "text", "revision": "number", "data": "object?"},
     "state_put": {"key": "text", "revision": "number", "conflict": "boolean"}
   },

@@ -96,6 +96,17 @@ test("外部接入申请由隔离工作台接续，受理后可从外部取消",
     interaction_mode: "interactive",
     input: { title: "多工区归集", request: "导入同一业务日的现场说明" },
   });
+  await expect
+    .poll(
+      async () =>
+        (await external("service.get", { request_id })).progress?.awaiting,
+      { timeout: 30000 },
+    )
+    .toEqual({
+      from: "reviewer",
+      question: "请说明输入来源、产物、授权边界和独立验收方法。",
+      answer_at: "request",
+    });
   const wire: string[] = [];
   const failures: string[] = [];
   page.on("response", async (res) => {
@@ -132,6 +143,30 @@ test("外部接入申请由隔离工作台接续，受理后可从外部取消",
   await expect(
     frame.getByRole("button", { name: "查看办理记录" }),
   ).toBeVisible();
+  expect(
+    (await external("service.get", { request_id })).progress.awaiting,
+  ).toBeUndefined();
+  // No model runs here, so the question that the team would ask is added to the reply.
+  const waiting = frame.getByRole("status", { name: "待答复的问题" });
+  await expect(waiting).toHaveCount(0);
+  await page.route("**/rpc", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json().catch(() => null);
+    for (const item of [body?.result, ...(body?.result?.items ?? [])])
+      if (item?.request_id === request_id && item.progress)
+        item.progress.awaiting = {
+          from: "requester",
+          question: "以哪张盘点表为准？",
+          answer_at: "team",
+          where: "领域接入团队的主管页",
+        };
+    await route.fulfill({ response, json: body });
+  });
+  await page.reload();
+  await expect(waiting).toContainText("正在等申请人答复");
+  await expect(waiting).toContainText("领域接入团队的主管页");
+  await expect(waiting).toContainText("以哪张盘点表为准？");
+  await page.unroute("**/rpc");
   expect(wire).toContain("matter.list");
   expect(wire).toContain("service.respond");
   expect(wire).not.toContain("query.domain.entities");

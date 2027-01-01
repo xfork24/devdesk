@@ -21,7 +21,13 @@ test("受理时先预检，再向人提问", () => {
   assert.deepEqual(asked.effect.data.later, [
     { title: "独立样本", detail: "由需求决定", when: "签署前" },
   ]);
+  assert.deepEqual(asked.progress.awaiting, {
+    from: "reviewer",
+    question: asked.effect.data.question,
+    answer_at: "request",
+  });
   const received = step(asked.state, { answer: { clarification: "以盘点表为准" } });
+  assert.ok(!("awaiting" in received.progress));
   assert.equal(received.effect.operation, "receive");
   // The Host reads the approval mode from the request itself.
   assert.ok(!("approval_mode" in received.effect.data));
@@ -48,4 +54,20 @@ test("步骤失败后由团队重开，请求继续等待；取消或办结而�
   assert.equal(inspect({ status: "running" }).progress.stage, "等待 H1 需求确认");
   for (const status of ["cancelled", "completed"])
     assert.equal(inspect({ status }).effect.kind, "fail");
+});
+
+test("团队在等申请人答复时，进度写明等谁、问题和答复位置", () => {
+  const inspect = (receipt) => step({ phase: "inspect", execution_id: "e1" }, receipt);
+  const asked = inspect({ status: "running", questions: ["以哪张盘点表为准？", "差异多大要复盘？"] });
+  assert.equal(asked.progress.stage, "等待申请人答复");
+  // Waiting for a person has no limit.
+  assert.deepEqual(asked.effect, { kind: "wait", until: "workflow", seconds: 60, person: true });
+  assert.deepEqual(asked.progress.awaiting, {
+    from: "requester",
+    question: "以哪张盘点表为准？\n差异多大要复盘？",
+    answer_at: "team",
+    where: "领域接入团队的主管页",
+  });
+  // Answered: the next look at the workflow no longer names a question.
+  assert.ok(!("awaiting" in inspect({ status: "running" }).progress));
 });

@@ -82,6 +82,32 @@
         "digest": { "$ref": "#/$defs/Sha256" }
       }
     },
+    "ServiceAwaiting": {
+      "description": "Whom the request waits for. question is what was asked. answer_at request: answer with service.respond on this request. answer_at team: the team that works on the request takes the answer on the page named by where.",
+      "type": "object",
+      "required": ["from", "question", "answer_at"],
+      "properties": {
+        "from": { "enum": ["requester", "reviewer", "team"] },
+        "question": { "type": "string" },
+        "answer_at": { "enum": ["request", "team"] },
+        "where": { "type": "string" }
+      }
+    },
+    "ServiceProgress": {
+      "description": "What the service last said about its work. title, stage and every further field are the service's own. awaiting is present only while somebody owes an answer.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "properties": {
+            "title": {},
+            "stage": {},
+            "awaiting": { "$ref": "#/$defs/ServiceAwaiting" }
+          },
+          "additionalProperties": true
+        }
+      ]
+    },
     "ServiceSnapshot": {
       "description": "Result of service.get and each element of service.list_requests items. Signer roles receive input = null and no input files.",
       "type": "object",
@@ -96,7 +122,7 @@
         "version": { "type": "integer", "minimum": 1 },
         "status": { "$ref": "#/$defs/RequestStatus" },
         "interaction_mode": { "$ref": "#/$defs/InteractionMode" },
-        "progress": {},
+        "progress": { "$ref": "#/$defs/ServiceProgress" },
         "saga_next": {"oneOf":[{"type":"null"},{"type":"object","required":["op"],"properties":{
           "op":{"enum":["continue","respond","approve","abort","close_permit","close_unsent","permit","probe","resume","review","inverse","settle"]},
           "key":{"type":"string"},"digest":{"type":"string"},"revision":{"type":"integer"},"reason":{"type":"string"},

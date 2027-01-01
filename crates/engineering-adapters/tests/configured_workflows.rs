@@ -11200,6 +11200,9 @@ fn direct_step_input_withdraws_controller_pending_decision_without_optional_fiel
     );
     let root = run["id"].as_str().unwrap();
     drive(&e, 8);
+    // Without a manager the question goes to a person at once.
+    let question = ["Need timezone rule from business requester"];
+    assert_eq!(e.workflow_open_questions(root).unwrap(), question);
     command(
         &e,
         "orchestration.open",
@@ -11218,6 +11221,10 @@ fn direct_step_input_withdraws_controller_pending_decision_without_optional_fiel
     let entry = &view["steps"][0];
     let execution = &entry["execution"];
     assert_eq!(entry["recovery"]["kind"], "input_review");
+    assert!(
+        e.workflow_open_questions(root).unwrap().is_empty(),
+        "the manager checks first whether a person has to answer"
+    );
     // Controller creates a workflow.step.input pending decision WITHOUT optional
     // instance_id or step keys in arguments (matching the real tool schema).
     let pending_args = json!({
@@ -11275,6 +11282,7 @@ fn direct_step_input_withdraws_controller_pending_decision_without_optional_fiel
         .cloned()
         .expect("controller should create pending decision");
     assert_eq!(pending.data["status"], "pending");
+    assert_eq!(e.workflow_open_questions(root).unwrap(), question);
 
     // Direct human answer (such as external website service.respond -> workflow.step.input)
     // must immediately withdraw the pending decision even when instance_id/step were omitted.
@@ -11297,6 +11305,7 @@ fn direct_step_input_withdraws_controller_pending_decision_without_optional_fiel
         }),
     )
     .unwrap();
+    assert!(e.workflow_open_questions(root).unwrap().is_empty());
     let updated = e
         .store
         .snapshot()

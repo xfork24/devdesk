@@ -1,5 +1,6 @@
 //! Portable service continuation. No workspace, credentials or process handles.
 pub mod alerts;
+mod awaiting;
 pub mod capability;
 pub mod children;
 mod continuation;
@@ -16,6 +17,7 @@ pub mod replay;
 pub mod tool;
 pub mod transition;
 pub mod turn;
+pub use awaiting::progress;
 pub use continuation::{ExecutionScope, Facts, Next, clear_wait, reduce, stands};
 use devdesk_domain::{
     InvocationStep, ServiceFileReceipt, ServiceOperation, ServiceStepPlan, ServiceWait, require,

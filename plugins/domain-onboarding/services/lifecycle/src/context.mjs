@@ -125,7 +125,11 @@ export function createContext({ request_id, input, files, receipt, state }) {
         },
       },
       "等待业务补充",
-      { waiting_for: question, options },
+      {
+        waiting_for: question,
+        options,
+        awaiting: { from: "requester", question, answer_at: "request" },
+      },
     );
   const finishQuestion = (message, attached = []) => {
     const proof = s.question.proof;
