@@ -202,6 +202,16 @@ class Cases(Isolated):
             self.assertEqual(parent, run.toolchains.stat().st_ino)
 
 
+class Publication(unittest.TestCase):
+    def test_a_host_keeps_the_targets_of_its_other_repositories(self):
+        other = {"repository": "me/source", "branch": "main", "actor_id": 7, "policy": {"mode": "local_unprotected"}}
+        first = scenario.publication_policy("me/orders", 7, {"targets": [other]})
+        again = scenario.publication_policy("me/orders", 7, first)
+        self.assertEqual(again, first)
+        self.assertEqual([(t["repository"], t["branch"]) for t in again["targets"]],
+                         [("me/source", "main"), ("me/orders", "main"), ("me/orders", "devdesk/features/*")])
+
+
 class Verdict(unittest.TestCase):
     def test_an_undisturbed_run_passes_and_claims_nothing_about_quota(self):
         self.assertEqual(states(CLEAN), {"1": "met", "2": "met", "3": "met", "4": "met", "5": "untested"})

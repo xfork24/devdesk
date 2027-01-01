@@ -23,6 +23,7 @@ HOST = OUTPUT / "host"
 ENTRY = "sdk.domain-package.v1"
 DOMAIN = "engineering-sender"
 TARGET = OUTPUT / "target.json"
+DEFAULTS = ROOT / "plugins/software-development/catalog/defaults.json"
 
 
 def load(path):
@@ -86,7 +87,7 @@ def setup(client, *, mode="agent-auto", bindings=None, managed_delivery=False):
         ]
     }
     if managed_delivery:
-        config["standard_ref"] = "software-development.standard-engineering-delivery:42"
+        config["standard_ref"] = json.loads(DEFAULTS.read_text())["standard_ref"]
         config["workflow_ref"] = "software-development.workflow-feature-development:28"
     if bindings is not None:
         assert OUTPUT.name.startswith("service-live-")

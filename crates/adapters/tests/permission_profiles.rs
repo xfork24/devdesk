@@ -1317,6 +1317,7 @@ fn v2_binding_compiles_into_real_codex_and_dsh_file_and_network_boundaries() {
             ]
         };
         let spec = ContainerSpec {
+            workspace_history: None,
             credential_directory: None,
             domain_sdk: None,
             host_gateway: false,

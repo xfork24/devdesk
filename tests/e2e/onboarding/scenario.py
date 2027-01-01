@@ -108,7 +108,9 @@ def materials(case, seed, target):
     return list(sheets), text
 
 
-def publication_policy(repository, actor_id):
+def publication_policy(repository, actor_id, kept=None):
+    """The targets of this run's repository, next to those a Host already has for others."""
     local = {"mode": "local_unprotected"}
-    return {"targets": [{"repository": repository, "branch": branch, "actor_id": actor_id, "policy": local}
-                        for branch in ("main", "devdesk/features/*")]}
+    others = [target for target in (kept or {}).get("targets", []) if target["repository"].lower() != repository.lower()]
+    return {"targets": [*others, *({"repository": repository, "branch": branch, "actor_id": actor_id, "policy": local}
+                                   for branch in ("main", "devdesk/features/*"))]}

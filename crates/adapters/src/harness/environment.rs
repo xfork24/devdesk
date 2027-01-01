@@ -16,6 +16,8 @@ pub(super) struct Environment<'a> {
     /// The Host tools this provider is given.
     pub bridged: &'a [Value],
     pub workspace: Option<&'a ports::FrozenResourceLease>,
+    /// How the writer can compare its work with what the task started from.
+    pub history: Option<&'a str>,
     pub working_directory: &'a str,
     pub sdk: Option<&'a DomainSdkMount>,
     pub private_scratch: Option<&'a str>,
@@ -43,6 +45,9 @@ fn workspace(e: &Environment<'_>) -> Value {
     if lease.exclusive_write {
         described["writable_paths"] = json!(e.permissions.scope.writable_paths);
         described["read_only_paths"] = json!(e.permissions.scope.read_only_paths);
+    }
+    if let Some(history) = e.history {
+        described["history"] = json!(history);
     }
     described["paths"] = json!(PATH_RULE);
     described

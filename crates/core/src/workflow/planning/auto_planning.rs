@@ -59,6 +59,33 @@ pub(crate) struct Proposal {
     pub(crate) selected_workflow: Option<Id>,
 }
 
+/// What a project decides, as opposed to what it can choose from. A new revision of a
+/// definition, be it of an upgraded platform or the generated flow of another request, leaves
+/// the ones a plan may name as they were, and what the plan names is checked when it starts.
+fn decides(record: &ConfigurationRecord) -> bool {
+    crate::configuration_changes::is_authority(record)
+        && !matches!(
+            record.r#type.as_str(),
+            "model"
+                | "model_provider"
+                | "model_catalog"
+                | "tool"
+                | "harness"
+                | "agent"
+                | "workflow"
+                | "standard"
+                | "skill"
+                | "skill_package"
+                | "spec"
+                | "delivery_type"
+                | "role"
+                | "capability"
+                | "sandbox"
+                | "permission_profile"
+                | "template_catalog_state"
+        )
+}
+
 // Opening a native session advances the catalog clock and can materialize
 // an agent instance. Those runtime identities do not alter the planning grant.
 pub(crate) fn planning_digest(state: &ProjectState, owner: &WorkOwnerFacts) -> String {
@@ -89,7 +116,7 @@ fn planning_digest_until(state: &ProjectState, owner: &WorkOwnerFacts, latest: u
         .governance
         .iter()
         .filter(|r| {
-            crate::configuration_changes::is_authority(r)
+            decides(r)
                 && r.scope.project_id().is_none_or(|p| p == owner.project)
                 && match r.r#type.as_str() {
                     "agent_instance" => false,
@@ -1420,6 +1447,63 @@ mod tests {
         let hollow = plan(json!([step("accept", agent, json!({}))]));
         let refused = validate_delivery_plan(&base, &hollow).unwrap_err();
         assert!(refused.message.contains("平台步骤 build"), "{refused:?}");
+    }
+
+    /// The flow another request had generated meanwhile, or the definitions a new version of the
+    /// platform brought, are no reason to refuse a plan. What the project decides is.
+    #[test]
+    fn a_plan_outlives_new_definitions_but_not_a_new_decision_of_the_project() {
+        let key = crate::concurrency::ResourceKey::new("governance", "feature");
+        let owner = WorkOwnerFacts {
+            id: "feature".into(),
+            owner: ResourceSnapshot {
+                resource: key,
+                revision: 1,
+                value: None,
+            },
+            project: "p".into(),
+            material: MaterialOwner::Project { id: "p".into() },
+            scope: Scope::project("p"),
+            read_set: Default::default(),
+            parent: None,
+        };
+        let row = |kind: &str, id: &str, scope: Scope, version: u64| {
+            record(
+                kind,
+                id.into(),
+                scope,
+                id.into(),
+                version,
+                None,
+                json!({"v":version}),
+                true,
+            )
+        };
+        let mut state = ProjectState::default();
+        state
+            .governance
+            .push(row("project_configuration", "p", Scope::project("p"), 1));
+        let taken_on = planning_digest(&state, &owner);
+        for (kind, scope) in [
+            ("workflow", Scope::project("p")),
+            ("agent", Scope::global()),
+            ("skill", Scope::global()),
+        ] {
+            state.governance.push(row(kind, "new", scope, 1));
+        }
+        assert_eq!(planning_digest(&state, &owner), taken_on);
+        let mut assigned = state.clone();
+        assigned.governance.push(row(
+            "permission_assignment",
+            "grant",
+            Scope::project("p"),
+            1,
+        ));
+        assert_ne!(planning_digest(&assigned, &owner), taken_on);
+        state
+            .governance
+            .push(row("project_configuration", "p", Scope::project("p"), 2));
+        assert_ne!(planning_digest(&state, &owner), taken_on);
     }
 
     #[test]

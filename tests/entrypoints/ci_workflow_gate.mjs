@@ -146,7 +146,9 @@ test('a change starts only the workflows that read it', () => {
 test('no tracked file is left without a workflow by accident', () => {
   const root = new URL('../../', import.meta.url).pathname;
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 26 }).split('\0').filter(Boolean);
-  const outside = new Set(files.filter((file) => !started(file).length));
+  // A delivery keeps its own evidence on its branch. Nothing builds from it.
+  const evidence = /^evidence\/\.devdesk\/[0-9a-f-]{36}\//;
+  const outside = new Set(files.filter((file) => !evidence.test(file) && !started(file).length));
   assert.deepEqual([...outside].sort(), ['.editorconfig', '.gitignore', '.nvmrc']);
 });
 

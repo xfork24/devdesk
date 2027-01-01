@@ -25,6 +25,18 @@ ROLE = "builtin-devdesk-role-administrator:2"
 DELIVERY = FEATURE_WORKFLOW
 
 
+def shipped(identity):
+    """The one revision of a workflow the software development package ships."""
+    folder = ROOT / "plugins/software-development/catalog/workflows"
+    records = (json.loads(path.read_text()) for path in folder.glob("*.json"))
+    revision = max(record["revision"] for record in records if record["identity"] == identity)
+    return f"{identity}:{revision}"
+
+
+PROPOSAL = shipped("software-development.workflow-platform-improvement-proposal")
+FEEDBACK = shipped("software-development.workflow-platform-improvement-feedback")
+
+
 def object_schema(properties):
     return {"type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}
 
@@ -152,8 +164,8 @@ def start(args, *, delivery_fixture=None, role_overrides=None):
     policy = client.command("workflow.improvement.configure", project, 0, {
         "enabled": True, "baseline_ref": WORKFLOW, "proposer_ref": PROPOSER,
         "required_skill_refs": ["builtin-skill-agent-improvement:1", "builtin-devdesk-skill-platform-improvement:1"],
-        "proposal_workflow_ref": "software-development.workflow-platform-improvement-proposal:6",
-        "feedback_workflow_ref": "software-development.workflow-platform-improvement-feedback:2",
+        "proposal_workflow_ref": PROPOSAL,
+        "feedback_workflow_ref": FEEDBACK,
         "failure_step": "verify", "failure_code": "domain_handler_rejected",
         "platform": {"entity_type_ref": "software-development.feature:1", "delivery_workflow_ref": delivery},
         "verification_cases": [], "max_attempts": 1,

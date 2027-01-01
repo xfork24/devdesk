@@ -1600,6 +1600,57 @@ impl CliGit {
         fs::rename(bundle, destination).map_err(storage)?;
         Ok(())
     }
+    /// A repository of its own holding only the commits from the baseline of a task to
+    /// `revision`, without the remotes, configuration and hooks of the managed one.
+    pub(crate) fn export_history(
+        &self,
+        context: &RepositoryContext,
+        revision: &str,
+        destination: &Path,
+    ) -> Result<()> {
+        let repo = self.context(context)?;
+        let target = self.oid(&repo, &format!("refs/heads/{}", context.target.branch))?;
+        let baseline = self.merge_base(context, revision, &target)?;
+        let range = format!("{baseline}..{revision}");
+        let own: u32 = self
+            .output(&repo, &["rev-list", "--count", &range])?
+            .parse()
+            .map_err(storage)?;
+        reject_symlink(destination)?;
+        if destination.try_exists().map_err(storage)? {
+            fs::remove_dir_all(destination).map_err(storage)?;
+        }
+        fs::create_dir_all(destination).map_err(storage)?;
+        self.output(destination, &["init", "--bare", "--template="])?;
+        // A depth applies only to a URL. Git reads a plain local path as a whole.
+        let source = format!("file://{}", repo.display());
+        let depth = format!("--depth={}", own + 1);
+        let head = format!("{revision}:refs/heads/workspace");
+        let first = format!("{baseline}:refs/heads/baseline");
+        self.output_with_timeout(
+            destination,
+            &[
+                "-c",
+                "protocol.file.allow=always",
+                "fetch",
+                "--no-tags",
+                "--no-recurse-submodules",
+                "--no-write-fetch-head",
+                &depth,
+                &source,
+                &head,
+                &first,
+            ],
+            Duration::from_secs(120),
+        )?;
+        self.output(
+            destination,
+            &["symbolic-ref", "HEAD", "refs/heads/workspace"],
+        )?;
+        self.output(destination, &["read-tree", "HEAD"])?;
+        self.output(destination, &["config", "core.bare", "false"])?;
+        Ok(())
+    }
     pub fn validate_view(&self, c: &RepositoryContext, revision: &str) -> Result<()> {
         self.validate_working_view(c, revision, true)
     }

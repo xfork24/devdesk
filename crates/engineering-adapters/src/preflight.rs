@@ -26,10 +26,9 @@ pub(super) fn run(ctx: &ExtensionContext<'_>, root: &Path, params: &Value) -> Re
     if requires("engineering.git/1")
         && let Some(wanted) = params["delivers"]["repository_request"]["repository"].as_str()
     {
-        items.push(delivery_repository(
-            ctx.store.project_metadata()?.workspace_definition.as_ref(),
-            wanted,
-        ));
+        let workspace = ctx.store.project_metadata()?.workspace_definition;
+        items.push(delivery_repository(workspace.as_ref(), wanted));
+        items.push(delivery_publication(root, workspace.as_ref(), wanted));
     }
     let saved = project_configuration(ctx)?;
     if requires("engineering.tests/1")
@@ -136,6 +135,30 @@ fn delivery_repository(workspace: Option<&devdesk_domain::Workspace>, wanted: &s
             format!("已接入 {bound}，不能交付到 {wanted}"),
             "为内部研发服务改绑接入该仓库的项目，或新建一个研发项目后重新授权",
         )
+    }
+}
+
+/// Publishing the finished work reads this registration. Only an administrator can add it,
+/// so a missing one has to be known before the work and not after it.
+fn delivery_publication(
+    root: &Path,
+    workspace: Option<&devdesk_domain::Workspace>,
+    wanted: &str,
+) -> Value {
+    let (id, title) = ("delegate.publication", "研发项目的发布目标");
+    let mainline = workspace
+        .filter(|workspace| workspace.repository.eq_ignore_ascii_case(wanted))
+        .map(|workspace| workspace.mainline.as_str())
+        .filter(|mainline| !mainline.is_empty());
+    match github::publication::registered(root, wanted, mainline) {
+        Ok(()) => item(id, title, "passed", format!("已登记 {wanted}"), ""),
+        Err(error) => item(
+            id,
+            title,
+            "missing",
+            error.message,
+            "在 Host 数据目录的 core/github-publication-policy.json 登记该仓库的主干分支、devdesk/features/* 和发布账号 ID",
+        ),
     }
 }
 

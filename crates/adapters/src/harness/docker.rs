@@ -351,6 +351,8 @@ pub struct ContainerSpec {
     /// session of one account shares the directory.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub credential_directory: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_history: Option<devdesk_core::WorkspaceHistory>,
     /// The Host's domain SDK, mounted read-only for Agent containers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub domain_sdk: Option<crate::harness::DomainSdkMount>,
@@ -1704,12 +1706,29 @@ done"#;
                 if target.is_dir() {
                     fs::create_dir_all(&hidden).map_err(storage)?;
                 } else {
+                    let history = spec.workspace_history.as_ref().filter(|h| h.leaf == leaf);
+                    if let Some(history) = history {
+                        reject_symlink(&history.directory)?;
+                        let directory = fs::canonicalize(&history.directory).map_err(storage)?;
+                        require(
+                            directory.starts_with(&self.root) && directory.is_dir(),
+                            "工作区历史必须属于当前执行根",
+                        )?;
+                        args.extend([
+                            "--mount".into(),
+                            format!(
+                                "type=bind,source={},target={},readonly",
+                                directory.display(),
+                                devdesk_core::WORKSPACE_HISTORY_MOUNT
+                            ),
+                        ]);
+                    }
                     fs::write(
                         &hidden,
-                        if matches!(leaf, ".mcp.json" | "zcode.json") {
-                            "{}"
-                        } else {
-                            ""
+                        match history {
+                            Some(history) => history.pointer.as_str(),
+                            None if matches!(leaf, ".mcp.json" | "zcode.json") => "{}",
+                            None => "",
                         },
                     )
                     .map_err(storage)?;

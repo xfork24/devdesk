@@ -410,6 +410,57 @@ fn a_file_the_target_also_changed_is_judged_by_its_three_way_merge() {
     assert_eq!(rewritten.rewritten, ["shared.txt"]);
 }
 
+/// Two checkpoints into a task the writer can still read each file as the task found it, and
+/// the copy it reads leads nowhere else.
+#[test]
+fn a_writer_compares_its_work_with_the_source_the_task_started_from() {
+    devdesk_engineering_adapters::register();
+    let (directory, adapter, context, base) = snapshot_worktree_fixture();
+    let path = Path::new(&context.source.worktree);
+    let mut revision = base.clone();
+    for text in ["first\n", "second\n"] {
+        fs::write(path.join("source.txt"), text).unwrap();
+        revision = adapter
+            .snapshot_worktree(&context, &revision, &id())
+            .unwrap();
+    }
+    // The target goes on meanwhile. That is not where the task started.
+    let repo = Path::new(&context.target.worktree);
+    fs::write(repo.join("other.txt"), "later\n").unwrap();
+    git(repo, &["add", "."]);
+    git(repo, &["commit", "-m", "the target moves on"]);
+    let payload = json!(FrozenCode {
+        context: context.clone(),
+        revision: revision.clone(),
+    });
+    let history = devdesk_core::workspace_lease_provider(devdesk_engineering::ENGINEERING_GIT)
+        .unwrap()
+        .workspace_history(directory.path(), &payload, directory.path())
+        .unwrap()
+        .unwrap();
+    assert_eq!(history.leaf, ".git");
+    assert!(
+        history
+            .pointer
+            .contains(devdesk_core::WORKSPACE_HISTORY_MOUNT)
+    );
+    let copy = history.directory.as_path();
+    assert_eq!(git(copy, &["rev-parse", "baseline"]), base);
+    assert_eq!(git(copy, &["rev-parse", "HEAD"]), revision);
+    assert_eq!(git(copy, &["show", "baseline:source.txt"]), "original");
+    assert_eq!(git(copy, &["rev-list", "--count", "HEAD"]), "3");
+    assert_eq!(git(copy, &["remote"]), "");
+    assert!(!copy.join("hooks").exists());
+    fs::write(path.join("source.txt"), "third\n").unwrap();
+    let inside = |args: &[&str]| {
+        let mut all = vec!["--git-dir", copy.to_str().unwrap(), "--work-tree", "."];
+        all.extend(args);
+        git(path, &all)
+    };
+    assert_eq!(inside(&["diff", "--name-only", "baseline"]), "source.txt");
+    assert!(inside(&["diff"]).contains("+third"));
+}
+
 #[test]
 fn a_candidate_whose_source_dropped_a_task_change_is_a_mismatch() {
     let (_directory, adapter, context, base) = worktree_fixture("features");

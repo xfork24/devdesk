@@ -882,6 +882,9 @@ impl Engine {
         {
             data["review_note"] = json!(note);
         }
+        if commit.is_human_driven_in_root(&resources.instance.root_instance_id)? {
+            data["by_person"] = json!(true);
+        }
         let mut attempt = record(
             "workflow_repair_attempt",
             format!("{}:{}", resources.record.id, resources.execution.node_id),

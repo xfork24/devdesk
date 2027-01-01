@@ -3804,10 +3804,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/8/executor/tool_ref",
         "kind": "step_tool",
@@ -3821,10 +3821,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-platform-improvement-proposal:6",
+        "reference": "software-development.workflow-platform-improvement-proposal:7",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
-        "version": 6,
+        "version": 7,
         "scope": "global",
         "path": "/data/steps/1/executor/tool_ref",
         "kind": "step_tool",
@@ -5765,10 +5765,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/20/executor/tool_ref",
         "kind": "step_tool",
@@ -20888,10 +20888,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/11/executor/tool_ref",
         "kind": "step_tool",
@@ -21313,10 +21313,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/2/executor/tool_ref",
         "kind": "step_tool",
@@ -21330,10 +21330,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/5/executor/tool_ref",
         "kind": "step_tool",
@@ -21347,10 +21347,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/2/executor/tool_ref",
         "kind": "step_tool",
@@ -21487,10 +21487,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/18/executor/tool_ref",
         "kind": "step_tool",
@@ -21521,10 +21521,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/13/executor/tool_ref",
         "kind": "step_tool",
@@ -21778,10 +21778,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/21/executor/tool_ref",
         "kind": "step_tool",
@@ -21999,10 +21999,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/15/executor/tool_ref",
         "kind": "step_tool",
@@ -22256,10 +22256,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/16/executor/tool_ref",
         "kind": "step_tool",
@@ -22477,10 +22477,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/11/executor/tool_ref",
         "kind": "step_tool",
@@ -23688,10 +23688,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/13/executor/tool_ref",
         "kind": "step_tool",
@@ -23705,10 +23705,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/17/executor/tool_ref",
         "kind": "step_tool",
@@ -23722,10 +23722,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/3/executor/tool_ref",
         "kind": "step_tool",
@@ -23739,10 +23739,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/12/executor/tool_ref",
         "kind": "step_tool",
@@ -23756,10 +23756,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/8/executor/tool_ref",
         "kind": "step_tool",
@@ -24013,10 +24013,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/14/executor/tool_ref",
         "kind": "step_tool",
@@ -24234,10 +24234,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/9/executor/tool_ref",
         "kind": "step_tool",
@@ -24491,10 +24491,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/15/executor/tool_ref",
         "kind": "step_tool",
@@ -24712,10 +24712,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/10/executor/tool_ref",
         "kind": "step_tool",
@@ -25141,10 +25141,10 @@
     ],
     "engineering-tool-tests-run:4": [
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/3/executor/tool_ref",
         "kind": "step_tool",
@@ -25158,10 +25158,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/6/executor/tool_ref",
         "kind": "step_tool",
@@ -25175,10 +25175,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/3/executor/tool_ref",
         "kind": "step_tool",
@@ -25194,10 +25194,10 @@
     ],
     "engineering-tool-trial-snapshot:1": [
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/0/executor/tool_ref",
         "kind": "step_tool",
@@ -25757,10 +25757,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/10/executor/tool_ref",
         "kind": "step_tool",
@@ -25774,10 +25774,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/2/executor/tool_ref",
         "kind": "step_tool",
@@ -25995,10 +25995,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/0/executor/tool_ref",
         "kind": "step_tool",
@@ -27778,10 +27778,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/11/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -27796,10 +27796,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/inputs/workspace",
         "kind": "step_input",
@@ -27814,10 +27814,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/13/executor/arguments/workspace",
         "kind": "step_argument",
@@ -27832,10 +27832,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/14/executor/arguments/workspace",
         "kind": "step_argument",
@@ -27850,10 +27850,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/15/executor/arguments/workspace",
         "kind": "step_argument",
@@ -27868,10 +27868,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/16/executor/arguments/workspace",
         "kind": "step_argument",
@@ -27886,10 +27886,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/21/executor/arguments/workspace",
         "kind": "step_argument",
@@ -30928,10 +30928,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/10/executor/arguments/workspace",
         "kind": "step_argument",
@@ -30946,10 +30946,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/11/executor/arguments/workspace",
         "kind": "step_argument",
@@ -30964,10 +30964,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/14/inputs/changes",
         "kind": "step_input",
@@ -30982,10 +30982,10 @@
         "port": "changes"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/15/executor/arguments/workspace",
         "kind": "step_argument",
@@ -31000,10 +31000,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/2/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -31018,10 +31018,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/3/executor/arguments/workspace",
         "kind": "step_argument",
@@ -31036,10 +31036,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/4/inputs/workspace",
         "kind": "step_input",
@@ -31054,10 +31054,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/5/executor/arguments/workspace",
         "kind": "step_argument",
@@ -31072,10 +31072,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/5/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -31090,10 +31090,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/6/executor/arguments/workspace",
         "kind": "step_argument",
@@ -31108,10 +31108,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/7/inputs/changes",
         "kind": "step_input",
@@ -31126,10 +31126,10 @@
         "port": "changes"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/7/inputs/workspace",
         "kind": "step_input",
@@ -31144,10 +31144,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/8/executor/arguments/workspace",
         "kind": "step_argument",
@@ -31162,10 +31162,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/9/executor/arguments/workspace",
         "kind": "step_argument",
@@ -31180,10 +31180,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/2/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -31198,10 +31198,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/3/executor/arguments/workspace",
         "kind": "step_argument",
@@ -32730,10 +32730,10 @@
         "port": "design"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/inputs/design",
         "kind": "step_input",
@@ -32748,10 +32748,10 @@
         "port": "design"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/4/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -32766,10 +32766,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/5/inputs/design",
         "kind": "step_input",
@@ -32784,10 +32784,10 @@
         "port": "design"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/6/inputs/design",
         "kind": "step_input",
@@ -32802,10 +32802,10 @@
         "port": "design"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/7/inputs/design",
         "kind": "step_input",
@@ -32820,10 +32820,10 @@
         "port": "design"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/9/inputs/design",
         "kind": "step_input",
@@ -33606,20 +33606,20 @@
         "port": "design"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/inputs/design/delivery_ref",
         "kind": "workflow_input",
         "port": "design"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/1/inputs/design",
         "kind": "step_input",
@@ -33634,10 +33634,10 @@
         "port": "design"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/4/inputs/design",
         "kind": "step_input",
@@ -33652,10 +33652,10 @@
         "port": "design"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/7/inputs/design",
         "kind": "step_input",
@@ -33670,20 +33670,20 @@
         "port": "design"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/inputs/design/delivery_ref",
         "kind": "workflow_input",
         "port": "design"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/1/inputs/design",
         "kind": "step_input",
@@ -36108,20 +36108,20 @@
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/inputs/feature/delivery_ref",
         "kind": "workflow_input",
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/0/inputs/feature",
         "kind": "step_input",
@@ -36136,10 +36136,10 @@
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/1/inputs/feature",
         "kind": "step_input",
@@ -36154,10 +36154,10 @@
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/inputs/feature",
         "kind": "step_input",
@@ -36172,10 +36172,10 @@
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/19/inputs/feature",
         "kind": "step_input",
@@ -36190,10 +36190,10 @@
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/4/inputs/feature",
         "kind": "step_input",
@@ -36208,10 +36208,10 @@
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/5/inputs/feature",
         "kind": "step_input",
@@ -36226,10 +36226,10 @@
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/6/inputs/feature",
         "kind": "step_input",
@@ -36244,10 +36244,10 @@
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/7/inputs/feature",
         "kind": "step_input",
@@ -36262,10 +36262,10 @@
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/9/inputs/feature",
         "kind": "step_input",
@@ -37264,20 +37264,20 @@
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/inputs/feature/delivery_ref",
         "kind": "workflow_input",
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/1/inputs/feature",
         "kind": "step_input",
@@ -37292,10 +37292,10 @@
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/14/inputs/feature",
         "kind": "step_input",
@@ -37310,10 +37310,10 @@
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/4/inputs/feature",
         "kind": "step_input",
@@ -37328,10 +37328,10 @@
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/7/inputs/feature",
         "kind": "step_input",
@@ -37346,20 +37346,20 @@
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/inputs/feature/delivery_ref",
         "kind": "workflow_input",
         "port": "feature"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/1/inputs/feature",
         "kind": "step_input",
@@ -38132,10 +38132,10 @@
         "port": "diff"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/11/outputs/diff/delivery_ref",
         "kind": "step_output",
@@ -38150,10 +38150,10 @@
         "port": "diff"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/11/outputs/scope_diff/delivery_ref",
         "kind": "step_output",
@@ -38168,10 +38168,10 @@
         "port": "scope_diff"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/inputs/diff",
         "kind": "step_input",
@@ -39266,10 +39266,10 @@
         "port": "diff"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/14/inputs/diff",
         "kind": "step_input",
@@ -39284,10 +39284,10 @@
         "port": "diff"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/2/outputs/diff/delivery_ref",
         "kind": "step_output",
@@ -39302,10 +39302,10 @@
         "port": "diff"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/5/outputs/diff/delivery_ref",
         "kind": "step_output",
@@ -39320,10 +39320,10 @@
         "port": "diff"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/5/outputs/scope_diff/delivery_ref",
         "kind": "step_output",
@@ -39338,10 +39338,10 @@
         "port": "scope_diff"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/7/inputs/diff",
         "kind": "step_input",
@@ -39356,10 +39356,10 @@
         "port": "diff"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/2/outputs/diff/delivery_ref",
         "kind": "step_output",
@@ -39808,10 +39808,10 @@
         "port": "implementation"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/4/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -39826,10 +39826,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/7/inputs/implementation",
         "kind": "step_input",
@@ -41584,30 +41584,30 @@
         "port": "red"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/outputs/task_green",
         "kind": "workflow_output",
         "port": "task_green"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/outputs/task_red",
         "kind": "workflow_output",
         "port": "task_red"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/14/inputs/green",
         "kind": "step_input",
@@ -41622,10 +41622,10 @@
         "port": "green"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/14/inputs/red",
         "kind": "step_input",
@@ -41640,10 +41640,10 @@
         "port": "red"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/3/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -41658,10 +41658,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/4/inputs/red",
         "kind": "step_input",
@@ -41676,10 +41676,10 @@
         "port": "red"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/6/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -41694,10 +41694,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/7/inputs/green",
         "kind": "step_input",
@@ -41712,10 +41712,10 @@
         "port": "green"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/7/inputs/red",
         "kind": "step_input",
@@ -41730,10 +41730,10 @@
         "port": "red"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/3/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -42002,10 +42002,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/20/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -42414,20 +42414,20 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/outputs/result",
         "kind": "workflow_output",
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/21/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -42778,20 +42778,20 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/outputs/result",
         "kind": "workflow_output",
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/15/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -42838,10 +42838,10 @@
     ],
     "software-development.delivery-platform-improvement-proposal:4": [
       {
-        "reference": "software-development.workflow-platform-improvement-proposal:6",
+        "reference": "software-development.workflow-platform-improvement-proposal:7",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
-        "version": 6,
+        "version": 7,
         "scope": "global",
         "path": "/data/steps/0/outputs/candidate/delivery_ref",
         "kind": "step_output",
@@ -42856,10 +42856,10 @@
         "port": "candidate"
       },
       {
-        "reference": "software-development.workflow-platform-improvement-proposal:6",
+        "reference": "software-development.workflow-platform-improvement-proposal:7",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
-        "version": 6,
+        "version": 7,
         "scope": "global",
         "path": "/data/steps/1/executor/arguments/items",
         "kind": "step_argument",
@@ -45530,10 +45530,10 @@
         "port": "requirements"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/0/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -45548,10 +45548,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/1/inputs/work",
         "kind": "step_input",
@@ -45566,10 +45566,10 @@
         "port": "work"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/inputs/requirements",
         "kind": "step_input",
@@ -45584,10 +45584,10 @@
         "port": "requirements"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/19/inputs/requirements",
         "kind": "step_input",
@@ -45602,10 +45602,10 @@
         "port": "requirements"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/4/inputs/requirements",
         "kind": "step_input",
@@ -45620,10 +45620,10 @@
         "port": "requirements"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/5/inputs/requirements",
         "kind": "step_input",
@@ -45638,10 +45638,10 @@
         "port": "requirements"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/6/inputs/requirements",
         "kind": "step_input",
@@ -45656,10 +45656,10 @@
         "port": "requirements"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/7/inputs/requirements",
         "kind": "step_input",
@@ -45674,10 +45674,10 @@
         "port": "requirements"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/9/inputs/requirements",
         "kind": "step_input",
@@ -46076,20 +46076,20 @@
         "port": "requirements"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/inputs/requirements/delivery_ref",
         "kind": "workflow_input",
         "port": "requirements"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/1/inputs/requirements",
         "kind": "step_input",
@@ -46104,10 +46104,10 @@
         "port": "requirements"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/4/inputs/requirements",
         "kind": "step_input",
@@ -46122,10 +46122,10 @@
         "port": "requirements"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/7/inputs/requirements",
         "kind": "step_input",
@@ -46140,20 +46140,20 @@
         "port": "requirements"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/inputs/requirements/delivery_ref",
         "kind": "workflow_input",
         "port": "requirements"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/1/inputs/requirements",
         "kind": "step_input",
@@ -46928,10 +46928,10 @@
         "port": "product_acceptance"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/19/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -46946,10 +46946,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/20/executor/arguments/product_acceptance",
         "kind": "step_argument",
@@ -46964,10 +46964,10 @@
         "port": "product_acceptance"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/20/inputs/product_acceptance",
         "kind": "step_input",
@@ -48970,20 +48970,20 @@
         "port": "test_configuration"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/inputs/test_configuration/delivery_ref",
         "kind": "workflow_input",
         "port": "test_configuration"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/1/inputs/test_configuration",
         "kind": "step_input",
@@ -49010,20 +49010,20 @@
         "port": "test_configuration"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/inputs/test_configuration/delivery_ref",
         "kind": "workflow_input",
         "port": "test_configuration"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/4/inputs/test_configuration",
         "kind": "step_input",
@@ -49038,10 +49038,10 @@
         "port": "test_configuration"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/5/inputs/test_configuration",
         "kind": "step_input",
@@ -49056,10 +49056,10 @@
         "port": "test_configuration"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/6/inputs/test_configuration",
         "kind": "step_input",
@@ -49074,10 +49074,10 @@
         "port": "test_configuration"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/7/inputs/test_configuration",
         "kind": "step_input",
@@ -49092,10 +49092,10 @@
         "port": "test_configuration"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/9/inputs/test_configuration",
         "kind": "step_input",
@@ -49110,20 +49110,20 @@
         "port": "test_configuration"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/inputs/test_configuration/delivery_ref",
         "kind": "workflow_input",
         "port": "test_configuration"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/1/inputs/test_configuration",
         "kind": "step_input",
@@ -49138,10 +49138,10 @@
         "port": "test_configuration"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/4/inputs/test_configuration",
         "kind": "step_input",
@@ -50490,10 +50490,10 @@
         "port": "publication"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/16/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -50508,10 +50508,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/17/executor/arguments/workspace",
         "kind": "step_argument",
@@ -50526,10 +50526,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/18/executor/arguments/publication",
         "kind": "step_argument",
@@ -50544,10 +50544,10 @@
         "port": "publication"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/20/executor/arguments/publication",
         "kind": "step_argument",
@@ -50562,10 +50562,10 @@
         "port": "publication"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/20/inputs/publication",
         "kind": "step_input",
@@ -50580,10 +50580,10 @@
         "port": "publication"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/21/executor/arguments/publication",
         "kind": "step_argument",
@@ -51534,10 +51534,10 @@
         "port": "publication"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/11/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -51552,10 +51552,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/12/executor/arguments/workspace",
         "kind": "step_argument",
@@ -51570,10 +51570,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/13/executor/arguments/publication",
         "kind": "step_argument",
@@ -51588,10 +51588,10 @@
         "port": "publication"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/14/inputs/publication",
         "kind": "step_input",
@@ -51606,10 +51606,10 @@
         "port": "publication"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/15/executor/arguments/publication",
         "kind": "step_argument",
@@ -54470,10 +54470,10 @@
         "port": "baseline_regression"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/13/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -54488,10 +54488,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/17/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -54506,10 +54506,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/19/inputs/merge_regression",
         "kind": "step_input",
@@ -54524,10 +54524,10 @@
         "port": "merge_regression"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/19/inputs/source_regression",
         "kind": "step_input",
@@ -54542,10 +54542,10 @@
         "port": "source_regression"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/20/executor/arguments/merge_regression",
         "kind": "step_argument",
@@ -54560,10 +54560,10 @@
         "port": "merge_regression"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/20/executor/arguments/source_regression",
         "kind": "step_argument",
@@ -54578,10 +54578,10 @@
         "port": "source_regression"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/20/inputs/merge_regression",
         "kind": "step_input",
@@ -54596,10 +54596,10 @@
         "port": "merge_regression"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/20/inputs/source_regression",
         "kind": "step_input",
@@ -54614,10 +54614,10 @@
         "port": "source_regression"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/3/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -54632,10 +54632,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/6/inputs/baseline_regression",
         "kind": "step_input",
@@ -54650,10 +54650,10 @@
         "port": "baseline_regression"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/7/inputs/baseline_regression",
         "kind": "step_input",
@@ -55752,30 +55752,30 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/outputs/task_merge_regression",
         "kind": "workflow_output",
         "port": "task_merge_regression"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/outputs/task_regression",
         "kind": "workflow_output",
         "port": "task_regression"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/12/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -55790,10 +55790,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/14/inputs/candidate_regression",
         "kind": "step_input",
@@ -55808,10 +55808,10 @@
         "port": "candidate_regression"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/14/inputs/source_regression",
         "kind": "step_input",
@@ -55826,10 +55826,10 @@
         "port": "source_regression"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/8/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -56246,10 +56246,10 @@
         "port": "remote_ci"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/18/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -56264,10 +56264,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/19/inputs/remote_ci",
         "kind": "step_input",
@@ -56282,10 +56282,10 @@
         "port": "remote_ci"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/20/executor/arguments/remote_ci",
         "kind": "step_argument",
@@ -56300,10 +56300,10 @@
         "port": "remote_ci"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/20/inputs/remote_ci",
         "kind": "step_input",
@@ -56354,10 +56354,10 @@
         "port": "remote_ci"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/13/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -56372,10 +56372,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/14/inputs/remote_ci",
         "kind": "step_input",
@@ -58804,10 +58804,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/1/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -58822,10 +58822,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -58840,10 +58840,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/19/inputs/review",
         "kind": "step_input",
@@ -58858,10 +58858,10 @@
         "port": "review"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/20/executor/arguments/review",
         "kind": "step_argument",
@@ -58876,10 +58876,10 @@
         "port": "review"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/20/inputs/review",
         "kind": "step_input",
@@ -58894,10 +58894,10 @@
         "port": "review"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/5/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -58912,10 +58912,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/7/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -59152,30 +59152,30 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/outputs/task_delivery_review",
         "kind": "workflow_output",
         "port": "task_delivery_review"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/outputs/task_review",
         "kind": "workflow_output",
         "port": "task_review"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/14/inputs/review",
         "kind": "step_input",
@@ -59190,10 +59190,10 @@
         "port": "review"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/14/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -59208,10 +59208,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/7/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -59480,10 +59480,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/14/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -59714,10 +59714,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/9/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -60238,10 +60238,10 @@
         "port": "target"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/15/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -60256,10 +60256,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/16/executor/arguments/target",
         "kind": "step_argument",
@@ -60706,10 +60706,10 @@
         "port": "target"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/10/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -60724,10 +60724,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/11/executor/arguments/target",
         "kind": "step_argument",
@@ -61234,10 +61234,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/8/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -61252,10 +61252,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/9/executor/foreach/source",
         "kind": "step_collection",
@@ -61269,10 +61269,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-platform-improvement-proposal:6",
+        "reference": "software-development.workflow-platform-improvement-proposal:7",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
-        "version": 6,
+        "version": 7,
         "scope": "global",
         "path": "/data/steps/1/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -61793,10 +61793,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/inputs/tasks",
         "kind": "step_input",
@@ -61811,10 +61811,10 @@
         "port": "tasks"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/9/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -62841,10 +62841,10 @@
         "port": "items"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/inputs/plan",
         "kind": "step_input",
@@ -62859,10 +62859,10 @@
         "port": "plan"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/6/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -62877,10 +62877,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/7/inputs/plan",
         "kind": "step_input",
@@ -62895,10 +62895,10 @@
         "port": "plan"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/8/executor/arguments/items",
         "kind": "step_argument",
@@ -63899,20 +63899,20 @@
         "port": "task"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/inputs/item/delivery_ref",
         "kind": "workflow_input",
         "port": "item"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/0/executor/arguments/owner_id",
         "kind": "step_argument",
@@ -63927,10 +63927,10 @@
         "port": "owner_id"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/1/inputs/task",
         "kind": "step_input",
@@ -63945,10 +63945,10 @@
         "port": "task"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/4/inputs/task",
         "kind": "step_input",
@@ -63963,10 +63963,10 @@
         "port": "task"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/7/inputs/task",
         "kind": "step_input",
@@ -63981,20 +63981,20 @@
         "port": "task"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/inputs/item/delivery_ref",
         "kind": "workflow_input",
         "port": "item"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/0/executor/arguments/trial_owner_id",
         "kind": "step_argument",
@@ -64009,10 +64009,10 @@
         "port": "trial_owner_id"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/1/inputs/task",
         "kind": "step_input",
@@ -64893,10 +64893,10 @@
         "port": "task_review"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/inputs/task_delivery_review",
         "kind": "step_input",
@@ -64911,10 +64911,10 @@
         "port": "task_delivery_review"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/inputs/task_review",
         "kind": "step_input",
@@ -64929,10 +64929,10 @@
         "port": "task_review"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/9/outputs/task_delivery_review/delivery_ref",
         "kind": "step_output",
@@ -64947,10 +64947,10 @@
         "port": "task_delivery_review"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/9/outputs/task_review/delivery_ref",
         "kind": "step_output",
@@ -66695,10 +66695,10 @@
         "port": "task_regression"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/inputs/task_green",
         "kind": "step_input",
@@ -66713,10 +66713,10 @@
         "port": "task_green"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/inputs/task_merge_regression",
         "kind": "step_input",
@@ -66731,10 +66731,10 @@
         "port": "task_merge_regression"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/inputs/task_red",
         "kind": "step_input",
@@ -66749,10 +66749,10 @@
         "port": "task_red"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/inputs/task_regression",
         "kind": "step_input",
@@ -66767,10 +66767,10 @@
         "port": "task_regression"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/9/outputs/task_green/delivery_ref",
         "kind": "step_output",
@@ -66785,10 +66785,10 @@
         "port": "task_green"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/9/outputs/task_merge_regression/delivery_ref",
         "kind": "step_output",
@@ -66803,10 +66803,10 @@
         "port": "task_merge_regression"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/9/outputs/task_red/delivery_ref",
         "kind": "step_output",
@@ -66821,10 +66821,10 @@
         "port": "task_red"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/9/outputs/task_regression/delivery_ref",
         "kind": "step_output",
@@ -67981,10 +67981,10 @@
         "port": "test_design"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/1/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -67999,10 +67999,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/2/executor/arguments/interfaces",
         "kind": "step_argument",
@@ -68017,10 +68017,10 @@
         "port": "interfaces"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/3/executor/arguments/recipe",
         "kind": "step_argument",
@@ -68035,10 +68035,10 @@
         "port": "recipe"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/4/inputs/recipe",
         "kind": "step_input",
@@ -68053,10 +68053,10 @@
         "port": "recipe"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/6/executor/arguments/recipe",
         "kind": "step_argument",
@@ -68071,10 +68071,10 @@
         "port": "recipe"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/7/inputs/test_design",
         "kind": "step_input",
@@ -68089,10 +68089,10 @@
         "port": "test_design"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/1/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -68107,10 +68107,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/2/executor/arguments/interfaces",
         "kind": "step_argument",
@@ -68125,10 +68125,10 @@
         "port": "interfaces"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/3/executor/arguments/recipe",
         "kind": "step_argument",
@@ -68279,20 +68279,20 @@
         "port": "request"
       },
       {
-        "reference": "software-development.workflow-platform-improvement-proposal:6",
+        "reference": "software-development.workflow-platform-improvement-proposal:7",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
-        "version": 6,
+        "version": 7,
         "scope": "global",
         "path": "/data/inputs/request/delivery_ref",
         "kind": "workflow_input",
         "port": "request"
       },
       {
-        "reference": "software-development.workflow-platform-improvement-proposal:6",
+        "reference": "software-development.workflow-platform-improvement-proposal:7",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
-        "version": 6,
+        "version": 7,
         "scope": "global",
         "path": "/data/steps/0/inputs/request",
         "kind": "step_input",
@@ -71051,10 +71051,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/10/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -71069,10 +71069,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/11/executor/arguments/diff_base",
         "kind": "step_argument",
@@ -71087,10 +71087,10 @@
         "port": "diff_base"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/11/executor/arguments/workspace",
         "kind": "step_argument",
@@ -71105,10 +71105,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/inputs/baseline",
         "kind": "step_input",
@@ -71123,10 +71123,10 @@
         "port": "baseline"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/2/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -71141,10 +71141,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/3/executor/arguments/workspace",
         "kind": "step_argument",
@@ -71159,10 +71159,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/4/inputs/workspace",
         "kind": "step_input",
@@ -71177,10 +71177,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/5/inputs/workspace",
         "kind": "step_input",
@@ -71195,10 +71195,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/6/inputs/workspace",
         "kind": "step_input",
@@ -71213,10 +71213,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/7/inputs/workspace",
         "kind": "step_input",
@@ -72095,10 +72095,10 @@
         "port": "diff_base"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/0/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -72113,10 +72113,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/1/inputs/workspace",
         "kind": "step_input",
@@ -72131,10 +72131,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/2/executor/arguments/workspace",
         "kind": "step_argument",
@@ -72149,10 +72149,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/5/executor/arguments/diff_base",
         "kind": "step_argument",
@@ -72167,10 +72167,10 @@
         "port": "diff_base"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/0/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -72185,10 +72185,10 @@
         "port": "result"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/1/inputs/workspace",
         "kind": "step_input",
@@ -72203,10 +72203,10 @@
         "port": "workspace"
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/2/executor/arguments/workspace",
         "kind": "step_argument",
@@ -72597,10 +72597,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/orchestrator_role_ref",
         "kind": "reference"
@@ -72696,10 +72696,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/orchestrator_role_ref",
         "kind": "reference"
@@ -82861,10 +82861,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/4/spec_refs/0",
         "kind": "step_spec",
@@ -82878,10 +82878,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/5/spec_refs/0",
         "kind": "step_spec",
@@ -83135,10 +83135,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/12/spec_refs/0",
         "kind": "step_spec",
@@ -83646,10 +83646,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/4/spec_refs/0",
         "kind": "step_spec",
@@ -84629,10 +84629,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/19/spec_refs/0",
         "kind": "step_spec",
@@ -85423,10 +85423,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/0/spec_refs/0",
         "kind": "step_spec",
@@ -85440,10 +85440,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/1/spec_refs/0",
         "kind": "step_spec",
@@ -85867,10 +85867,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/14/spec_refs/0",
         "kind": "step_spec",
@@ -85884,10 +85884,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/7/spec_refs/0",
         "kind": "step_spec",
@@ -86964,10 +86964,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/6/spec_refs/0",
         "kind": "step_spec",
@@ -86981,10 +86981,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-feature-development:42",
+        "reference": "software-development.workflow-feature-development:43",
         "name": "Feature Development",
         "type": "workflow",
-        "version": 42,
+        "version": 43,
         "scope": "global",
         "path": "/data/steps/7/spec_refs/0",
         "kind": "step_spec",
@@ -87561,10 +87561,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-task-development:35",
+        "reference": "software-development.workflow-task-development:36",
         "name": "Task Development",
         "type": "workflow",
-        "version": 35,
+        "version": 36,
         "scope": "global",
         "path": "/data/steps/1/spec_refs/0",
         "kind": "step_spec",
@@ -87578,10 +87578,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-test-method-evaluation:7",
+        "reference": "software-development.workflow-test-method-evaluation:8",
         "name": "隔离验证测试设计方法",
         "type": "workflow",
-        "version": 7,
+        "version": 8,
         "scope": "global",
         "path": "/data/steps/1/spec_refs/0",
         "kind": "step_spec",

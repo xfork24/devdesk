@@ -65,6 +65,27 @@ pub(super) fn prepare(
     }
 }
 
+/// The history a writer compares its work with, where the workspace has one.
+pub(super) fn history(
+    root: &Path,
+    request: &SessionStart,
+    metadata: &Path,
+) -> Result<Option<devdesk_core::WorkspaceHistory>> {
+    let Some(lease) = request.workspace.as_ref().filter(|l| l.exclusive_write) else {
+        return Ok(None);
+    };
+    let FrozenResourceSource::ExtensionWorkspace {
+        extension, payload, ..
+    } = &lease.handle.source
+    else {
+        return Ok(None);
+    };
+    // Removed with the other views of this operation.
+    let parent = metadata.join(format!("view-{}", request.execution.operation_id));
+    private_dir(&parent)?;
+    devdesk_core::workspace_lease_provider(extension)?.workspace_history(root, payload, &parent)
+}
+
 /// Runtime configuration any Harness may ask to hide. The one list both the mountpoints and
 /// the container mounts are checked against.
 pub(crate) fn allowed_protected_paths() -> Vec<String> {

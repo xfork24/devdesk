@@ -42,11 +42,18 @@ PY
   roots=("$DEVDESK_SDK"/devdesk-domain-sdk-*)
   [[ ${#roots[@]} == 1 && -f "${roots[0]}/cli/devdesk-domain.mjs" ]] || { echo "仓库 SDK 不完整" >&2; exit 1; }
   export DEVDESK_SDK="${roots[0]}"
-  if ! "$python" -I -c 'import jsonschema; from referencing import Registry, Resource' 2>/dev/null; then
+  locks=(-r "$DEVDESK_SDK/schema-requirements.txt")
+  libraries='import jsonschema; from referencing import Registry, Resource'
+  # Tests that write and read real files run the document operations, which need more libraries.
+  if grep -rqsF --include='*.mjs' --exclude-dir=node_modules materialDesk .; then
+    locks+=(-r "$DEVDESK_SDK/lib/materials/requirements.txt")
+    libraries+='; import openpyxl, defusedxml, PIL'
+  fi
+  if ! "$python" -I -c "$libraries" 2>/dev/null; then
     "$python" -I -m venv "$scratch/python"
     export DEVDESK_PYTHON="$scratch/python/bin/python3"
     "$DEVDESK_PYTHON" -I -m pip install --quiet --disable-pip-version-check --only-binary=:all: \
-      --require-hashes -r "$DEVDESK_SDK/schema-requirements.txt" >&2
+      --require-hashes "${locks[@]}" >&2
     # Tests that start python3 find the same libraries as in the managed test image.
     export PATH="$scratch/python/bin:$PATH"
   fi

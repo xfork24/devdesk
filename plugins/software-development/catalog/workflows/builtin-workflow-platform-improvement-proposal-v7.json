@@ -1,7 +1,7 @@
 {
   "type": "workflow",
   "identity": "software-development.workflow-platform-improvement-proposal",
-  "revision": 6,
+  "revision": 7,
   "name": "Propose and Register Platform Improvement",
   "scope": "global",
   "data": {
@@ -49,7 +49,7 @@
             "delivery_ref": "software-development.delivery-platform-improvement-proposal:4"
           }
         },
-        "task_instructions": "阅读 request.origin 的真实失败或经验反馈。判明原因、归属层及最小改动范围。如果现有配置或能力已经能处理，不立项：outputs.candidate 只写 diagnosis 和 no_change，no_change 说明用什么处理、实测依据是什么，请求随后自动结案，不需要有人确认。只有缺少必须由人给出的授权或业务决定时，才返回 needs_input，写明要谁决定什么。若确认为平台能力缺口，输出 outputs.candidate，其中 diagnosis 说明已观察的缺口，layer 按最小修复范围选择责任层（L0 通用内核与共享 Web 基础设施，L1 可复用宿主扩展，L2 领域服务与业务规则，L3 自带或外部领域前端），items 只有一个对象，含 title、initial_requirement 及可选 summary。仅对授权范围内的资产立项。需求需列出原行为、预期、兼容要求及验收，并保留回执定位。 验收分两段写明。合入前只列研发沙箱能取到的证据：沙箱有 Node.js 和 Python，没有 Rust 工具链，也不能启动 Host。需要真实 Host 才能看到的调用结果、授权行为和耗时对照列入合入后，由操作员在换版的隔离 Host 上核对，不作为合入条件。修复必须改动 Rust 代码的，在 diagnosis 写明沙箱无法编译和测试。项目固定立项类型、仓库及正式工程流程。 以 request_revision=1、origin.kind=improvement 标记自动立项。只附可公开的材料引用和验收样例。"
+        "task_instructions": "阅读 request.origin 的真实失败或经验反馈。判明原因、归属层及最小改动范围。如果现有配置或能力已经能处理，不立项：outputs.candidate 只写 diagnosis 和 no_change，no_change 说明用什么处理、实测依据是什么，请求随后自动结案，不需要有人确认。origin.in_progress 列出本项目正在处理的平台改进。其中已有同一缺陷的也不再立项，即使归类或提法不同，no_change 写明由哪一条处理以及为什么是同一缺陷。只有缺少必须由人给出的授权或业务决定时，才返回 needs_input，写明要谁决定什么。若确认为平台能力缺口，输出 outputs.candidate，其中 diagnosis 说明已观察的缺口，layer 按最小修复范围选择责任层（L0 通用内核与共享 Web 基础设施，L1 可复用宿主扩展，L2 领域服务与业务规则，L3 自带或外部领域前端），items 只有一个对象，含 title、initial_requirement 及可选 summary。仅对授权范围内的资产立项。需求需列出原行为、预期、兼容要求及验收，并保留回执定位。 验收分两段写明。合入前只列研发沙箱能取到的证据：沙箱有 Node.js 和 Python，没有 Rust 工具链，也不能启动 Host。需要真实 Host 才能看到的调用结果、授权行为和耗时对照列入合入后，由操作员在换版的隔离 Host 上核对，不作为合入条件。修复必须改动 Rust 代码的，在 diagnosis 写明沙箱无法编译和测试。项目固定立项类型、仓库及正式工程流程。 以 request_revision=1、origin.kind=improvement 标记自动立项。只附可公开的材料引用和验收样例。"
       },
       {
         "key": "register",

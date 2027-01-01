@@ -74,6 +74,9 @@ fn context(
         tools: &tool_visibility::derive(provider, p),
         bridged: &[json!({"name":"devdesk_workflow_outputs_read"})],
         workspace,
+        history: workspace
+            .filter(|lease| lease.exclusive_write)
+            .map(|_| "compare with baseline"),
         working_directory: "/work/.",
         sdk,
         private_scratch: None,
@@ -93,6 +96,7 @@ fn the_workspace_statement_follows_the_lease() {
     assert_eq!(read["workspace"]["access"], "read_only");
     assert_eq!(read["workspace"]["version"], "a".repeat(40));
     assert!(read["workspace"]["writable_paths"].is_null());
+    assert!(read["workspace"]["history"].is_null());
 
     let p = permissions(
         HarnessProvider::Pi,
@@ -102,6 +106,7 @@ fn the_workspace_statement_follows_the_lease() {
     let write = context(HarnessProvider::Pi, &p, Some(&lease(true)), Some(&sdk()));
     assert_eq!(write["workspace"]["access"], "write");
     assert_eq!(write["workspace"]["writable_paths"], json!(["src"]));
+    assert_eq!(write["workspace"]["history"], "compare with baseline");
     assert_eq!(write["domain_sdk"]["command"], "devdesk-domain");
 }
 

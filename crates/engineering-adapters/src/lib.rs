@@ -136,6 +136,23 @@ impl WorkspaceLeaseProvider for CliGitWorkspaceViewProvider {
         Ok(PathBuf::from(&view.context.source.worktree))
     }
 
+    fn workspace_history(
+        &self,
+        root: &Path,
+        payload: &Value,
+        metadata_dir: &Path,
+    ) -> Result<Option<WorkspaceHistory>> {
+        let view: FrozenCode = serde_json::from_value(payload.clone()).map_err(storage)?;
+        let directory = metadata_dir.join("history");
+        CliGit::new(root)?.export_history(&view.context, &view.revision, &directory)?;
+        Ok(Some(WorkspaceHistory {
+            leaf: ".git".into(),
+            pointer: format!("gitdir: {WORKSPACE_HISTORY_MOUNT}\n"),
+            directory,
+            guide: "git works read-only in this workspace, for example `git diff baseline` and `git show baseline:<path>`. `baseline` is the source the task started from, HEAD is the workspace as this session received it. Commits, branches and remotes stay with the platform.".into(),
+        }))
+    }
+
     fn repair_relocated(
         &self,
         host: &Path,

@@ -123,7 +123,8 @@ def setup(run):
     case = scenario.settings(run.case)
     client = Client(run)
     policy = run.data / "core/github-publication-policy.json"
-    policy.write_text(json.dumps(scenario.publication_policy(run.repository, run.actor_id), indent=2))
+    kept = json.loads(policy.read_text()) if policy.exists() else None
+    policy.write_text(json.dumps(scenario.publication_policy(run.repository, run.actor_id, kept), indent=2))
     public = Path(KEYS, "publisher.ed25519.pub").read_text().strip()
     done = [attempt("信任发布公钥", lambda: client.call("domain.trust.add", key_id="e2e-local", publisher="DevDesk-E2E", public_key=public))]
     done.extend([attempt(f"启用领域包 {DOMAINS[side]}", lambda side=side: enable(client, side)) for side in ("software", "onboarding")])

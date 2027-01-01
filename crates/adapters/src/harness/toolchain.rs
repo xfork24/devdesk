@@ -58,6 +58,8 @@ fn fixture_modules(root: &Path) -> Result<Vec<TestModule>> {
         "lib/layout.mjs",
         "lib/sdk.mjs",
         "lib/bundle.mjs",
+        "lib/completion-state.mjs",
+        "lib/material-desk.mjs",
         "lib/material-operations.mjs",
         "lib/material-receipts.mjs",
         "lib/receipt-shapes.json",
@@ -227,7 +229,7 @@ mod tests {
         assert!(package_modules(&root, work.path()).unwrap().is_empty());
         fs::create_dir(work.path().join(".devdesk")).unwrap();
         fs::write(work.path().join(".devdesk/template.json"), "{}").unwrap();
-        assert_eq!(package_modules(&root, work.path()).unwrap().len(), 8);
+        assert_eq!(package_modules(&root, work.path()).unwrap().len(), 10);
     }
 
     #[test]
@@ -238,9 +240,9 @@ mod tests {
             .iter()
             .map(|m| m.target.strip_prefix(TEST_SDK).unwrap())
             .collect();
-        assert_eq!(targets.len(), 8);
+        assert_eq!(targets.len(), 10);
         assert_eq!(targets[0], "/testing.mjs");
-        assert_eq!(targets[7], "/schemas/service-acceptance-rules.json");
+        assert_eq!(targets[9], "/schemas/service-acceptance-rules.json");
         assert!(modules.iter().all(|m| m.sha256.len() == 64));
         // What is mounted is enough: the runner loads from these files alone.
         let copy = tempfile::tempdir().unwrap();

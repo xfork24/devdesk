@@ -255,7 +255,7 @@ fn check_feature_delivery(mode: &str) {
             command_id: id(),
             target: Some(project.clone()),
             expected_revision: Some(0),
-            payload: policy,
+            payload: policy.clone(),
         },
         &operator,
     )
@@ -466,6 +466,7 @@ fn check_feature_delivery(mode: &str) {
     assert_eq!(jobs[2]["source"]["step"], "requirements");
     assert_eq!(jobs[2]["inputs"]["feature"], feature(&files));
     assert!(!json!(&*jobs).to_string().contains(&private.material_id));
+    drop(jobs);
     assert_eq!(e.read_material(&original).unwrap(), b"key,title\na,good\n");
     assert_eq!(e.read_material(&first).unwrap(), b"key,title\n,broken\n");
     assert_eq!(e.read_material(&other).unwrap(), b"batch rejected at row 2");
@@ -477,6 +478,65 @@ fn check_feature_delivery(mode: &str) {
         "proposal_output={} registration_receipt={} dispatch=propose,propose,requirements revisions=2,1 refused=forged,duplicate,holdout",
         row["proposal_output"]["output_id"], row["registration_receipt"]["output_id"]
     );
+
+    // A failure that another policy takes is a request of its own. Who proposes for it is told of
+    // the repair under way, and can leave it to that one.
+    cmd(
+        &e,
+        "workflow.cancel",
+        Some(&run),
+        json!({"reason":"run again"}),
+    )
+    .unwrap();
+    for _ in 0..8 {
+        drive_manager(&e);
+        if runtime(&e, &run)["runtime"]["status"] == "cancelled" {
+            break;
+        }
+    }
+    let mut later = policy;
+    later["policy_id"] = json!("second");
+    later["matching"] = json!({"priority":1});
+    e.execute_in_context(
+        "workflow.improvement.configure",
+        Command {
+            command_id: id(),
+            target: Some(project.clone()),
+            expected_revision: Some(0),
+            payload: later,
+        },
+        &operator,
+    )
+    .unwrap();
+    cmd(
+        &e,
+        "workflow.start",
+        Some(&project),
+        json!({"workflow_ref":baseline,"orchestration":{"mode":"rust"}}),
+    )
+    .unwrap();
+    let proposed = || {
+        let state = e.store.snapshot().unwrap();
+        let mut rows = state.governance.iter();
+        let next = rows.find(|row| {
+            row.r#type == "workflow_improvement_request"
+                && row.id != request
+                && row.data["proposal_execution_id"].is_string()
+        })?;
+        let root = next.data["proposal_execution_id"].as_str().unwrap();
+        Some(runtime(&e, root)["runtime"]["inputs"]["request"].clone())
+    };
+    for _ in 0..30 {
+        drive_manager(&e);
+        if proposed().is_some() {
+            break;
+        }
+    }
+    let input = proposed().expect("a second proposal");
+    let under_way = &input["origin"]["in_progress"];
+    assert_eq!(under_way.as_array().unwrap().len(), 1, "{under_way}");
+    assert_eq!(under_way[0]["request_id"], request);
+    assert_eq!(under_way[0]["title"], feature(&files)["title"]);
 }
 
 #[test]
@@ -1167,7 +1227,10 @@ fn a_fault_of_a_business_project_is_repaired_in_the_project_that_holds_the_sourc
     fault("after");
     let rewrite = |finding: &Value, field: &str, value: Value| {
         let key = concurrency::ResourceKey::new("governance", finding.as_str().unwrap());
-        let stored = business.store.read_resources(&[key.clone()]).unwrap();
+        let stored = business
+            .store
+            .read_resources(std::slice::from_ref(&key))
+            .unwrap();
         let mut row = stored[0].value.clone().unwrap();
         row["data"][field] = value;
         row["revision"] = json!(stored[0].revision + 1);

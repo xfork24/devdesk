@@ -66,21 +66,29 @@ test("配套 SDK 校验失败时停止构建，模板升级可同时恢复归档
     assert.deepEqual(readFileSync(path.join(dir, name)), readFileSync(path.join(TEMPLATE_DIR, name)));
 });
 
-test("系统 Python 缺少依赖时，包内测试的 python3 就是脚本准备的解释器", (t) => {
-  const { dir, tmp, env, script } = scaffold(t);
+// A python3 that lacks one library. The environment it creates has everything, and records what was installed.
+function pythonWithout(library, { tmp, env }) {
   const real = execFileSync("python3", ["-c", "import sys; print(sys.executable)"], { env, encoding: "utf8" }).trim();
-  const bin = path.join(tmp, "bin");
+  const bin = path.join(tmp, "bin"), installed = path.join(tmp, "installed");
   mkdirSync(bin);
-  // A system interpreter without jsonschema. The environment it creates has the library already.
   writeFileSync(path.join(bin, "python3"), `#!/bin/sh
 case "$*" in
-  *"import jsonschema"*) exit 1 ;;
+  *"import ${library}"*) exit 1 ;;
   *"-m venv "*) for last; do :; done; mkdir -p "$last/bin"
-    printf '#!/bin/sh\\ncase "$*" in *"-m pip "*) exit 0 ;; esac\\nexec "${real}" "$@"\\n' > "$last/bin/python3"
+    printf '#!/bin/sh\\ncase "$*" in *"-m pip "*) echo "$*" >> "${installed}"; exit 0 ;; esac\\nexec "${real}" "$@"\\n' > "$last/bin/python3"
     chmod +x "$last/bin/python3" ;;
   *) exec "${real}" "$@" ;;
 esac
 `, { mode: 0o755 });
+  return {
+    env: { ...env, PATH: [bin, env.PATH].join(path.delimiter) },
+    locks: () => existsSync(installed) ? [...readFileSync(installed, "utf8").matchAll(/\/sdk\/[^/]+\/(\S+)/g)].map((found) => found[1]) : [],
+  };
+}
+
+test("系统 Python 缺少依赖时，包内测试的 python3 就是脚本准备的解释器", (t) => {
+  const { dir, tmp, env, script } = scaffold(t);
+  const python = pythonWithout("jsonschema", { tmp, env });
   writeFileSync(path.join(dir, "services/echo/tests/python.test.mjs"), `import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
@@ -89,7 +97,24 @@ test("python3", () => {
   execFileSync("python3", ["-c", "import jsonschema"]);
 });
 `);
-  const run = spawnSync(script, ["test"], { cwd: tmp, env: { ...env, PATH: [bin, env.PATH].join(path.delimiter) }, encoding: "utf8" });
+  const run = spawnSync(script, ["test"], { cwd: tmp, env: python.env, encoding: "utf8" });
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.match(run.stdout, /python3/);
+  assert.deepEqual(python.locks(), ["schema-requirements.txt"]);
+});
+
+test("包内测试用到 materialDesk 时，脚本一并准备写读文件的依赖；没有用到就不装", (t) => {
+  const { dir, tmp, env, script } = scaffold(t);
+  const python = pythonWithout("openpyxl", { tmp, env });
+  const test = () => spawnSync(script, ["test"], { cwd: tmp, env: python.env, encoding: "utf8" });
+  let run = test();
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.deepEqual(python.locks(), []);
+  writeFileSync(path.join(dir, "services/echo/tests/file.test.mjs"), `import test from "node:test";
+const { materialDesk } = await import(process.env.DEVDESK_SDK + "/testing.mjs");
+test("workbook", () => { materialDesk(); });
+`);
+  run = test();
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.deepEqual(python.locks(), ["schema-requirements.txt", "lib/materials/requirements.txt"]);
 });

@@ -498,6 +498,59 @@ impl Engine {
         Ok(true)
     }
 
+    /// A turn was cut off and its flow cancelled before anybody asked how the turn ended.
+    /// Nobody asks any more then. An Agent that could start over without a person left
+    /// nothing outside the flow, so its step ends with the flow.
+    pub(crate) fn settle_cut_off_agent(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+        next: &mut StepExecution,
+    ) -> Result<bool> {
+        let (Some(session), Some(turn)) = (next.session_id.as_deref(), next.turn_id.as_deref())
+        else {
+            return Ok(false);
+        };
+        let read = |kind, id| one(self.store.as_ref(), kind, id);
+        let checking = read("workflow_reconciliation_active", &next.id)?;
+        let observed = read("workflow_turn_observation", turn)?;
+        let selected = read("session", session)?;
+        let calls = read("step_platform_calls", &next.id)?;
+        let made = read("step_platform_effects", &next.id)?;
+        let reason = read("turn_status_reason", turn)?;
+        let (None, Some(value), Some(raw)) = (&checking.value, &observed.value, &selected.value)
+        else {
+            return Ok(false);
+        };
+        let session: Session = serde_json::from_value(self.store.restore_runtime_value(raw)?)
+            .map_err(|e| err("storage", e.to_string()))?;
+        // A start that broke for a reason of its own has to prove itself what it did.
+        let ended = value["turn"]["consumed"] == true
+            || end_of_turn(reason.value.as_ref()).is_some_and(|why| why.ends_with(HOST_ENDED));
+        if !ended
+            || !is_original_agent_turn(resources, value)
+            || !stopped_agent_may_start_over(&session, value, &calls, &made)
+            || commit.execution_active(resources)?
+        {
+            return Ok(false);
+        }
+        commit.witness([&checking, &observed, &selected, &calls, &made, &reason].map(version))?;
+        next.status = StepExecutionStatus::Cancelled;
+        next.finished = Some(now());
+        next.reason = "流程已取消。这一步的原执行已停止，没有留下外部操作".into();
+        next.failure = Some(WorkflowFailure {
+            code: INTERRUPTED_AGENT.into(),
+            message: next.reason.clone(),
+            source_ref: turn.into(),
+            kind: ExecutionFailureKind::Technical,
+            effect: ExecutionFailureEffect::NotApplied,
+        });
+        if let Some(context) = next.runtime_context.as_object_mut() {
+            context.remove("reconciliation_request_id");
+        }
+        Ok(true)
+    }
+
     /// A later local proof may settle an unresolved inspection without reissuing its request.
     pub(crate) fn observe_unresolved_agent_failure(
         &self,

@@ -10179,7 +10179,8 @@ fn manager_recovery_counts_started_attempts_across_replacements_and_restart() {
         "Inspect the actual input mapping"
     );
     assert_eq!(continued["recovery"]["status"], "needs_manager");
-    assert_eq!(continued["retry_count"], 2);
+    // A person decided on this attempt: the automatic ones are counted from here.
+    assert_eq!(continued["retry_count"], 0);
     assert_eq!(
         continued["recovery"]["history"][0]["record"]["phase"],
         "manager"
@@ -10210,17 +10211,23 @@ fn manager_recovery_counts_started_attempts_across_replacements_and_restart() {
     )
     .unwrap();
     command(&e, "workflow.step.retry", Some(id), json!({"step":"study"})).unwrap();
-    assert_eq!(readiness(&e)["retry_count"], 2);
+    assert_eq!(readiness(&e)["retry_count"], 0);
     drop(e);
     let mut reopened = engine(dir.path());
     reopened.harness = harness.clone();
+    for action in ["Read the mapping", "Read the contract", "Rebuild the input"] {
+        let mut repair = diagnosis.clone();
+        repair["status"] = json!("self_repair");
+        repair["recovery"]["proposed_action"] = json!(action);
+        harness.responses.lock().unwrap().push(repair);
+    }
     harness.responses.lock().unwrap().push(diagnosis);
-    drive(&reopened, 8);
+    drive(&reopened, 16);
     let exhausted = readiness(&reopened);
     assert_eq!(exhausted["retry_count"], 3);
     assert_eq!(exhausted["recovery"]["status"], "exhausted");
     assert_eq!(exhausted["recovery"]["human_required"], true);
-    assert_eq!(harness.calls.lock().unwrap().len(), 4);
+    assert_eq!(harness.calls.lock().unwrap().len(), 7);
     // Autonomous manager is blocked once started retry attempts reach retry_limit across restart.
     let (_, manager) = open_autonomous_manager(&mut reopened, id);
     let inspected = reopened
@@ -11673,6 +11680,67 @@ fn human_retry_restarts_a_stopped_mixed_tool_agent_once_without_a_second_command
     );
 }
 
+/// Nobody inspects the steps of a cancelled flow. One that was cut off right before must
+/// not hold the flow, and the work it belongs to, for good.
+#[test]
+fn a_cancelled_flow_ends_although_nobody_checked_how_its_agent_was_cut_off() {
+    for called in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut engine = engine(dir.path());
+        engine.harness = Arc::new(RecordingAgent {
+            fail_terminal: true,
+            ..Default::default()
+        });
+        let create = "builtin-tool-entities-create:1";
+        let (role, agent) = research_agent_with_tools(&engine, &[DEFAULT_NATIVE_TOOL_ID, create]);
+        let run = launch(
+            &engine,
+            &role,
+            &agent,
+            json!({"harness_permission_ref":"builtin-permission-harness-full-access:2",
+                "access":{"tool_refs":[create]},
+                "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}}),
+        );
+        drive_platform_fixture(&engine, 8);
+        let before = instance(&engine, &run["id"]);
+        let step = &before["steps"][0];
+        assert_eq!(step["status"], "needs_reconciliation", "{step}");
+        if called {
+            let mut call = devdesk_core::extension_runtime::record(
+                "platform_call",
+                step["id"].as_str().unwrap().into(),
+                Scope::project(before["project_id"].as_str().unwrap()),
+                "entities.create".into(),
+                1,
+                None,
+                json!({"handler":"entities.create","status":"needs_reconciliation","remote_effect":"unknown"}),
+                false,
+            );
+            call.id = id();
+            engine
+                .store
+                .seed_fixture_state(None, &mut |state| {
+                    state.governance.push(call.clone());
+                    Ok(Value::Null)
+                })
+                .unwrap();
+        }
+        command(&engine, "workflow.cancel", run["id"].as_str(), json!({})).unwrap();
+        for _ in 0..4 {
+            control_fixture::evaluate(&engine).unwrap();
+        }
+        let after = instance(&engine, &run["id"]);
+        // What it may have left outside still has to be found out.
+        let wanted = if called {
+            "needs_reconciliation"
+        } else {
+            "cancelled"
+        };
+        assert_eq!(after["steps"][0]["status"], wanted, "{}", after["steps"][0]);
+        assert_eq!(after["status"], wanted);
+    }
+}
+
 #[test]
 fn reconciliation_of_a_failed_agent_requires_proof_of_no_business_effect() {
     let create = Some("builtin-tool-entities-create:1");
@@ -12219,15 +12287,27 @@ fn a_rejection_uses_only_the_budget_of_the_review_that_gave_it() {
     let answer = |approve: bool| json!({"status":"completed","summary":"已核对","outputs":{"report":{"approve":approve,"summary":"结论"}}});
     let write =
         |n: u64| json!({"status":"completed","summary":"已写","outputs":{"doc":{"content":n}}});
+    let repaired = json!({"status":"self_repair","summary":"输入对应关系不明","outputs":{},
+        "recovery":{"diagnosis":"输入映射无法解析","attempted_actions":["核对冻结输入"],
+            "proposed_action":"按实际输入映射重写"}});
     recorder
         .responses
         .lock()
         .unwrap()
-        .extend([write(1), answer(false)]);
+        .extend([repaired, write(1), answer(false)]);
     let run = command(&engine, "workflow.start", project["id"].as_str(),
         json!({"workflow_ref":workflow["id"],"role_agent_bindings":{role["id"].as_str().unwrap():agent["id"]}})).unwrap();
     drive(&engine, 12);
     let root = run["id"].as_str().unwrap().to_owned();
+    let retries = |engine: &Engine| {
+        let view = engine
+            .query("workflow.inspect", &json!({"id":root}), 4)
+            .unwrap();
+        let steps = view["steps"].as_array().unwrap();
+        let author = steps.iter().find(|s| s["step"] == "author").unwrap();
+        author["retry_count"].as_u64().unwrap()
+    };
+    assert_eq!(retries(&engine), 1, "the first round needed a second try");
     let (_, manager) = open_autonomous_manager(&mut engine, &root);
     let send_back = |engine: &mut Engine, policy: &str, review: &str| {
         let current = instance(engine, &run["id"]);
@@ -12284,13 +12364,9 @@ fn a_rejection_uses_only_the_budget_of_the_review_that_gave_it() {
         engine.harness = recorder.clone();
         drive(&engine, 16);
     }
-    // Four delivered rounds are no technical failures: the step keeps all its retries.
-    let view = engine
-        .query("workflow.inspect", &json!({"id":root}), 4)
-        .unwrap();
-    let steps = view["steps"].as_array().unwrap();
-    let author = steps.iter().find(|s| s["step"] == "author").unwrap();
-    assert_eq!(author["retry_count"], 0, "{author}");
+    // Four delivered rounds are no technical failures, and what the first one needed to get
+    // there is settled with it: the step has all its retries.
+    assert_eq!(retries(&engine), 0);
     // The acceptance ran and rejects: only now is its own budget used.
     let receipt = send_back(&mut engine, "remodel", "acceptance");
     assert!(receipt.success, "{:?}", receipt.error);
@@ -16279,6 +16355,13 @@ fn human_driven_technical_retry_bypasses_automatic_retry_budget() {
     let failed_again = instance(&e, &run["id"]);
     assert_eq!(failed_again["steps"][0]["status"], "failed");
     let prev_exec = failed_again["steps"][0]["id"].as_str().unwrap().to_owned();
+    // What a person had done again leaves the automatic retries as they were.
+    let automatic_retries = |e: &Engine| {
+        let header = devdesk_core::extension_runtime::WorkflowHeaderFacts::read(e, &root).unwrap();
+        let resources = header.step(e, "author").unwrap();
+        e.logical_retries(&resources).unwrap().1
+    };
+    assert_eq!(automatic_retries(&e), 0);
     command(
         &e,
         "workflow.step.retry",
@@ -16286,6 +16369,7 @@ fn human_driven_technical_retry_bypasses_automatic_retry_budget() {
         json!({"step": "author", "execution_id": prev_exec, "reason": "人工直接点击技术重试"}),
     )
     .unwrap();
+    assert_eq!(automatic_retries(&e), 0);
     let retried = instance(&e, &run["id"]);
     assert_ne!(retried["steps"][0]["id"], prev_exec);
     assert_eq!(retried["steps"][0]["status"], "queued");

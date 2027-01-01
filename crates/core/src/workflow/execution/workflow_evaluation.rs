@@ -309,12 +309,13 @@ impl Engine {
                     | StepExecutionStatus::Cancelled
             ) {
                 if execution.status == StepExecutionStatus::NeedsReconciliation
-                    && self.observe_unresolved_agent_failure(
+                    && (self.observe_unresolved_agent_failure(
                         &mut commit,
                         resources,
                         &mut next,
                         true,
-                    )?
+                    )? || (cancelled
+                        && self.settle_cut_off_agent(&mut commit, resources, &mut next)?))
                 {
                     commit.step(resources, &mut next)?;
                 } else if !self.reconcile_stopped_test(&mut commit, root, resources)?

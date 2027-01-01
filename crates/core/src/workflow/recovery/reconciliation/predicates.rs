@@ -120,7 +120,7 @@ pub const WORKER_OUT_OF_MEMORY: &str = "worker_out_of_memory";
 pub(crate) const CHECKING_STOP: &str =
     "执行中断，平台正在核对原执行是否已停止。核对完成前不能重试，原输入与回执已保留";
 /// Said of a turn that ended because the Host did. Nobody's work is in question then.
-const HOST_ENDED: &str = "中断原因：平台停机或重启";
+pub(super) const HOST_ENDED: &str = "中断原因：平台停机或重启";
 /// Why the turn ended, for whoever decides what comes next.
 pub(super) fn end_of_turn(reason: Option<&Value>) -> Option<String> {
     let said = reason?["content"].as_str()?;

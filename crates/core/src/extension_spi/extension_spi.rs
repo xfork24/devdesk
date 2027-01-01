@@ -452,6 +452,22 @@ pub trait PlatformExtension: Send + Sync {
 
 /// Multi-slot workspace lease materializer keyed by extension reference
 /// (for example `"sample.workspace/1"` or `"core.workspace/1"`).
+/// Where a container shows the [`WorkspaceHistory`] of its workspace.
+pub const WORKSPACE_HISTORY_MOUNT: &str = "/opt/devdesk/workspace-history";
+
+/// How a writable workspace came to be what it is, for the writer to compare its work with what
+/// the task started from. It is a copy of its own: nothing read back from it, no credential or
+/// remote in it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceHistory {
+    /// The protected path of the workspace that leads to it, and what that path then says.
+    pub leaf: String,
+    pub pointer: String,
+    pub directory: PathBuf,
+    /// What the Agent is told about it.
+    pub guide: String,
+}
+
 pub trait WorkspaceLeaseProvider: Send + Sync {
     /// Extension reference matching `FrozenResourceSource::ExtensionWorkspace.extension`.
     fn extension_id(&self) -> &str;
@@ -472,6 +488,16 @@ pub trait WorkspaceLeaseProvider: Send + Sync {
         lease: &FrozenResourceLease,
         payload: &Value,
     ) -> Result<PathBuf>;
+
+    /// Puts the history of a writable workspace below `metadata_dir`.
+    fn workspace_history(
+        &self,
+        _root: &Path,
+        _payload: &Value,
+        _metadata_dir: &Path,
+    ) -> Result<Option<WorkspaceHistory>> {
+        Ok(None)
+    }
 
     /// Repairs workspace metadata after project storage relocation.
     fn repair_relocated(

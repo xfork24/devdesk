@@ -16,11 +16,9 @@ from zipfile import ZipFile
 
 from p5a_improvement import capture_run, literal, src, tool_step
 from p5a_repository_delivery import Client, ROOT, digest, read, save, source
-from p5c_platform_improvement import ENTITY, NS, PROPOSER, ROLE, WORKFLOW, object_schema, package
+from p5c_platform_improvement import ENTITY, FEEDBACK, NS, PROPOSAL, PROPOSER, ROLE, WORKFLOW, object_schema, package
 
 
-PROPOSAL = "software-development.workflow-platform-improvement-proposal:6"
-FEEDBACK = "software-development.workflow-platform-improvement-feedback:2"
 DELIVERY = NS + ".feedback-closure:1"
 LOCAL_RECEIPT = {"mode": "local_feedback_fixture", "published": False}
 

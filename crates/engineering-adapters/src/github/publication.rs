@@ -27,6 +27,43 @@ enum Mode {
     LocalUnprotected,
 }
 
+impl Policy {
+    fn read(root: &Path) -> Result<Self> {
+        let path = root.join("github-publication-policy.json");
+        reject_symlink(&path).map_err(|_| blocked("发布策略文件不能是符号链接"))?;
+        let bytes = std::fs::read(path).map_err(|_| {
+            blocked("请在 Host 的 core 目录配置 github-publication-policy.json 并登记仓库、目标分支和发布账号 ID")
+        })?;
+        serde_json::from_slice(&bytes)
+            .map_err(|_| blocked("github-publication-policy.json 格式无效，请核对发布策略"))
+    }
+}
+
+/// Whether a project can publish to `repository` at all: to its mainline, and to the
+/// branches of its own features. Publishing asks the same at the end of the work.
+/// `mainline`: `None` while the repository is not connected and the branch is not known.
+pub(crate) fn registered(root: &Path, repository: &str, mainline: Option<&str>) -> Result<()> {
+    let policy = Policy::read(root)?;
+    let has = |wanted: &dyn Fn(&str) -> bool| {
+        policy.targets.iter().any(|target| {
+            target.repository.eq_ignore_ascii_case(repository) && wanted(&target.branch)
+        })
+    };
+    let features = |branch: &str| branch.ends_with("features/*");
+    if !has(&|branch| mainline.map_or(!features(branch), |name| branch == name)) {
+        return Err(blocked(&format!(
+            "发布策略没有登记 {repository} 的{}",
+            mainline.map_or("主干分支".into(), |name| format!("目标分支 {name}"))
+        )));
+    }
+    if !has(&features) {
+        return Err(blocked(&format!(
+            "发布策略没有登记 {repository} 的研发分支 devdesk/features/*"
+        )));
+    }
+    Ok(())
+}
+
 pub(crate) fn actor(row: &Value) -> Option<GitHubActor> {
     let id = row["id"].as_u64().filter(|id| *id > 0)?;
     let login = row["login"].as_str().filter(|login| {
@@ -58,17 +95,11 @@ impl GitHubPullRequests {
         read: impl Fn(&str) -> Result<Value>,
     ) -> Result<(String, Vec<u64>)> {
         Self::validate_repository_branch(repository, branch)?;
-        let path = self
+        let root = self
             .root
             .as_ref()
-            .ok_or_else(|| blocked("指定 GitHub 发布策略前不能写入"))?
-            .join("github-publication-policy.json");
-        reject_symlink(&path).map_err(|_| blocked("发布策略文件不能是符号链接"))?;
-        let bytes = std::fs::read(path).map_err(|_| {
-            blocked("请在 Host 的 core 目录配置 github-publication-policy.json 并登记仓库、目标分支和发布账号 ID")
-        })?;
-        let policy: Policy = serde_json::from_slice(&bytes)
-            .map_err(|_| blocked("github-publication-policy.json 格式无效，请核对发布策略"))?;
+            .ok_or_else(|| blocked("指定 GitHub 发布策略前不能写入"))?;
+        let policy = Policy::read(root)?;
         let feature_branch = DeliveryBranch::is(branch, WorkspaceSlotKind::Primary);
         let has_exact = policy.targets.iter().any(|target| {
             target.repository.eq_ignore_ascii_case(repository) && target.branch == branch
@@ -386,5 +417,36 @@ mod tests {
             *unavailable.pointer_mut(path).unwrap() = value;
             assert!(authorize(unavailable, false, plan()).is_err(), "{path}");
         }
+    }
+
+    #[test]
+    fn a_repository_is_registered_with_its_mainline_and_its_feature_branches() {
+        let dir = tempfile::tempdir().unwrap();
+        let save = |branches: &[&str]| {
+            let targets = branches
+                .iter()
+                .map(|branch| {
+                    json!({"repository":"Owner/Repo","branch":branch,"actor_id":1,
+                        "policy":{"mode":"local_unprotected"}})
+                })
+                .collect::<Vec<_>>();
+            let file = dir.path().join("github-publication-policy.json");
+            std::fs::write(file, json!({"targets":targets}).to_string()).unwrap();
+        };
+        let ask = |repository: &str, mainline| registered(dir.path(), repository, mainline);
+        assert!(ask("owner/repo", None).is_err(), "no policy at all");
+        save(&["main", "devdesk/features/*"]);
+        ask("owner/repo", None).unwrap();
+        ask("owner/repo", Some("main")).unwrap();
+        let other = ask("owner/repo", Some("next")).unwrap_err().message;
+        assert!(other.contains("next"), "{other}");
+        assert!(ask("owner/other", None).is_err());
+        save(&["main"]);
+        assert!(
+            ask("owner/repo", None).is_err(),
+            "features have nowhere to go"
+        );
+        save(&["devdesk/features/*"]);
+        assert!(ask("owner/repo", None).is_err(), "the mainline is missing");
     }
 }

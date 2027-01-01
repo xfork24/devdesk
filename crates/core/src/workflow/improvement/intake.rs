@@ -1545,6 +1545,38 @@ impl Engine {
         Ok(())
     }
 
+    /// What this project is already repairing. Two projects that meet one fault report it on
+    /// their own, and only who reads both can tell.
+    fn repairs_in_progress(&self, but: &str) -> Result<Value> {
+        let mut found = Vec::new();
+        for status in ImprovementStatus::ACTIVE {
+            let tag = json!(status);
+            let tag = tag.as_str().expect("status");
+            let mut after = None;
+            loop {
+                let page = self
+                    .store
+                    .runtime_record_page(REQUEST, tag, after.as_deref())?;
+                for id in page.ids.iter().filter(|id| *id != but) {
+                    let other = restored(self, &one(self.store.as_ref(), "governance", id)?)?;
+                    let work = &other.data["candidate"]["items"][0];
+                    if work["title"].is_string() {
+                        found.push(json!({"request_id":id, "status":tag,
+                            "cause":other.data["origin"]["issue"]["cause"],
+                            "diagnosis":other.data["candidate"]["diagnosis"],
+                            "title":work["title"],
+                            "initial_requirement":work["initial_requirement"]}));
+                    }
+                }
+                after = page.next_after;
+                if after.is_none() {
+                    break;
+                }
+            }
+        }
+        Ok(json!(found))
+    }
+
     fn start_improvement_proposal(
         &self,
         selected: ResourceSnapshot,
@@ -1605,6 +1637,9 @@ impl Engine {
             let (current, _) = self.peer_suggestion(&project, &frozen["link"])?;
             require(current == *frozen, "改进建议的来源或决定已变化")?;
             input["origin"]["peer_observation"] = current["offer"].clone();
+        }
+        if policy.platform.is_some() {
+            input["origin"]["in_progress"] = self.repairs_in_progress(&request.id)?;
         }
         if let Some(grant) = &policy.structure {
             let mut document: WorkflowDefinition = base.decode()?;

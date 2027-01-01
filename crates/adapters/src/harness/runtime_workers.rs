@@ -114,6 +114,8 @@ impl RuntimeWorkers {
                 error.technical_not_applied()
             }
         })?;
+        let workspace_history = workspace::history(&self.root, r, &meta)
+            .map_err(|error| error.technical_not_applied())?;
         let private_rebase = r
             .configured_task
             .as_ref()
@@ -293,6 +295,7 @@ impl RuntimeWorkers {
             tools: &tool_view,
             bridged: &bridged,
             workspace: r.workspace.as_ref(),
+            history: workspace_history.as_ref().map(|h| h.guide.as_str()),
             working_directory: &cwd,
             sdk: domain_sdk.as_ref(),
             private_scratch: scratch_access_note.as_deref(),
@@ -497,6 +500,7 @@ impl RuntimeWorkers {
         };
         let sandbox = DockerSandbox::for_dataset(&root, &self.root)?;
         let specification = ContainerSpec {
+            workspace_history,
             domain_sdk,
             host_gateway: false,
             permissions: binding.permissions.clone(),

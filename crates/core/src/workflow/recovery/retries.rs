@@ -864,6 +864,9 @@ impl Engine {
             Value::Null
         };
         let corrections = rework_corrections(commit);
+        // Automatic retries are counted from here: whoever had it done again decided on it anew.
+        let by_person = manual_technical_retry
+            || commit.is_human_driven_in_root(&root.instance.root_instance_id)?;
         let mut result = None;
         for previous in root
             .instance
@@ -924,6 +927,9 @@ impl Engine {
                         .is_some_and(|v| v["current_started"] == true)
                 ),
             );
+            if by_person {
+                history.refs.insert("by_person".into(), json!(true));
+            }
             history.content_hash = content_digest(&history.refs, &history.data);
             commit.new_record(history, &format!("workflow-history:{}", current.id))?;
             commit.withdraw_superseded_requests(&selected)?;

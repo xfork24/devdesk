@@ -97,17 +97,17 @@
       "specs/builtin-spec-platform-improvement-v1.json"
     ],
     "standard": [
-      "standards/builtin-standard-engineering-delivery-v42.json"
+      "standards/builtin-standard-engineering-delivery-v43.json"
     ],
     "workflow": [
-      "workflows/builtin-workflow-test-method-evaluation-v7.json",
+      "workflows/builtin-workflow-test-method-evaluation-v8.json",
       "workflows/builtin-workflow-test-method-feedback-v3.json",
       "workflows/builtin-workflow-test-method-proposal-v2.json",
       "workflows/builtin-workflow-improvement-proposal-v4.json",
       "workflows/builtin-workflow-improvement-feedback-v4.json",
       "workflows/software-development.repository-preflight-v2.json",
       "workflows/software-development.repository-preflight-v3.json",
-      "workflows/builtin-workflow-platform-improvement-proposal-v6.json",
+      "workflows/builtin-workflow-platform-improvement-proposal-v7.json",
       "workflows/builtin-workflow-platform-improvement-feedback-v2.json",
       "workflows/builtin-workflow-feature-development-v29.json",
       "workflows/builtin-workflow-task-development-v23.json",
@@ -127,7 +127,7 @@
       "workflows/builtin-workflow-task-development-v32.json",
       "workflows/builtin-workflow-task-development-v33.json",
       "workflows/builtin-workflow-task-development-v34.json",
-      "workflows/builtin-workflow-task-development-v35.json",
+      "workflows/builtin-workflow-task-development-v36.json",
       "workflows/builtin-workflow-feature-development-v30.json",
       "workflows/builtin-workflow-feature-development-v31.json",
       "workflows/builtin-workflow-feature-development-v32.json",
@@ -140,7 +140,7 @@
       "workflows/builtin-workflow-feature-development-v39.json",
       "workflows/builtin-workflow-feature-development-v40.json",
       "workflows/builtin-workflow-feature-development-v41.json",
-      "workflows/builtin-workflow-feature-development-v42.json"
+      "workflows/builtin-workflow-feature-development-v43.json"
     ],
     "delivery_type": [
       "deliveries/builtin-delivery-test-method-candidate-v1.json",

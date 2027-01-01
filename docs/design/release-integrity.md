@@ -69,6 +69,6 @@ GitHub Actions 对最终 Host、Web、SDK、领域 ZIP 和 release-record.json �
       ]
     }
 
-devdesk/features/* 只匹配 DevDesk 所用的 UUID 分支，确切条目优先。local_unprotected 只适用于无分支保护和无生效规则的 DevDesk 内部分支或隔离测试目标。若要在本机测试 Host 使用环境或 GitHub CLI，显式设置 DEVDESK_GITHUB_LOCAL_AUTH=environment 或 cli。连接视图会显示回退来源。关键目标使用受保护 PR 路径，旧式确切 lease 仅在显式授权的隔离目标推进。
+devdesk/features/* 只匹配 DevDesk 所用的 UUID 分支，确切条目优先。提交领域接入申请时，预检会核对研发项目要交付的仓库是否登记了主干分支和 devdesk/features/*，没有登记就当场列为缺口。local_unprotected 只适用于无分支保护和无生效规则的 DevDesk 内部分支或隔离测试目标。若要在本机测试 Host 使用环境或 GitHub CLI，显式设置 DEVDESK_GITHUB_LOCAL_AUTH=environment 或 cli。连接视图会显示回退来源。关键目标使用受保护 PR 路径，旧式确切 lease 仅在显式授权的隔离目标推进。
 
 受保护 PR 使用 GitHub 的 head SHA 前置条件，提交前再次读取 base SHA，要求远端严格更新检查，回收后核对实际提交的父链和 tree。GitHub Merge API 只有 head SHA 前置条件。遇到远端在两次读取之间推进的竞态，最终回执校验保留不一致事实并阻止 DevDesk 认领该候选。 [GitHub 生效规则 API](https://docs.github.com/en/rest/repos/rules#get-rules-for-a-branch)

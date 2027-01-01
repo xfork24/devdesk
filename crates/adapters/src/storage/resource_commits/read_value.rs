@@ -354,29 +354,39 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             let (project,instance,node,execution):(String,String,String,String)=serde_json::from_str(&key.id).map_err(storage)?;
             // The current execution is included for reporting. A started
             // attempt moved to history remains the same attempt, even across
-            // a new round or a replacement Agent. One that delivered and was sent
-            // back uses the rework budget of the review instead: nothing technical
-            // failed, and the next failure still has all its retries.
+            // a new round or a replacement Agent, until one delivers. What was sent
+            // back then uses the rework budget of the review instead: the attempts it
+            // took are settled, and the next failure still has all its retries.
             // A turn the provider refused before any output is not an attempt either, nor is one
             // that ended because the Host was stopped: neither says anything about the step.
+            // What a person had done again is their decision. The automatic attempts count from there.
             const REFUSED: &str = "EXISTS (SELECT 1 FROM conversation_events e WHERE e.turn_id=t.id AND e.kind='status'
                 AND CASE WHEN json_valid(e.content) THEN json_extract(e.content,'$.provider_limit.effect')='none'
                     AND json_extract(e.content,'$.provider_limit.kind') IN ('quota','throttled','platform','unreachable')
                   ELSE e.content='host_shutdown_stopped_writer_outcome_unknown' END)";
             let sql = r#"
-                WITH attempts AS (
-                    SELECT data, refs, 0 AS current FROM governance_records
+                WITH history AS (
+                    SELECT rowid AS place, data, refs FROM governance_records
                      WHERE type='workflow_execution_history' AND owner_project=?1
                        AND json_extract(data,'$.workflow_instance_id')=?2
                        AND json_extract(data,'$.node_id')=?3
+                ), repairs AS (
+                    SELECT rowid AS place, data FROM governance_records
+                     WHERE type='workflow_repair_attempt' AND definition_id=?2||':'||?3 AND owner_project=?1
+                ), settled AS (
+                    SELECT coalesce(max(place),0) AS place FROM (
+                        SELECT place FROM history WHERE json_extract(refs,'$.by_person')=1
+                            OR (json_extract(data,'$.status') IN ('completed','awaiting_acceptance')
+                                AND coalesce(json_extract(data,'$.outputs'),'{}')<>'{}')
+                        UNION ALL SELECT place FROM repairs WHERE json_extract(data,'$.by_person')=1)
+                ), attempts AS (
+                    SELECT data, refs, 0 AS current FROM history
+                     WHERE place>(SELECT place FROM settled)
                     UNION ALL
                     SELECT step.value, '{}', 1 FROM governance_records g, json_each(g.data,'$.steps') step
                      WHERE g.id=?2 AND g.owner_project=?1 AND json_extract(step.value,'$.id')=?4
                 ), observed AS (
-                    SELECT json_extract(a.data,'$.id') AS execution_id, current, CASE
-                        WHEN current=0 AND json_extract(a.data,'$.status') IN ('completed','awaiting_acceptance')
-                             AND coalesce(json_extract(a.data,'$.outputs'),'{}')<>'{}' THEN 0
-                        ELSE coalesce(json_extract(a.refs,'$.physically_started'),
+                    SELECT json_extract(a.data,'$.id') AS execution_id, current, coalesce(json_extract(a.refs,'$.physically_started'),
                         CASE WHEN json_extract(a.data,'$.started') IS NULL THEN 0
                              WHEN json_extract(a.data,'$.session_id') IS NOT NULL THEN EXISTS (
                                  SELECT 1 FROM turns t WHERE t.session_id=json_extract(a.data,'$.session_id')
@@ -390,15 +400,15 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
                                         OR json_extract(c.data,'$.status')='succeeded')
                              )
                              ELSE json_extract(a.data,'$.status') IN ('completed','awaiting_acceptance','waiting_confirmation')
-                        END) END AS started
+                        END) AS started
                     FROM attempts a
                 )
                 SELECT coalesce(sum(started),0) + (
-                    SELECT count(*) FROM governance_records repair
+                    SELECT count(*) FROM repairs repair
                     JOIN turns t ON t.session_id=json_extract(repair.data,'$.session_id')
                          AND t.client_message_id=json_extract(repair.data,'$.client_message_id')
-                     WHERE repair.type='workflow_repair_attempt' AND repair.definition_id=?2||':'||?3
-                       AND repair.owner_project=?1 AND json_extract(repair.data,'$.charge_turn')=1 AND t.started IS NOT NULL
+                     WHERE repair.place>(SELECT place FROM settled)
+                       AND json_extract(repair.data,'$.charge_turn')=1 AND t.started IS NOT NULL
                        AND NOT @refused
                 ), coalesce(max(CASE WHEN current=1 THEN started END),0)
                   FROM (SELECT max(current) AS current,max(started) AS started FROM observed GROUP BY execution_id)
