@@ -669,11 +669,27 @@ impl Engine {
                             .failure
                             .as_ref()
                             .is_some_and(|f| f.code == "needs_manager"));
-                require(
-                    (resources.execution.status == StepExecutionStatus::WaitingInput || technical)
-                        && resources.execution.sequence < step.budget.max_turns,
-                    "原步骤不在等待输入或已用尽预算",
-                )?;
+                let waiting = resources.execution.status == StepExecutionStatus::WaitingInput;
+                require(waiting || technical, "原步骤不在等待输入")?;
+                // The budget bounds what runs by itself. Nothing but the answer moves a step
+                // that asked in its last turn, so a person's answer is always taken.
+                if resources.execution.sequence >= step.budget.max_turns {
+                    let answered = waiting
+                        && match context.actor() {
+                            WorkflowActor::Human => true,
+                            WorkflowActor::Controller { .. } => {
+                                !technical && c.payload["decision_ref"].is_string()
+                            }
+                            _ => false,
+                        };
+                    require(
+                        answered,
+                        "原步骤的轮次已用完，只能由人答复。用 workflow.decision.request 请人答复（operation 填 workflow.step.input）",
+                    )?;
+                    if !matches!(context.actor(), WorkflowActor::Human) {
+                        commit.require_signed_request(root)?;
+                    }
+                }
                 require(
                     !commit.execution_active(resources)?,
                     "原执行器或工具调用尚未停止，请稍后重试",

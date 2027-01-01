@@ -86,10 +86,7 @@ impl StepScene<'_> {
 
     pub(crate) fn outlook(&self, execution: &StepExecution) -> Result<StepOutlook> {
         use StepExecutionStatus as Status;
-        if matches!(
-            execution.status,
-            Status::Completed | Status::Skipped | Status::Cancelled
-        ) {
+        if matches!(execution.status, Status::Completed | Status::Skipped) {
             return Ok(StepOutlook::Settled);
         }
         if execution.status == Status::Queued {
@@ -673,7 +670,11 @@ impl StepScene<'_> {
                     offers[1]["why"] =
                         json!("这些来源里没有答案时使用。提交后流程以“需申请人答复”停下");
                 }
-                entries.extend(offers);
+                // The step asked in its last turn: only a person's answer continues it.
+                let out_of_turns = self.document().steps.iter().any(|step| {
+                    step.key == execution.step && execution.sequence >= step.budget.max_turns
+                });
+                entries.extend(offers.into_iter().skip(usize::from(out_of_turns)));
             }
             kind => {
                 let operation = recovery["operation"]
@@ -1018,7 +1019,7 @@ impl StepScene<'_> {
             "human_input",
             "workflow.decision.request",
             execution,
-            "确实只有人能回答时使用",
+            "先用 workflow.execution.inspect 读取本执行和已有材料。确实只有人能回答时使用",
         );
         ask["arguments"] = json!({"instance_id":base["instance_id"],"plan_revision_id":base["plan_revision_id"],
             "expected_revision":base["expected_revision"],"control_version":base["control_version"],

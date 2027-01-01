@@ -914,7 +914,9 @@ impl Engine {
                                             .contains(&failure.code))
                             })
                     }
-                    StepExecutionStatus::WaitingInput => recovery_handoff,
+                    StepExecutionStatus::WaitingInput | StepExecutionStatus::Cancelled => {
+                        recovery_handoff
+                    }
                     StepExecutionStatus::NeedsReconciliation => {
                         recovery_handoff || execution.session_id.is_some()
                     }
@@ -975,13 +977,19 @@ impl Engine {
                     && row.data["recovery_execution_id"] != e.id
                     && !root.instance.paused
                     && !root.instance.cancel_requested
-                    && e.failure
-                        .as_ref()
-                        .is_none_or(|f| f.code != "child_execution_failed")
+                    && ready["recovery"]["kind"] != crate::workflow_readiness::STOPPED_BY_PERSON
+                    && (e.status == StepExecutionStatus::Cancelled
+                        || e.failure
+                            .as_ref()
+                            .is_none_or(|f| f.code != "child_execution_failed"))
                     && (matches!(
                         ready["recovery"]["status"].as_str(),
                         Some("needs_manager" | "in_flight" | "exhausted" | "external_blocked")
-                    ) || ready["source_publication_recovery"]["retry_allowed"] == true)
+                    ) || ready["source_publication_recovery"]["retry_allowed"] == true
+                        // A refusal by the business or the domain: the manager judges it.
+                        || (e.status == StepExecutionStatus::Failed
+                            && ready["recovery"].is_null()
+                            && ready["actions"]["retry"]["allowed"] == true))
                 {
                     drop(advisory);
                     self.handoff_rust_recovery(&selected, &root, &resources, &catalog)?;

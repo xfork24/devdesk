@@ -580,6 +580,7 @@ impl Engine {
                     current.status,
                     StepExecutionStatus::AwaitingAcceptance
                         | StepExecutionStatus::Failed
+                        | StepExecutionStatus::Cancelled
                         | StepExecutionStatus::WaitingInput
                         | StepExecutionStatus::WaitingConfirmation
                         | StepExecutionStatus::NeedsReconciliation
@@ -589,6 +590,10 @@ impl Engine {
                 let step = root.step(self, &current.id)?;
                 let ready = self.native_step_readiness(&root, &step)?;
                 let technical = &ready["recovery"];
+                // Whoever stopped a step knows that it waits for them.
+                if technical["kind"] == crate::workflow_readiness::STOPPED_BY_PERSON {
+                    continue;
+                }
                 let publication = publication(&ready);
                 let refresh = &ready["delivery_refresh"];
                 if technical["status"] == "needs_manager"
@@ -676,7 +681,10 @@ impl Engine {
             {
                 "按失败详情完成外部授权后重试此步骤"
             } else {
-                "查看失败原因并重试此步骤"
+                readiness["recovery"]["guidance"]
+                    .as_str()
+                    .filter(|_| readiness["recovery"]["kind"] == "ended_step")
+                    .unwrap_or("查看失败原因并重试此步骤")
             };
             let mut notice = record(
                 "controller_interaction",

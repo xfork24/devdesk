@@ -8,6 +8,10 @@ use crate::{
     *,
 };
 use WorkflowActionEligibility as Eligibility;
+
+/// The recovery kind of a step a person stopped: it waits for that person, who was not asked.
+pub(crate) const STOPPED_BY_PERSON: &str = "stopped_by_person";
+
 /// A step that may have made the delivered work: it writes files, or its children do.
 fn writes_work(step: &StepDefinition) -> bool {
     !step.access.writable_paths.is_empty() || matches!(step.executor, StepExecutor::Workflow { .. })
@@ -31,6 +35,81 @@ impl Engine {
                 .unwrap_or("delegation_authorization_required"),
             reason,
         )
+    }
+    /// Who moves a failed or stopped step on when no rule above names anybody. The steps behind
+    /// it wait for good, so it is the manager's to restart or a person's to decide, never
+    /// nobody's.
+    fn ended_step_recovery(
+        &self,
+        selected: &mut WorkflowCommit<'_>,
+        resources: &WorkflowResources,
+        step: &StepDefinition,
+        retry: &Eligibility,
+    ) -> Result<Option<Value>> {
+        let execution = &resources.execution;
+        let stopped = execution.status == StepExecutionStatus::Cancelled;
+        if !stopped && execution.status != StepExecutionStatus::Failed {
+            return Ok(None);
+        }
+        // The steps of the child workflow carry what happened and who moves it.
+        if !stopped
+            && matches!(step.executor, StepExecutor::Workflow { .. })
+            && execution
+                .failure
+                .as_ref()
+                .is_some_and(|failure| failure.code == "child_execution_failed")
+        {
+            return Ok(None);
+        }
+        if stopped {
+            let stop = one(self.store.as_ref(), "workflow_stop_source", &execution.id)?;
+            selected.witness([version(&stop)])?;
+            let data = stop.value.as_ref().map(|row| &row["data"]);
+            if data.is_some_and(|data| data["actor"]["kind"] == "human") {
+                let reason = data
+                    .and_then(|data| data["reason"].as_str())
+                    .filter(|reason| !reason.trim().is_empty())
+                    .map_or_else(String::new, |reason| format!("：{reason}"));
+                return Ok(Some(
+                    json!({"status":"external_blocked","kind":STOPPED_BY_PERSON,
+                    "operation":null,"human_required":true,
+                    "reason":format!("人停止了本步骤{reason}"),
+                    "guidance":"停止本步骤的人重试它，或修改计划"}),
+                ));
+            }
+            if retry.allowed {
+                return Ok(Some(json!({"status":"needs_manager","kind":"stopped_step",
+                    "operation":"workflow.step.retry","human_required":false,
+                    "reason":"本步骤已停止，后面的步骤在等它的结果",
+                    "guidance":"仍需要这个结果时重试。不再需要时修改计划"})));
+            }
+        }
+        // A worker that has not let go yet is checked again until it has.
+        if retry.allowed
+            || retry.code == "retry_in_progress"
+            || selected.execution_active(resources)?
+        {
+            return Ok(None);
+        }
+        let exhausted = matches!(
+            retry.code.as_str(),
+            "retry_budget" | "execution_wall_timeout"
+        );
+        // Whether a person's own retry would be taken, whatever ended the automatic ones.
+        let refused = crate::step_sessions::guard_tool_retry(resources, step, true)
+            .err()
+            .map(|error| error.code);
+        Ok(Some(json!({
+            "status":if exhausted {"exhausted"} else {"external_blocked"},
+            "kind":"ended_step","operation":null,"human_required":true,"reason":retry.reason,
+            "guidance":match refused.as_deref() {
+                Some("operation_already_applied") =>
+                    "操作已经生效，不能重试。负责人核对回执后，退回产生输入的步骤重做，或修改计划",
+                Some(_) =>
+                    "参数不变，重试仍会被拒。负责人核对失败原因后，退回产生输入的步骤重做，或修改计划",
+                None => "负责人核对失败原因后重试本步骤，或退回产生输入的步骤重做",
+            }
+        })))
     }
     pub(crate) fn native_step_readiness(
         &self,
@@ -612,6 +691,30 @@ impl Engine {
                     self.workflow_reconciliation_recovery(&mut selected, resources)?;
             }
             result["source_publication_recovery"] = publication;
+        }
+        if common
+            .as_ref()
+            .is_none_or(|blocked| blocked.code == "execution_wall_timeout")
+            && (result["recovery"].is_null() || result["recovery"]["status"] == "blocked")
+            && result["source_publication_recovery"]["pending"] != true
+            && let Some(recovery) =
+                self.ended_step_recovery(&mut selected, resources, step, &actions.retry)?
+        {
+            result["recovery"] = recovery;
+            result["recovery"]["remaining"] =
+                json!(step.budget.retry_limit.saturating_sub(retry_count));
+        }
+        // What a page may offer a person. The same checks run again when they retry.
+        if result["recovery"]["human_required"] == true
+            && matches!(
+                e.status,
+                StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
+            )
+        {
+            result["recovery"]["human_retry"] = json!(
+                external_block_reason.is_none()
+                    && crate::step_sessions::guard_tool_retry(resources, step, true).is_ok()
+            );
         }
         if !result["recovery"].is_null() && result["recovery"].get("history").is_none() {
             let history = self.workflow_repair_history(resources)?;

@@ -103,6 +103,7 @@ impl Frontier {
             StepExecutionStatus::WaitingConfirmation
             | StepExecutionStatus::AwaitingAcceptance
             | StepExecutionStatus::Failed
+            | StepExecutionStatus::Cancelled
             | StepExecutionStatus::WaitingInput
             | StepExecutionStatus::NeedsReconciliation => true,
             _ => false,
@@ -201,6 +202,7 @@ impl Engine {
                     StepExecutionStatus::WaitingConfirmation
                     | StepExecutionStatus::AwaitingAcceptance
                     | StepExecutionStatus::Failed
+                    | StepExecutionStatus::Cancelled
                     | StepExecutionStatus::WaitingInput
                     | StepExecutionStatus::NeedsReconciliation => true,
                     _ => false,

@@ -80,6 +80,7 @@ const approvalStatuses = ["waiting_confirmation", "awaiting_acceptance"];
 // execution. Only a readiness receipt can tell us the remaining allowance.
 function recoveryLabel(recovery: Row) {
   const { kind, remaining, status } = recovery;
+  if (kind === "stopped_by_person") return "由人停止，需要时重试";
   if (status === "external_blocked") {
     return kind === "delegation_authorization"
       ? "等待研发委托授权"
@@ -1036,6 +1037,11 @@ export function WorkflowInstanceView({
                           confirm,
                         })
                       : null;
+                  // Only the platform knows whether a person's retry would be refused.
+                  const retryRefused =
+                    recovery?.human_retry === false ||
+                    (recovery?.status === "external_blocked" &&
+                      recovery.human_retry !== true);
                   const platformMaterial =
                     execution.status === "waiting_input" &&
                     (execution.failure?.code === "platform_material_needed" ||
@@ -1108,7 +1114,8 @@ export function WorkflowInstanceView({
                                   ? cancellationRequested
                                     ? "停止未完成"
                                     : "执行中断"
-                                  : recovery?.status === "external_blocked"
+                                  : recovery?.status === "external_blocked" &&
+                                      recovery.kind !== "stopped_by_person"
                                     ? recovery?.kind ===
                                       "delegation_authorization"
                                       ? "等待研发委托授权"
@@ -1457,13 +1464,13 @@ export function WorkflowInstanceView({
                                   retryPending ||
                                   sourceRework?.pending ||
                                   cancellationRequested ||
-                                  recovery?.status === "external_blocked"
+                                  retryRefused
                                 }
                                 title={
-                                  recovery?.status === "external_blocked"
+                                  retryRefused
                                     ? displayText(
                                         recovery.reason ||
-                                          "请先完成下方外部授权",
+                                          "现在不能重试，原因见下方说明",
                                       )
                                     : undefined
                                 }

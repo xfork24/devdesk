@@ -53,6 +53,8 @@ mod segment_actions;
 mod silent_approval;
 #[path = "support/step_context.rs"]
 mod step_context;
+#[path = "support/step_exits.rs"]
+mod step_exits;
 #[path = "support/superseded_decisions.rs"]
 mod superseded_decisions;
 

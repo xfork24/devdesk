@@ -109,7 +109,7 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
                 SELECT id FROM governance_records WHERE type='controller_tool_call' AND definition_id=?1
                  AND json_extract(data,'$.epoch')=?2 AND json_extract(data,'$.method')='workflow.execution.inspect'
                  AND json_extract(data,'$.status')='succeeded'
-                 AND coalesce(json_extract(data,'$.arguments.instance_id'),json_extract(data,'$.arguments.id'))=?3
+                 AND coalesce(json_extract(data,'$.arguments.instance_id'),json_extract(data,'$.arguments.id'),?3)=?3
                  AND json_extract(data,'$.arguments.execution_id')=?4
                  ORDER BY rowid DESC LIMIT 1
             )"#,&[&controller,&epoch,&instance,&execution])?.into_iter().next())
