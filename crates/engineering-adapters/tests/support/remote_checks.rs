@@ -4,10 +4,12 @@ use devdesk_engineering::{PullRequests, RemoteChecksRequest};
 
 const CANDIDATE: &str = "1111111111111111111111111111111111111111";
 const TARGET: &str = "2222222222222222222222222222222222222222";
+const TREE: &str = "4444444444444444444444444444444444444444";
 
 /// GitHub Actions that end when the test says so, for the commit the test names.
 struct RemoteCi {
     finished_commit: Mutex<Option<String>>,
+    conclusion: &'static str,
     asked: Mutex<Vec<RemoteChecksRequest>>,
 }
 impl PullRequests for RemoteCi {
@@ -23,15 +25,16 @@ impl PullRequests for RemoteCi {
     fn remote_checks(&self, _: &str, request: &RemoteChecksRequest) -> Result<Option<Value>> {
         self.asked.lock().unwrap().push(request.clone());
         Ok(self.finished_commit.lock().unwrap().as_ref().map(|commit| {
-            json!({"repository":request.repository,"commit":commit,"conclusion":"failure",
-                "runs":[{"name":"rust","conclusion":"failure"}]})
+            json!({"repository":request.repository,"commit":commit,"conclusion":self.conclusion,
+                "summary":"1 个工作流","runs":[{"name":"rust","conclusion":self.conclusion}]})
         }))
     }
     fn remote_checks_progress(&self, _: &str) -> Option<Value> {
         Some(json!({"commit":CANDIDATE,"reason":"rust：linux 进行中"}))
     }
 }
-struct WithWorkflows;
+/// A repository with workflows, and the tree of the published head.
+struct WithWorkflows(&'static str);
 impl devdesk_engineering::ports::Git for WithWorkflows {
     fn candidate(&self, _: &RepositoryContext, _: &str, _: &str, _: &str) -> Result<String> {
         panic!("reading CI never makes a candidate")
@@ -42,6 +45,10 @@ impl devdesk_engineering::ports::Git for WithWorkflows {
     fn has_path(&self, _: &RepositoryContext, revision: &str, path: &str) -> Result<bool> {
         assert_eq!(path, ".github/workflows");
         Ok(revision == TARGET)
+    }
+    fn commit_tree(&self, _: &RepositoryContext, revision: &str) -> Result<String> {
+        assert_eq!(revision, CANDIDATE, "only the head needs a look");
+        Ok(self.0.into())
     }
 }
 
@@ -54,14 +61,27 @@ struct Run {
 impl Run {
     /// A workflow of the project that published `CANDIDATE` and now reads its remote CI.
     fn started() -> Self {
+        let run = Self::of(CANDIDATE, TREE, "failure", None);
+        drive(&run.engine, 3);
+        run
+    }
+    /// The same before its first step, for a merge candidate `revision` and a head with the tree `head_tree`.
+    fn of(
+        revision: &str,
+        head_tree: &'static str,
+        conclusion: &'static str,
+        github: Option<Arc<dyn PullRequests>>,
+    ) -> Self {
         let directory = tempfile::tempdir().unwrap();
         let mut engine = engine(directory.path());
         let ci = Arc::new(RemoteCi {
             finished_commit: Mutex::new(None),
+            conclusion,
             asked: Mutex::new(vec![]),
         });
-        devdesk_engineering::set_engine_git(&mut engine, Arc::new(WithWorkflows));
-        devdesk_engineering::set_engine_pull_requests(&mut engine, Some(ci.clone()));
+        devdesk_engineering::set_engine_git(&mut engine, Arc::new(WithWorkflows(head_tree)));
+        let github = github.unwrap_or_else(|| ci.clone());
+        devdesk_engineering::set_engine_pull_requests(&mut engine, Some(github));
         let project = command(
             &engine,
             "project.create",
@@ -73,7 +93,7 @@ impl Run {
             .unwrap()
             .to_owned();
         let publication = json!({"source_revision":"3".repeat(40),"source_branch":"devdesk/work",
-            "target_revision":TARGET,"revision":CANDIDATE,"tree":"4".repeat(40),
+            "target_revision":TARGET,"revision":revision,"tree":TREE,
             "workspace_id":project,"owner_id":project,"operation_id":id(),
             "pull_request":{"repository":"example/devdesk","number":7,
                 "url":"https://github.com/example/devdesk/pull/7","head_branch":"devdesk/work",
@@ -85,6 +105,10 @@ impl Run {
                 "steps":[{"key":"remote_ci","name":"读取远端 CI","stage":"work",
                     "executor":{"type":"tool","tool_ref":"engineering-tool-delivery-checks:1",
                         "arguments":{"publication":{"type":"constant","value":publication}}},
+                    "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}},
+                    {"key":"capture","name":"封存资料","stage":"work",
+                    "executor":{"type":"tool","tool_ref":"builtin-tool-materials-capture:2",
+                        "arguments":{"material":{"type":"constant","value":{"source":"input"}}}},
                     "outputs":{"receipt":{"delivery_ref":"fixture-delivery-object:1"}}}]}),
         );
         let root = command(
@@ -149,7 +173,6 @@ impl Run {
                 Ok(Value::Null)
             })
             .unwrap();
-        drive(&engine, 3);
         Self {
             _directory: directory,
             engine,
@@ -157,11 +180,18 @@ impl Run {
             root,
         }
     }
-    fn step(&self) -> Value {
+    fn inspect(&self) -> Value {
         self.engine
             .query("workflow.inspect", &json!({"id":self.root}), 4)
-            .unwrap()["steps"][0]
-            .clone()
+            .unwrap()
+    }
+    fn step_named(&self, key: &str) -> Value {
+        let view = self.inspect();
+        let mut steps = view["steps"].as_array().unwrap().iter();
+        steps.find(|step| step["step"] == key).unwrap().clone()
+    }
+    fn step(&self) -> Value {
+        self.step_named("remote_ci")
     }
     /// What the workflow page shows about the step.
     fn page(&self) -> Value {
@@ -173,9 +203,9 @@ impl Run {
             .as_object()
             .unwrap()
             .values()
-            .next()
-            .unwrap()
-            .clone()
+            .find(|line| line.get("waiting").is_some())
+            .cloned()
+            .unwrap_or_default()
     }
     fn call(&self) -> Value {
         let state = self.engine.store.snapshot().unwrap();
@@ -222,6 +252,91 @@ fn a_step_waits_for_remote_ci_says_why_and_continues_by_itself() {
     // A red CI is evidence for the reviewers, not a failure of the step that read it.
     assert_eq!(receipt["conclusion"], "failure");
     assert_eq!(receipt["candidate_revision"], CANDIDATE);
+    assert_eq!(receipt["covers_candidate"], true);
+}
+
+#[test]
+fn a_success_of_the_head_does_not_pass_a_candidate_with_a_newer_target() {
+    // The target moved on. The candidate merges both, and GitHub only ran for the head.
+    let (merged, head_tree) = (
+        "6666666666666666666666666666666666666666",
+        "5555555555555555555555555555555555555555",
+    );
+    for (reported, expected) in [
+        ("success", "inconclusive"),
+        ("failure", "failure"),
+        ("none", "none"),
+    ] {
+        let run = Run::of(merged, head_tree, reported, None);
+        *run.ci.finished_commit.lock().unwrap() = Some(CANDIDATE.into());
+        drive(&run.engine, 3);
+        let receipt = run.call()["receipt"].clone();
+        assert_eq!(receipt["conclusion"], expected, "{}", run.call());
+        assert_eq!(receipt["covers_candidate"], false);
+        assert_eq!(receipt["commit"], CANDIDATE);
+        assert_eq!(receipt["commit_tree"], head_tree);
+        assert_eq!(receipt["candidate_revision"], merged);
+        assert_eq!(receipt["candidate_tree"], TREE);
+        // The reader learns which commit was tested without comparing the fields.
+        let summary = receipt["summary"].as_str().unwrap();
+        assert!(
+            summary.contains(CANDIDATE) && summary.contains(merged),
+            "{summary}"
+        );
+    }
+    // The same content in another commit is the same evidence.
+    let run = Run::of(merged, TREE, "success", None);
+    *run.ci.finished_commit.lock().unwrap() = Some(CANDIDATE.into());
+    drive(&run.engine, 3);
+    let receipt = run.call()["receipt"].clone();
+    assert_eq!(receipt["conclusion"], "success");
+    assert_eq!(receipt["covers_candidate"], true);
+}
+
+/// The real GitHub adapter with a `gh` that needs 24 seconds for an answer. Its environment
+/// belongs to a process, so the test runs itself again in one of its own.
+#[test]
+#[cfg(unix)]
+fn a_slow_github_does_not_hold_up_other_platform_calls() {
+    use std::{os::unix::fs::PermissionsExt, time::Instant};
+    const KEY: &str = "DEVDESK_TEST_SLOW_GITHUB";
+    if std::env::var_os(KEY).is_none() {
+        let stub = tempfile::tempdir().unwrap();
+        let gh = stub.path().join("gh");
+        std::fs::write(&gh, "#!/bin/sh\nsleep 24\nexit 1\n").unwrap();
+        std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = std::env::var("PATH").unwrap();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "remote_checks::a_slow_github_does_not_hold_up_other_platform_calls",
+                "--nocapture",
+            ])
+            .env(KEY, "1")
+            .env("PATH", format!("{}:{path}", stub.path().display()))
+            .env("DEVDESK_GITHUB_LOCAL_AUTH", "environment")
+            .env("GH_TOKEN", "fixture")
+            .status()
+            .unwrap();
+        assert!(status.success());
+        return;
+    }
+    let github = Arc::new(devdesk_engineering_adapters::github::GitHubPullRequests::default());
+    let run = Run::of(CANDIDATE, TREE, "success", Some(github));
+    let start = Instant::now();
+    drive(&run.engine, 3);
+    let taken = start.elapsed();
+    assert!(
+        taken.as_secs() < 20,
+        "the scheduler waited for GitHub: {taken:?}"
+    );
+    assert_eq!(
+        run.step_named("capture")["execution"]["status"],
+        "completed"
+    );
+    let reading = run.step();
+    assert_eq!(reading["execution"]["status"], "running", "{}", run.call());
+    assert!(reading["publication"]["waiting"]["reason"].is_string());
 }
 
 #[test]
@@ -238,7 +353,7 @@ fn a_receipt_of_another_commit_is_refused() {
 }
 
 #[test]
-fn a_stopped_workflow_no_longer_waits_for_remote_ci() {
+fn a_workflow_cancelled_while_it_waits_for_remote_ci_ends() {
     let run = Run::started();
     command(
         &run.engine,
@@ -252,7 +367,11 @@ fn a_stopped_workflow_no_longer_waits_for_remote_ci() {
     *run.ci.finished_commit.lock().unwrap() = Some(CANDIDATE.into());
     drive(&run.engine, 2);
     assert_eq!(run.ci.asked.lock().unwrap().len(), asked);
-    assert_ne!(run.call()["status"], "succeeded");
+    assert_eq!(run.call()["status"], "cancelled", "{}", run.call());
+    let ended = instance(&run.engine, &json!(run.root));
+    assert_eq!(ended["status"], "cancelled", "{ended}");
+    assert_eq!(run.step()["execution"]["status"], "cancelled");
+    assert!(run.page().get("waiting").is_none());
 }
 
 #[test]

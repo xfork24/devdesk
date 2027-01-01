@@ -136,10 +136,12 @@ impl GitHubPullRequests {
     /// only when told to. Older ones do not know the option, so it is a second try.
     fn job_log(&self, endpoint: &str) -> Result<Value> {
         const PRINT: &str = "--allow-escape-sequences";
+        // Logs can have hundreds of megabytes. The failure is at the end.
+        const KEPT: usize = 256 * 1024;
         let read = |options: &[&str]| -> Result<crate::process::Output> {
             let mut command = self.api_command()?;
             command.args(options).arg(endpoint);
-            crate::process::capture_command_split(command, Duration::from_secs(25), None)
+            crate::process::capture_command_tail(command, Duration::from_secs(25), KEPT)
         };
         let mut output = read(&[])?;
         if output.code != 0 && String::from_utf8_lossy(&output.stderr).contains(PRINT) {
@@ -148,7 +150,14 @@ impl GitHubPullRequests {
         if output.code != 0 {
             return Err(err("github_unavailable", "GitHub 没有返回作业日志"));
         }
-        Ok(json!(String::from_utf8_lossy(&output.stdout)))
+        let log = String::from_utf8_lossy(&output.stdout);
+        // The first word may be the rest of a credential that is no longer recognisable.
+        let log = match log.split_once(char::is_whitespace) {
+            Some((_, whole)) if output.truncated => whole,
+            None if output.truncated => "",
+            _ => &log,
+        };
+        Ok(json!(log))
     }
 
     fn delivery_api(&self, method: &str, endpoint: &str, input: Option<Value>) -> Result<Value> {

@@ -40,6 +40,37 @@ impl Recording {
         let listing = self.listing("runs?event=workflow_run");
         listing["workflow_runs"].as_array_mut().unwrap()
     }
+    /// The browser acceptance, started one second after the last workflow of this commit ended.
+    fn e2e(&mut self) -> &mut Value {
+        let mut runs = self.follow_ups().iter_mut();
+        runs.find(|run| run["id"] == 53073743990_u64).unwrap()
+    }
+    fn answer(&mut self, path: &str, response: Value) {
+        let responses = self.data["responses"].as_object_mut().unwrap();
+        responses.insert(format!("repos/example/devdesk/actions/{path}"), response);
+    }
+    /// Another run of `name` that was started later for the same commit.
+    fn add_newer_run(&mut self, name: &str, conclusion: &str) {
+        let mut newer = self.run(name).clone();
+        let old = newer["id"].as_u64().unwrap();
+        let runs = self.listing("runs?head_sha=")["workflow_runs"].as_array();
+        let ids = runs.unwrap().iter().filter_map(|run| run["id"].as_u64());
+        let id = ids.max().unwrap() + 1;
+        let mut jobs = self.listing(&format!("runs/{old}/attempts/1/jobs")).clone();
+        for job in jobs["jobs"].as_array_mut().unwrap() {
+            job["run_id"] = json!(id);
+        }
+        self.answer(
+            &format!("runs/{id}/attempts/1/jobs?per_page=100&page=1"),
+            jobs,
+        );
+        newer["id"] = json!(id);
+        newer["conclusion"] = json!(conclusion);
+        let listing = self.listing("runs?head_sha=");
+        let runs = listing["workflow_runs"].as_array_mut().unwrap();
+        runs.push(newer);
+        listing["total_count"] = json!(runs.len());
+    }
     fn follow_ups_end(&mut self, conclusion: &str) {
         for run in self.follow_ups() {
             run["conclusion"] = json!(conclusion);
@@ -96,7 +127,7 @@ fn a_commit_whose_workflows_passed_has_every_run_and_job() {
     assert_eq!(receipt["conclusion"], "success");
     assert_eq!(receipt["runs"].as_array().unwrap().len(), 6);
     let rust = by_name(&receipt["runs"], "workflow", "rust");
-    assert_eq!(rust["jobs"].as_array().unwrap().len(), 3);
+    assert_eq!(rust["jobs"], json!({"total":3,"failed":0}));
     assert_eq!(rust["attempt"], 1);
     assert_eq!(receipt["failed_jobs"], json!([]));
 }
@@ -118,6 +149,122 @@ fn a_failed_follow_up_that_names_no_commit_leaves_the_result_open() {
     let receipt = recording.done();
     assert_eq!(receipt["conclusion"], "success");
     assert_eq!(receipt["unattributed"], json!([]));
+}
+
+#[test]
+fn a_follow_up_that_cannot_belong_to_the_commit_changes_nothing() {
+    let mut recording = Recording::new("success");
+    // Half an hour after everything of this commit had ended: another commit started it.
+    recording.e2e()["created_at"] = json!("2027-01-01T02:42:53Z");
+    let receipt = recording.done();
+    assert_eq!(receipt["conclusion"], "success", "{receipt:#}");
+    assert_eq!(receipt["unattributed"], json!([]));
+    assert_eq!(receipt["totals"]["unattributed"], 0);
+    // The end of any workflow of this commit may have started it, not only of the last one.
+    recording.e2e()["created_at"] = json!("2027-01-01T01:04:55Z");
+    assert_eq!(recording.done()["conclusion"], "inconclusive");
+}
+
+#[test]
+fn a_cancelled_run_does_not_pass_because_a_newer_one_was_skipped() {
+    let mut recording = Recording::new("success");
+    recording.follow_ups_end("success");
+    recording.run("rust")["conclusion"] = json!("cancelled");
+    recording.add_newer_run("rust", "skipped");
+    let receipt = recording.done();
+    assert_eq!(receipt["conclusion"], "inconclusive", "{receipt:#}");
+    // One that decided something takes its place.
+    recording.add_newer_run("rust", "success");
+    assert_eq!(recording.done()["conclusion"], "success");
+}
+
+/// GitHub returns at most 1000 runs of a filtered listing, whatever its total says.
+#[test]
+fn a_listing_that_github_cuts_off_ends_without_a_pass() {
+    let page = |page: usize| {
+        format!(
+            "runs?event=workflow_run&created=%3E%3D2027-01-01T01:01:34Z&per_page=100&page={page}"
+        )
+    };
+    let busy = || {
+        let mut recording = Recording::new("success");
+        recording.follow_ups_end("success");
+        recording.listing("runs?event=workflow_run")["total_count"] = json!(5000);
+        recording
+    };
+    let open = |recording: &Recording| {
+        let receipt = recording.done();
+        assert_eq!(receipt["conclusion"], "inconclusive", "{receipt:#}");
+        let summary = receipt["summary"].as_str().unwrap();
+        assert!(
+            summary.contains("5000") && summary.contains("未核实"),
+            "{summary}"
+        );
+    };
+    let mut recording = busy();
+    recording.answer(&page(2), json!({"total_count":5000,"workflow_runs":[]}));
+    open(&recording);
+    // Ten full pages. The eleventh is not asked for.
+    let mut recording = busy();
+    let run = recording.e2e().clone();
+    for number in 1..=10 {
+        let rows: Vec<_> = (0..100)
+            .map(|row| {
+                let mut run = run.clone();
+                run["id"] = json!(number * 1000 + row);
+                run
+            })
+            .collect();
+        recording.answer(
+            &page(number),
+            json!({"total_count":5000,"workflow_runs":rows}),
+        );
+    }
+    open(&recording);
+}
+
+#[test]
+fn a_receipt_lists_what_matters_and_counts_the_rest() {
+    let mut recording = Recording::new("failure");
+    let jobs = recording.listing("runs/53054766542/attempts/1/jobs");
+    let rows = jobs["jobs"].as_array_mut().unwrap();
+    let broken = rows.iter().find(|job| job["conclusion"] == "failure");
+    let broken = broken.unwrap().clone();
+    rows.resize(60, broken);
+    jobs["total_count"] = json!(60);
+    let own = recording.run("rust")["updated_at"].clone();
+    let follow_up = recording.e2e().clone();
+    let listing = recording.listing("runs?event=workflow_run");
+    let others = (0..40).map(|number| {
+        let mut run = follow_up.clone();
+        run["id"] = json!(number + 1);
+        run["created_at"] = own.clone();
+        run
+    });
+    listing["workflow_runs"] = others.collect();
+    listing["total_count"] = json!(40);
+    let receipt = recording.done();
+    assert_eq!(receipt["conclusion"], "failure");
+    let rows = |key: &str| receipt[key].as_array().unwrap().len();
+    assert_eq!(rows("failed_jobs"), LISTED);
+    assert_eq!(rows("unattributed"), LISTED);
+    assert!(receipt["totals"]["failed_jobs"].as_u64().unwrap() >= 60);
+    assert_eq!(receipt["totals"]["unattributed"], 40);
+    assert_eq!(receipt["totals"]["runs"], 6);
+    assert!(receipt["summary"].as_str().unwrap().contains("40 次"));
+    // The failed ones come first, and a run names no job that passed.
+    assert_eq!(receipt["runs"][0]["conclusion"], "failure");
+    assert!(
+        receipt["runs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|run| run["jobs"]["total"].is_u64())
+    );
+    // Logs are read only for jobs that are listed.
+    let asked = recording.asked.borrow();
+    let logs = asked.iter().filter(|path| path.ends_with("/logs")).count();
+    assert!(logs <= LISTED);
 }
 
 #[test]
@@ -271,6 +418,13 @@ fn a_commit_without_runs_waits_only_when_workflows_can_start() {
     assert!(receipt["summary"].as_str().unwrap().contains("没有工作流"));
 }
 
+/// A reading that has its answer already.
+fn answered(reading: Result<Reading>) -> Reply {
+    let (sender, reply) = mpsc::channel();
+    sender.send(reading).unwrap();
+    reply
+}
+
 #[test]
 fn a_waiting_call_reads_github_once_a_minute_and_survives_a_short_outage() {
     let github = GitHubPullRequests::default();
@@ -279,28 +433,63 @@ fn a_waiting_call_reads_github_once_a_minute_and_survives_a_short_outage() {
     let poll = |seconds: u64, reading: Result<Reading>| {
         github.watch("call", start + Duration::from_secs(seconds), |_| {
             *reads.borrow_mut() += 1;
-            reading
+            answered(reading)
         })
+    };
+    // One poll starts the reading and the next one takes its answer.
+    let read = |seconds: u64, reading: Result<Reading>| {
+        assert_eq!(poll(seconds, reading).unwrap(), None);
+        poll(seconds, Err(err("unexpected", "a second reading")))
     };
     let waiting = || Ok(Reading::Waiting(json!({"reason":"rust"})));
     let outage = || Err(err(UNREADABLE, "offline"));
-    assert_eq!(poll(0, waiting()).unwrap(), None);
-    assert_eq!(poll(59, waiting()).unwrap(), None);
+    assert_eq!(read(0, waiting()).unwrap(), None);
+    assert_eq!(read(59, waiting()).unwrap(), None);
     assert_eq!(*reads.borrow(), 1);
     assert_eq!(github.remote_checks_view("call").unwrap()["reason"], "rust");
-    assert_eq!(poll(60, outage()).unwrap(), None);
+    assert_eq!(read(60, outage()).unwrap(), None);
     let view = github.remote_checks_view("call").unwrap();
     assert!(view["reason"].as_str().unwrap().contains("offline"));
     // It recovers, and a later outage has its own time.
-    assert_eq!(poll(120, waiting()).unwrap(), None);
-    assert_eq!(poll(600, outage()).unwrap(), None);
-    assert_eq!(poll(1199, outage()).unwrap(), None);
-    assert_eq!(poll(1260, outage()).unwrap_err().code, UNREADABLE);
+    assert_eq!(read(120, waiting()).unwrap(), None);
+    assert_eq!(read(600, outage()).unwrap(), None);
+    assert_eq!(read(1199, outage()).unwrap(), None);
+    assert_eq!(read(1260, outage()).unwrap_err().code, UNREADABLE);
     assert!(github.remote_checks_view("call").is_none());
     // Evidence of another commit is refused at once. A finished read ends the wait.
     let foreign = Err(err("remote_ci_mismatch", "foreign"));
-    assert_eq!(poll(2000, foreign).unwrap_err().code, "remote_ci_mismatch");
+    assert_eq!(read(2000, foreign).unwrap_err().code, "remote_ci_mismatch");
     let done = Ok(Reading::Done(json!({"conclusion":"success"})));
-    assert_eq!(poll(2001, done).unwrap().unwrap()["conclusion"], "success");
+    assert_eq!(read(2001, done).unwrap().unwrap()["conclusion"], "success");
     assert!(github.remote_checks_view("call").is_none());
+}
+
+#[test]
+fn a_reading_without_an_answer_holds_up_nothing_and_ends() {
+    let github = GitHubPullRequests::default();
+    let start = Instant::now();
+    let (slow, reply) = mpsc::channel();
+    let poll = |call: &str, seconds: u64, reply: Option<Reply>| {
+        github.watch(call, start + Duration::from_secs(seconds), |_| {
+            reply.expect("one reading at a time")
+        })
+    };
+    assert_eq!(poll("slow", 0, Some(reply)).unwrap(), None);
+    // Another call gets its answer meanwhile.
+    let done = answered(Ok(Reading::Done(json!({"conclusion":"success"}))));
+    assert_eq!(poll("other", 1, Some(done)).unwrap(), None);
+    assert!(poll("other", 2, None).unwrap().is_some());
+    assert_eq!(poll("slow", 300, None).unwrap(), None);
+    let view = github.remote_checks_view("slow").unwrap();
+    assert!(view["reason"].as_str().unwrap().contains("正在读取"));
+    assert_eq!(poll("slow", 600, None).unwrap_err().code, UNREADABLE);
+    assert!(slow.send(Err(err(UNREADABLE, "late"))).is_err());
+    // A reader that died is an outage, and the next minute starts another one.
+    let (dead, reply) = mpsc::channel();
+    drop(dead);
+    assert_eq!(poll("dead", 700, Some(reply)).unwrap(), None);
+    assert_eq!(poll("dead", 701, None).unwrap(), None);
+    let again = answered(Ok(Reading::Done(json!({"conclusion":"none"}))));
+    assert_eq!(poll("dead", 760, Some(again)).unwrap(), None);
+    assert!(poll("dead", 761, None).unwrap().is_some());
 }

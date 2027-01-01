@@ -251,9 +251,11 @@ Feature 与 Task 工作流都声明 `operation_evidence["git.delivery"]`，关�
 
 `publication` 推送候选并开 PR 后，`remote_ci` 步骤用 `engineering-tool-delivery-checks:1` 读取该提交在 GitHub Actions 上的全部工作流与作业结论，与 `merge_regression` 并行。Feature 把回执交给产品验收和人工批准，Task 交给 `delivery_review`。
 
-- **只认确切提交**：运行记录的提交与候选不符时拒绝使用。由 `workflow_run` 触发的后续工作流挂在默认分支下，平台按运行名称里的提交号认领，认不出来的列在 `unattributed`。其中有失败或未结束的，结论最多是 `inconclusive`。本仓库的 `e2e.yml` 为此把提交号写进了 `run-name`。
-- **未结束时等待**：执行详情的 `publication.waiting` 写明在等哪些工作流和作业，全部结束并稳定两分钟后步骤自动完成。暂停流程不影响等待，停止流程后不再读取。
-- **失败是证据，不是步骤失败**：回执的 `conclusion` 可以是 `success`、`failure`、`inconclusive` 或 `none`。失败作业列出失败的步骤和日志末尾，由评审与验收判断影响。同一工作流的几次运行分别计入，较晚的成功不会抵消较早的失败，只有同一次运行的重跑以最后一次尝试为准。在 GitHub 重跑后，按返工策略 `remote_ci` 重新读取。
+- **分清测的是哪个提交**：GitHub 测的是 PR 头提交。平台比较它与合入候选的内容，写入 `covers_candidate`。目标分支已前移时候选是两边合并后的内容，这项为 `false`，结论最多是 `inconclusive`，`summary` 写明实际测的提交，候选以合入候选的回归回执为准。
+- **只认确切提交**：运行记录的提交与 PR 头不符时拒绝使用。由 `workflow_run` 触发的后续工作流挂在默认分支下，平台按运行名称里的提交号认领。认不出来、但在本提交的工作流开始或结束前后两分钟内启动的列在 `unattributed`，其中有失败或未结束的，结论最多是 `inconclusive`。其余的与本提交无关，不列出。本仓库的 `e2e.yml` 为此把提交号写进了 `run-name`。
+- **未结束时等待**：执行详情的 `publication.waiting` 写明在等哪些工作流和作业，全部结束并稳定两分钟后步骤自动完成。读取在后台进行，GitHub 变慢不影响其他流程，连续十分钟读不到时步骤报错并可重试。暂停流程不影响等待，停止流程后不再读取。
+- **失败是证据，不是步骤失败**：回执的 `conclusion` 可以是 `success`、`failure`、`inconclusive` 或 `none`。失败作业列出失败的步骤和日志末尾，由评审与验收判断影响。同一工作流的几次运行分别计入，较晚的成功不会抵消较早的失败，只有同一次运行的重跑以最后一次尝试为准。被取消的运行只让位给更新且有结果的运行。在 GitHub 重跑后，按返工策略 `remote_ci` 重新读取。
+- **回执有上限**：运行、失败作业和 `unattributed` 各最多列 20 条，失败的在前，`totals` 是总数。GitHub 的过滤查询最多返回 1000 条，没有读到的部分按未核实处理，结论最多是 `inconclusive`。
 - **只读**：平台不触发、重跑或取消作业。令牌只在 Host 内使用，日志按外部不可信内容处理并限制大小。
 
 ### 子流程成果的保留判断
