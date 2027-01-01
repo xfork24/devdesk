@@ -322,3 +322,34 @@ fn delegated_review_material_stays_with_the_source() {
     }
     validate(&ticket(), &entry()).unwrap();
 }
+
+/// The analyst asked the delegating side for "the text of R1 to C4": the ids
+/// travelled, and what they stand for was only in the reviewer's handbook.
+#[test]
+fn every_review_id_reaches_the_implementing_side_with_what_it_stands_for() {
+    let mut t = ticket();
+    t["source_basis"]["acceptance_criteria"]["review_ids"] = json!(["R1", "R9", "C1", "T1", "A1"]);
+    t["source_basis"]["acceptance_criteria"]["verification"] = json!({"kind":"service","service":"demo.delivery","version":1,
+        "business_id":"x","cases":[{"kind":"positive","input":{},"expected":{}}]});
+    let mut projected = t["request"]["data"].clone();
+    feature(&t, &entry(), &mut projected).unwrap();
+    let instructions = projected["implementation_context"]["instructions"]
+        .as_str()
+        .unwrap();
+    let facts: Value = serde_json::from_str(instructions.lines().last().unwrap()).unwrap();
+    let meanings = &facts["review_id_meanings"];
+    for (id, part) in [
+        ("R1", "包标识"),
+        ("R9", "公开用例"),
+        ("C1", "verification.cases 的第 1 条（positive）"),
+        ("T1", "required_cases"),
+        ("A1", "addenda"),
+    ] {
+        assert!(
+            meanings[id]
+                .as_str()
+                .is_some_and(|text| text.contains(part)),
+            "{id}: {meanings}"
+        );
+    }
+}

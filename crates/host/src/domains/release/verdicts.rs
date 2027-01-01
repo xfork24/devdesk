@@ -43,6 +43,47 @@ pub(in crate::domains) fn implementer_ids(criteria: &Value, addenda: &[Value]) -
     wanted
 }
 
+/// What each of `review_ids` stands for, so a role that never reads the rule
+/// table (the analyst, the manager) finds the text an id points to. The rules
+/// come from the registry, cases and kinds point into the same criteria.
+pub(in crate::domains) fn meanings(criteria: &Value) -> Value {
+    let text = |id: &str| -> Option<String> {
+        let row = super::rules::rule_row(id);
+        if row.is_object() {
+            let part = |key: &str| row[key].as_str().unwrap_or_default();
+            return Some(format!(
+                "{}。不通过的情形：{}",
+                part("title"),
+                part("reason")
+            ));
+        }
+        let n = id.get(1..)?.parse::<u64>().ok()?;
+        match id.get(..1)? {
+            "C" => {
+                let case =
+                    &criteria["verification"]["cases"][usize::try_from(n).ok()?.checked_sub(1)?];
+                Some(format!(
+                    "公开用例，正文是 verification.cases 的第 {n} 条（{}）",
+                    case["kind"].as_str()?
+                ))
+            }
+            "T" => Some(format!(
+                "必测类别，正文是 required_cases 里 id 为 {id} 的一条"
+            )),
+            "A" => Some(format!("附录，正文是 addenda 里 version 为 {n} 的一条")),
+            _ => None,
+        }
+    };
+    criteria["review_ids"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter_map(|id| Some((id.to_owned(), json!(text(id)?))))
+        .collect::<serde_json::Map<_, _>>()
+        .into()
+}
+
 /// The wanted ids a review gives no verdict on.
 pub(in crate::domains) fn uncovered(wanted: &[String], review: &Value) -> Vec<String> {
     let rows = review["criteria"].as_array();
