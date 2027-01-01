@@ -84,7 +84,8 @@ fn all_seen() -> Value {
 
 fn one_left() -> Value {
     json!([{"id":"B1","verdict":"passed","evidence":"用例 1"},
-        {"id":"B2","verdict":"not_reviewed","evidence":"缺正式申请人的确认记录"}])
+        {"id":"B2","verdict":"not_reviewed","evidence":"缺正式申请人的确认记录",
+            "defer":{"reason":"条款写明由申请人确认","first_order_check":"核对申请人的确认时间"}}])
 }
 
 fn report(resolved: Option<Value>) -> Value {
@@ -114,7 +115,8 @@ fn an_item_left_open_at_h2_blocks_the_hand_over_until_it_is_answered() {
     let view = status(&scene);
     assert_eq!(
         view["acceptance"]["accepted_open"],
-        json!([{"id":"B2","text":"由申请人确认","evidence":"缺正式申请人的确认记录","checked_by":"handover"}])
+        json!([{"id":"B2","text":"由申请人确认","evidence":"缺正式申请人的确认记录",
+            "first_order_check":"核对申请人的确认时间","checked_by":"handover"}])
     );
     assert!(platform(&scene).is_none(), "someone has to answer B2");
     let answer = |id: &str| json!({"id":id,"conclusion":"已由申请人确认","evidence":"首单回执"});

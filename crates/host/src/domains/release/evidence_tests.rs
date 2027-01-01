@@ -446,10 +446,36 @@ fn the_examiner_cites_every_receipt_and_answers_only_what_is_open() {
     }
     // What nothing recorded shows is said, not hidden and not a refusal.
     let mut partly = report.clone();
+    let defer = json!({"reason":"条款写明由申请人确认","first_order_check":"核对申请人的确认时间"});
     partly["opinions"][1]["verdict"] = json!("not_reviewed");
+    partly["opinions"][1]["defer"] = defer.clone();
     check_opinions(&partly, &candidate).unwrap();
+    // What waits for the first order says why and what is checked then.
+    for bad in [
+        Value::Null,
+        json!("等首单"),
+        json!({"reason":" ","first_order_check":"核对确认"}),
+        json!({"reason":"条款写明由申请人确认"}),
+    ] {
+        let mut wrong = partly.clone();
+        wrong["opinions"][1]["defer"] = bad;
+        let error = check_opinions(&wrong, &candidate).unwrap_err();
+        assert!(
+            error.message.starts_with("[E10]")
+                && error.message.contains("B2")
+                && error.message.contains("defer"),
+            "{}",
+            error.message
+        );
+    }
+    let mut both = report.clone();
+    both["opinions"][1]["defer"] = defer.clone();
+    let error = check_opinions(&both, &candidate).unwrap_err();
+    assert!(error.message.starts_with("[E10]") && error.message.contains("B2"));
     partly["opinions"][0]["verdict"] = json!("not_reviewed");
-    assert!(check_opinions(&partly, &candidate).is_err());
+    partly["opinions"][0]["defer"] = defer;
+    let error = check_opinions(&partly, &candidate).unwrap_err();
+    assert!(error.message.contains("没有一项得到确认"));
     // A candidate from before the list existed keeps the earlier report.
     check_opinions(&json!({}), &json!({})).unwrap();
 }

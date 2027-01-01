@@ -1,0 +1,147 @@
+{
+  "type": "delivery_type",
+  "identity": "domain-onboarding.trial_acceptance",
+  "revision": 5,
+  "scope": "global",
+  "name": "Isolated Trial & Independent Business Acceptance",
+  "spec_refs": [
+    "domain-onboarding.spec.trial_acceptance:5"
+  ],
+  "data": {
+    "format": "json",
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "archive_sha256",
+        "checks",
+        "passed",
+        "sample_sha256",
+        "summary",
+        "build_id",
+        "receipts",
+        "opinions"
+      ],
+      "properties": {
+        "archive_sha256": {
+          "type": "string"
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "给审批人看的核对说明，每条一句"
+        },
+        "passed": {
+          "type": "boolean",
+          "enum": [
+            true
+          ]
+        },
+        "sample_sha256": {
+          "type": "string"
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "build_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "receipts": {
+          "type": "array",
+          "description": "所依据的平台回执，照抄 candidate.evidence.receipts 的全部 id",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "opinions": {
+          "type": "array",
+          "description": "对 candidate.evidence.open 的每一项各写一条，不评价回执已经判定的内容",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "verdict",
+              "evidence"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "verdict": {
+                "type": "string",
+                "enum": [
+                  "passed",
+                  "failed",
+                  "not_reviewed"
+                ],
+                "description": "not_reviewed 只用于已签条款表明须到正式首单才能看到的事项，或没有依据可查的 D 编号建议，且必须带 defer"
+              },
+              "evidence": {
+                "type": "string",
+                "minLength": 1
+              },
+              "defer": {
+                "type": "object",
+                "description": "只在 not_reviewed 时填写",
+                "additionalProperties": false,
+                "required": [
+                  "reason",
+                  "first_order_check"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "description": "为什么只有正式首单才能看到"
+                  },
+                  "first_order_check": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "\\S",
+                    "description": "首单核对什么，交接时按它逐项收口（E12）"
+                  }
+                }
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "verdict": {
+                      "const": "not_reviewed"
+                    }
+                  },
+                  "required": [
+                    "verdict"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "defer"
+                  ]
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "defer"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

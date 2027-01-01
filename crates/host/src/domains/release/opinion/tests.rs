@@ -178,12 +178,15 @@ fn the_examiner_answers_every_open_item_including_what_the_product_role_left() {
     assert_eq!(passed["conclusion"], "accept");
     // Nothing recorded shows it yet: the one who signs reads it, and the
     // hand-over still looks at it.
-    let later = judged(json!([first, {"id":"D1","verdict":"not_reviewed","evidence":"没有首单"}]));
+    let later = judged(
+        json!([first, {"id":"D1","verdict":"not_reviewed","evidence":"没有首单",
+        "defer":{"reason":"只在正式取件时出现","first_order_check":"核对正式文件的换行"}}]),
+    );
     assert_eq!(later["conclusion"], "accept");
     assert_eq!(later["criteria"][1]["verdict"], "not_reviewed");
     assert_eq!(
         later["deferred"][0],
-        json!({"item":"D1：没有首单","owner_step":"handover"})
+        json!({"item":"D1：没有首单。首单核对：核对正式文件的换行","owner_step":"handover"})
     );
     let unseen = |id: &str| json!({"id":id,"verdict":"not_reviewed","evidence":"没有记录"});
     assert_eq!(

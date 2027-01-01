@@ -437,9 +437,9 @@
       "group": "evidence",
       "title": "验收意见的范围",
       "field": "trial_acceptance.receipts、trial_acceptance.opinions",
-      "reason": "没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见",
+      "reason": "没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见，或 not_reviewed 没有写明为什么只能等首单、首单核对什么",
       "owner": "接入 acceptance",
-      "fix": "receipts 原样列出 candidate.evidence.receipts 的全部 id；opinions 对 candidate.evidence.open 的每个 id 各写一条 {id, verdict, evidence}（当前阶段无法观察的事项写 not_reviewed 并注明核对人）；存在 failed 时不得提交",
+      "fix": "receipts 原样列出 candidate.evidence.receipts 的全部 id；opinions 对 candidate.evidence.open 的每个 id 各写一条 {id, verdict, evidence}；只有已签条款表明须到正式首单才能看到的事项，以及没有依据可查的 D 编号建议，才写 not_reviewed，并带 defer {reason, first_order_check}，分别写依赖理由和首单核对内容，其他结论不带 defer；试装能取证却缺证或证据不符的按 failed，用 needs_manager 写明签署项、缺失或不符的证据、补证责任岗、退回步骤和复验要求；存在 failed 时不得提交",
       "checked_by": "release/evidence.rs"
     },
     {

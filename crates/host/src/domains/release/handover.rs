@@ -48,6 +48,9 @@ pub(super) fn unreviewed(
         .map(|opinion| {
             let mut item = json!({"id":opinion["id"],"text":stated(&opinion["id"]),
                 "evidence":opinion["evidence"],"checked_by":step(steps).map(|s| &s.key)});
+            if let Some(check) = opinion["defer"]["first_order_check"].as_str() {
+                item["first_order_check"] = json!(check);
+            }
             // The implementing side's advice is no signed criterion, and this step may have
             // no evidence about it at all.
             if opinion["id"]

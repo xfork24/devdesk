@@ -182,9 +182,12 @@ pub(super) fn opinions(
                 if !evidence.trim().is_empty() && later.is_some() =>
             {
                 found.row(id, title, "not_reviewed", vec![evidence.to_owned()]);
+                let check = answer
+                    .and_then(|a| a["defer"]["first_order_check"].as_str())
+                    .map_or_else(String::new, |check| format!("。首单核对：{check}"));
                 found
                     .deferred
-                    .push(json!({"item":format!("{id}：{evidence}"),
+                    .push(json!({"item":format!("{id}：{evidence}{check}"),
                     "owner_step":later.unwrap_or_default()}));
                 unseen.push(id);
             }
