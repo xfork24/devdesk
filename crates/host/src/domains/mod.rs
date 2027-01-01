@@ -22,6 +22,28 @@ pub(super) struct ProjectReader {
     pub store: Arc<dyn devdesk_core::ProjectStore>,
 }
 
+/// The image of exactly this Harness in exactly this sandbox. A project may select a sandbox of its
+/// own, and the image of the default one cannot stand in for it.
+fn prepared_for(
+    installations: Vec<devdesk_domain::RuntimeInstallation>,
+    provider: devdesk_domain::HarnessProvider,
+    recipe: &str,
+) -> devdesk_domain::Result<devdesk_domain::RuntimeInstallation> {
+    installations
+        .into_iter()
+        .find(|i| {
+            i.key.provider == provider
+                && i.key.os == "linux"
+                && devdesk_adapters::permissions::installation_recipe(i) == recipe
+        })
+        .ok_or_else(|| {
+            err(
+                "runtime_image_unavailable",
+                "请先准备项目所选运行环境的镜像",
+            )
+        })
+}
+
 impl DomainReader for ProjectReader {
     fn check_background_session(
         &self,
@@ -47,23 +69,9 @@ impl DomainReader for ProjectReader {
             None
         };
         resources.credential_reference(provider, connection.as_ref(), state)?;
-        let installed = resources
-            .installations()?
-            .into_iter()
-            .find(|i| {
-                i.key.provider == provider
-                    && i.key.os == "linux"
-                    && harness
-                        .recipe_digest
-                        .as_ref()
-                        .is_none_or(|r| *r == resources.installation_recipe(i))
-            })
-            .ok_or_else(|| {
-                err(
-                    "runtime_image_unavailable",
-                    "请先准备项目所选运行环境的镜像",
-                )
-            })?;
+        let sandbox = state.configuration(&lock.sandbox.binding.target.revision_id)?;
+        let recipe = resources.compose_recipe(h, sandbox)?.recipe_digest();
+        let installed = prepared_for(resources.installations()?, provider, &recipe)?;
         let installation = resources.ensure_runtime(provider, Some(&installed.id))?;
         resources.validate_installation(&installation)?;
         resources.verify_permissions(state, lock, &installation)
@@ -1907,6 +1915,9 @@ mod tests;
 #[cfg(test)]
 #[path = "tests.rs"]
 pub(crate) mod multi_domain_tests;
+
+#[cfg(test)]
+mod prepared_image_tests;
 
 #[cfg(test)]
 mod report_dispatch_tests;
