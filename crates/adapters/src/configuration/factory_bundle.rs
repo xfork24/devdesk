@@ -74,6 +74,13 @@ pub fn packaged_runtime(provider: HarnessProvider) -> Result<ExecutionRecipe> {
             (format!("{}:{}", source.identity, source.revision) == selected).then_some(source)
         })
         .ok_or_else(|| err("configuration_required", "默认 Sandbox 未发布"))?;
+    packaged_runtime_in(provider, sandbox)
+}
+/// The same harness in a sandbox that an extension ships.
+pub fn packaged_runtime_in(
+    provider: HarnessProvider,
+    sandbox: SourceDefinition,
+) -> Result<ExecutionRecipe> {
     compose_execution_recipe(&packaged_harness(provider)?, &sandbox.into_record()?)
 }
 

@@ -10,7 +10,9 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -62,15 +64,16 @@ def main():
     }}
     env = os.environ.copy()
     built = []
+    crates = None
 
     def save():
         (reports / 'native-acceptance.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
 
-    def run(name, command):
+    def run(name, command, extra=()):
         print(f'Running {name}', flush=True)
         log = reports / f'{name}.log'
         with log.open('w') as stream:
-            result = subprocess.run(command, cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT)
+            result = subprocess.run(command, cwd=ROOT, env={**env, **dict(extra)}, stdout=stream, stderr=subprocess.STDOUT)
         report['steps'].append({'name': name, 'exit_code': result.returncode, 'log': str(log)})
         save()
         if result.returncode:
@@ -99,8 +102,11 @@ def main():
         pi_image = json.loads((pi_reports / 'runtime.json').read_text())['artifact']['image_id']
         report['images']['DEVDESK_TEST_PI_IMAGE'] = inspect(pi_image)
         if args.prepare:
-            recipes = json.loads(run('recipes', ['cargo', 'run', '--quiet', '--locked', '-p', 'devdesk-adapters', '--example', 'export_runtime_recipes']))
-            for provider in ['codex', 'dsh']:
+            rust = max((ROOT / 'kernel/engineering/sandboxes').glob('engineering-sandbox-docker-rust-v*.json'),
+                       key=lambda path: json.loads(path.read_text())['revision'])
+            recipes = json.loads(run('recipes', ['cargo', 'run', '--quiet', '--locked', '-p', 'devdesk-adapters',
+                                                 '--example', 'export_runtime_recipes', '--', f'rust={rust}']))
+            for provider in ['codex', 'dsh', 'rust']:
                 resource = recipes[provider]
                 tag = f'devdesk/native-acceptance:{provider}'
                 if resource.get('image'):
@@ -117,6 +123,11 @@ def main():
                         built.append(tag)
                         image_id = inspect(tag)
                 env[f'DEVDESK_TEST_{provider.upper()}_IMAGE'] = image_id
+            # The Rust sandbox has no network: its crates come from a local registry.
+            # They are large and not part of the report.
+            crates = tempfile.mkdtemp(prefix='devdesk-native-crates-')
+            crates_digest = run('cargo-cache', [
+                sys.executable, 'scripts/dev/prepare-cargo-cache.py', crates, 'Cargo.lock']).split()[-1]
             run('project-test-image', ['python3', 'tests/entrypoints/prepare_project_test_runtime.py'])
             env['DEVDESK_ACCEPTANCE_NODE_IMAGE'] = inspect(
                 env.get('DEVDESK_TEST_PROJECT_IMAGE', 'devdesk/project-tests:1'))
@@ -143,7 +154,11 @@ def main():
             expected = len(tests)
             report['tests'][suite] = tests
             report['expected_tests'] += expected
-            output = run(suite, [*command, '--test-threads=1'])
+            prepared = {} if suite != 'command_tests' or not crates else {
+                'DEVDESK_PREPARED_DEPENDENCY_CACHE': crates,
+                'DEVDESK_PREPARED_DEPENDENCY_CACHE_SHA256': crates_digest,
+            }
+            output = run(suite, [*command, '--test-threads=1'], prepared)
             if not re.search(rf'test result: ok\. {expected} passed; 0 failed; 0 ignored;', output):
                 raise RuntimeError(f'{suite} did not execute the expected {expected} external tests')
         if source_fingerprint() != report['source']['inputs_sha256']:
@@ -156,6 +171,8 @@ def main():
             for tag in built:
                 subprocess.run(['docker', 'image', 'rm', tag], cwd=ROOT)
             subprocess.run(['python3', 'tests/entrypoints/prepare_project_test_runtime.py', '--remove'], cwd=ROOT)
+            if crates:
+                shutil.rmtree(crates, ignore_errors=True)
         report['finished'] = time.time()
         save()
         print(reports / 'native-acceptance.json', flush=True)

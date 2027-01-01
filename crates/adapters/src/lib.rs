@@ -85,7 +85,7 @@ mod conversation_reads;
 mod conversation_sources;
 #[path = "configuration/factory_bundle.rs"]
 mod factory_bundle;
-pub use factory_bundle::packaged_runtime;
+pub use factory_bundle::{packaged_runtime, packaged_runtime_in};
 #[path = "lifecycle/feature_cache.rs"]
 mod feature_cache;
 #[path = "lifecycle/feature_pack/mod.rs"]

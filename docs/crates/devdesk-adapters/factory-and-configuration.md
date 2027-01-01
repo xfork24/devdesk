@@ -12,8 +12,8 @@
 
 - **[factory_bundle.rs](../../../crates/adapters/src/configuration/factory_bundle.rs)**：
   - `initialize()`：解析 `TEMPLATE_FILES` 并初始化进程级核心出厂配置集合；
-  - `packaged_harness`、`packaged_runtime`、`packaged_permission_presets`：读取内嵌的 7 种 Harness 配方与权限预设。
-- **[examples/export_runtime_recipes.rs](../../../crates/adapters/examples/export_runtime_recipes.rs)**：用同一套编译器导出当前出厂运行配方，供原生验收脚本使用。
+  - `packaged_harness`、`packaged_runtime`、`packaged_permission_presets`：读取内嵌的 7 种 Harness 配方与权限预设；`packaged_runtime_in` 把配方换到指定的 Sandbox，例如工程扩展提供的 Rust Sandbox。
+- **[examples/export_runtime_recipes.rs](../../../crates/adapters/examples/export_runtime_recipes.rs)**：用同一套编译器导出当前出厂运行配方，供原生验收脚本使用。参数 `名称=文件` 追加扩展自带的 Sandbox。
 
 ## 3. `GlobalStore` 与配置目录缓存
 
