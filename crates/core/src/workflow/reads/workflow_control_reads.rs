@@ -41,6 +41,8 @@ impl Engine {
                 return self.native_root_outputs(&project, &root, p);
             }
             let id = text(p, "execution_id")?;
+            let member = self.execution_member(&project, &root, instance, &id)?;
+            let instance = member.as_str();
             let current = one(
                 self.store.as_ref(),
                 "workflow_step",
@@ -105,6 +107,30 @@ impl Engine {
             Ok(out)
         })())
     }
+    /// The workflow of an execution under the same root. A manager names an execution that a step
+    /// or a report cites, and often does not know which subtask ran it.
+    fn execution_member(
+        &self,
+        project: &str,
+        root: &str,
+        named: &str,
+        execution: &str,
+    ) -> Result<Id> {
+        let (owner, _) = self.execution_owner(execution)?;
+        let Some(owner) = owner else {
+            return Ok(named.into());
+        };
+        if owner != named {
+            let run = one(self.store.as_ref(), "workflow_run_authority", &owner)?;
+            require(
+                run.value
+                    .as_ref()
+                    .is_some_and(|r| r["root_instance_id"] == root && r["project_id"] == project),
+                "执行属于另一个根流程，本流程不能读取",
+            )?;
+        }
+        Ok(owner)
+    }
     pub(crate) fn publication_read_progress(
         &self,
         project: &str,
@@ -159,7 +185,7 @@ impl Engine {
             out.push(raw);
         }
         Ok(
-            json!({"outputs":out,"material_transfer":{"tool":"workflow.step.input","input":"When the receiver is waiting_input, forward one returned input_ref verbatim as workflow.step.input's input string. This grants read access to that exact source field; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. For additional sources, forward each exact reference when the receiver next requests input. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed."}}),
+            json!({"outputs":out,"material_transfer":{"tool":"workflow.step.input","input":"When the receiver is waiting_input, forward the returned input_ref verbatim as workflow.step.input's input string. Several sources go in one reply, one input_ref per line and nothing else. This grants read access to those exact source fields; previously granted references remain readable for the same execution. Copying IDs or input_ref strings into prose, constant JSON, or a list of step inputs does not grant source access. The source may belong to any workflow of the same root, never to another root. Existing platform evidence is not a Human answer or approval. Decide separately whether Human judgment is needed; an explicit decision.request remains a Human request and is never automatically bypassed."}}),
         )
     }
 }

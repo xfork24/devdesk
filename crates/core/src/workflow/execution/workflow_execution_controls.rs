@@ -5,6 +5,7 @@ use crate::{
     governance::record,
     platform_facts::{one, restored},
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
+    workflow_material_inputs::MaterialInput,
     workflow_resources::{WorkflowResources, version},
     *,
 };
@@ -737,8 +738,8 @@ impl Engine {
                         .is_some_and(|failure| failure.code == "platform_material_needed")
                 {
                     require(
-                        commit.material_input.is_some(),
-                        "此问题需要转交确切存在的平台材料：先 workflow.outputs.read，再用返回的 input_ref 原样转交；核实后没有这份材料时，用 workflow.decision.request 请人补充",
+                        !commit.material_inputs.is_empty(),
+                        "此问题需要转交确切存在的平台材料：先 workflow.outputs.read，再用返回的 input_ref 原样转交，多份材料每行一个；核实后没有这份材料时，用 workflow.decision.request 请人补充",
                     )?;
                 }
                 let (wait_reads, wait_changes) =
@@ -752,7 +753,7 @@ impl Engine {
                 // Only a formal approval of this exact controller proposal is
                 // evidence for the review. Private replies and repairs stay local.
                 if !technical
-                    && commit.material_input.is_none()
+                    && commit.material_inputs.is_empty()
                     && matches!(context.actor(), WorkflowActor::Controller { .. })
                     && let Some(reference) = c.payload["decision_ref"].as_str()
                 {
@@ -799,35 +800,35 @@ impl Engine {
                     next.finished = None;
                     next.reason.clear();
                 }
-                let input = if let Some(reference) = commit.material_input.clone() {
-                    commit.grant_material_input(resources, &next, &reference)?;
+                let input = if !commit.material_inputs.is_empty() {
+                    let references = commit.material_inputs.clone();
+                    for reference in &references {
+                        commit.grant_material_input(resources, &next, reference)?;
+                    }
                     let reader = resources.instance.plan.definitions.values().any(|r| {
                         r.r#type == "tool"
                             && r.data["qualified_name"] == "workflow.outputs.read"
                             && step.access.tool_refs.contains(&r.id)
                     });
                     if reader {
-                        reference.rendered()
+                        MaterialInput::rendered(&references, None).to_string()
                     } else {
-                        let (_, value, reads) = self.workflow_material_source(
-                            &resources.instance.project_id,
-                            &resources.instance.root_instance_id,
-                            &reference.source_id,
-                            &reference.pointer,
-                        )?;
-                        commit.witness(reads.versions().iter().cloned())?;
+                        let mut values = Vec::with_capacity(references.len());
+                        for reference in &references {
+                            let (_, value, reads) = self.workflow_material_source(
+                                &resources.instance.project_id,
+                                &resources.instance.root_instance_id,
+                                &reference.source_id,
+                                &reference.pointer,
+                            )?;
+                            commit.witness(reads.versions().iter().cloned())?;
+                            values.push(value);
+                        }
                         require(
-                            value.to_string().len() <= 32768,
+                            values.iter().map(|v| v.to_string().len()).sum::<usize>() <= 32768,
                             "大材料需要原步骤已授权的 workflow.outputs.read 完整读取能力",
                         )?;
-                        let mut rendered: Value =
-                            serde_json::from_str(&reference.rendered()).unwrap();
-                        rendered["value"] = value;
-                        rendered["complete"] = json!(true);
-                        rendered["instructions"] = json!(
-                            "Existing platform evidence is included verbatim. This is not a Human answer or approval; preserve the original task and Human gates."
-                        );
-                        rendered.to_string()
+                        MaterialInput::rendered(&references, Some(&values)).to_string()
                     }
                 } else if output_repair {
                     json!({"origin":"technical_recovery",
@@ -845,7 +846,7 @@ impl Engine {
                 } else {
                     require(
                         matches!(context.actor(), WorkflowActor::Human)
-                            && commit.material_input.is_none()
+                            && commit.material_inputs.is_empty()
                             && !technical,
                         "文件补件仅适用于等待业务答复的步骤",
                     )?;
@@ -1025,10 +1026,11 @@ impl Engine {
             result["dispatch_required"] = json!(!schedule);
             result["dispatch_operation"] = json!("workflow.step.dispatch");
         }
-        if let Some(reference) = &commit.material_input {
+        if !commit.material_inputs.is_empty() {
             result["input_origin"] = json!("platform_material");
             result["human_decision_required"] = json!(false);
-            result["material_input_ref"] = json!(reference.reference());
+            result["material_input_ref"] =
+                json!(MaterialInput::references(&commit.material_inputs));
         }
         commit.finish(fingerprint, result)
     }

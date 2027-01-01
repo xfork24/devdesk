@@ -428,20 +428,11 @@ impl Engine {
                     serde_json::from_str(&text(&facts.record.data["command"]["payload"], "input")?)
                         .map_err(|e| err("storage", e.to_string()))?;
                 let supplemental = task["supplemental_input"].as_str();
-                if let Some(reference) = supplemental
-                    .and_then(|input| serde_json::from_str::<Value>(input).ok())
-                    .filter(|value| {
-                        value["kind"] == "platform_material"
-                            && value["read_tool"] == "workflow.outputs.read"
-                    })
-                    .and_then(|value| {
-                        Some(crate::workflow_material_inputs::MaterialInput {
-                            source_id: value["source_id"].as_str()?.into(),
-                            pointer: value["pointer"].as_str()?.into(),
-                            value_digest: value["value_digest"].as_str()?.into(),
-                        })
-                    })
-                {
+                let references = supplemental.map_or_else(
+                    Vec::new,
+                    crate::workflow_material_inputs::MaterialInput::from_rendered,
+                );
+                for reference in references {
                     if old.plan_revision_id != execution.plan_revision_id
                         || old.contract_digest != execution.contract_digest
                         || old.input_digest != execution.input_digest

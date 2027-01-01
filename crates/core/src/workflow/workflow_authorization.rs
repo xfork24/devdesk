@@ -7,7 +7,7 @@ use crate::{
     *,
 };
 /// The three inputs a manager may give a step itself, and the way to a person's answer.
-const HUMAN_INPUT_REQUIRED: &str = "需要人类判断的问题必须由人类回答；已有平台材料请先 workflow.outputs.read，再使用返回的 input_ref 原样转交，无需人工确认。本次 input 是普通文本，请改用其中一种：1. 转交材料：input 只写 outputs[].input_ref 的整个字符串，不加说明文字；2. 纠正做法（步骤处于 waiting_input）：input 以 devdesk-repair: 开头，写明依据和应采取的做法；3. 只有人能回答：先用 workflow.decision.request 请求，operation 填 workflow.step.input，批准后用相同参数加 decision_ref 再调用本工具";
+const HUMAN_INPUT_REQUIRED: &str = "需要人类判断的问题必须由人类回答；已有平台材料请先 workflow.outputs.read，再使用返回的 input_ref 原样转交，无需人工确认。本次 input 是普通文本，请改用其中一种：1. 转交材料：input 只写 outputs[].input_ref 的整个字符串，多份材料每行一个，不加说明文字；2. 纠正做法（步骤处于 waiting_input）：input 以 devdesk-repair: 开头，写明依据和应采取的做法；3. 只有人能回答：先用 workflow.decision.request 请求，operation 填 workflow.step.input，批准后用相同参数加 decision_ref 再调用本工具";
 
 impl WorkflowCommit<'_> {
     /// 引用驳回结论追加一轮已声明的修复，等于对已合入的工作返工：步骤和门禁照抄原计划，
@@ -67,7 +67,7 @@ impl WorkflowCommit<'_> {
                 human_input = self.relays_human_input(root)?;
             }
             if !human_input && !manager_diagnosis {
-                self.material_input = self.resolve_material_input(root, &input)?;
+                self.material_inputs = self.resolve_material_inputs(root, &input)?;
             }
         }
         let actor = self.context.actor();
@@ -100,7 +100,7 @@ impl WorkflowCommit<'_> {
             .is_some_and(|v| v["governed"] == true)
         {
             if method == "workflow.step.input"
-                && self.material_input.is_none()
+                && self.material_inputs.is_empty()
                 && !human_input
                 && !manager_diagnosis
             {
@@ -213,7 +213,7 @@ impl WorkflowCommit<'_> {
                 };
                 controller.policy.permits(operation)?;
                 if controller.policy.human_operations.contains(operation)
-                    && self.material_input.is_none()
+                    && self.material_inputs.is_empty()
                 {
                     self.require_signed_request(root)?;
                 }

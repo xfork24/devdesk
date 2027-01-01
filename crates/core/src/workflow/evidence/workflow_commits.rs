@@ -176,7 +176,7 @@ impl WorkflowHeaderFacts {
     }
 }
 pub struct WorkflowCommit<'a> {
-    pub material_input: Option<crate::workflow_material_inputs::MaterialInput>,
+    pub material_inputs: Vec<crate::workflow_material_inputs::MaterialInput>,
     pub review_repair_history: Option<Value>,
     /// Policy and operator evidence bound by a review-only preview.
     pub review_supplement: Option<(String, Vec<Value>)>,
@@ -206,7 +206,7 @@ impl<'a> WorkflowCommit<'a> {
     ) -> Result<Self> {
         context.require_scope(engine.store.project_id().as_deref())?;
         Ok(Self {
-            material_input: None,
+            material_inputs: vec![],
             review_repair_history: None,
             review_supplement: None,
             rework_policy: None,

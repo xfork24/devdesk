@@ -28,7 +28,7 @@ impl WorkflowCommit<'_> {
         };
         let run = &root.instance.root_instance_id;
         if resources.execution.status != StepExecutionStatus::WaitingInput
-            || self.material_input.is_some()
+            || !self.material_inputs.is_empty()
             || self.command.payload["decision_ref"].is_string()
             || !self.engine.silent_run(run)?
         {

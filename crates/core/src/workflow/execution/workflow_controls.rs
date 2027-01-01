@@ -914,8 +914,8 @@ impl Engine {
             commit.witness([version(&reviewed)])?;
             require(
                 commit
-                    .resolve_material_input(root, &text(arguments, "input")?)?
-                    .is_none(),
+                    .resolve_material_inputs(root, &text(arguments, "input")?)?
+                    .is_empty(),
                 "已读到的原始平台材料应直接转交，不需要人类签署",
             )?;
             require(

@@ -546,8 +546,7 @@ impl StepScene<'_> {
             entry["kind"] = json!("new_fact");
             entry["optional"] = json!(true);
             entry["why"] = json!("只在取得新材料后使用，说明文字不算新依据");
-            entry["fill"] =
-                json!({"input":"workflow.outputs.read 对新材料返回的 input_ref，原样填入"});
+            entry["fill"] = json!({"input":"workflow.outputs.read 对新材料返回的 input_ref，原样填入，多份材料每行一个"});
         }
         if recovery["status"] == "external_blocked"
             && let Some(entry) = entries.first_mut()
@@ -661,7 +660,7 @@ impl StepScene<'_> {
                     "workflow.step.input",
                     resources,
                     "岗位需要一份平台已有的材料",
-                    json!({"input":"先用 workflow.outputs.read 读到该材料，再把返回的 input_ref 原样填入。没有这份材料时改用 workflow.decision.request 请人补充"}),
+                    json!({"input":"先用 workflow.outputs.read 读到岗位点名的材料，同一根流程内其他子任务的产物也可以。再把返回的 input_ref 原样填入，多份材料一次交齐，每行一个。没有这份材料时改用 workflow.decision.request 请人补充"}),
                 ));
             }
             "input_review" => {
