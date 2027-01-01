@@ -57,6 +57,15 @@ test("an empty pnpm version segment still selects pnpm", () => {
   assert.deepEqual(result.configuration.regression.command.argv, ["pnpm", "test"]);
 });
 
+test("a Rust repository is tested with Cargo unless it already has Node tests", () => {
+  const rust = (paths) => discoverTests(input({ "Cargo.toml": "[workspace]" }, ["tests/value.rs", ...paths]));
+  const only = rust(["src/lib.rs"]);
+  assert.equal(only.configuration.independent_runner, "cargo_test");
+  assert.deepEqual(only.configuration.regression.command.argv, ["cargo", "test", "--workspace"]);
+  assert.ok(only.notes[0].includes("engineering-sandbox-docker-rust"), only.notes[0]);
+  assert.equal(rust(["web/a.test.mjs"]).configuration.independent_runner, "node_test");
+});
+
 test("a declared tests.json outranks a pnpm package.json", () => {
   const result = discoverTests(input({
     "package.json": JSON.stringify({ packageManager: "pnpm@9.12.3", scripts: { test: "node --test" } }),

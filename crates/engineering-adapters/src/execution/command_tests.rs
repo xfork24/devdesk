@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const NODE_REPORTER_DIGEST: &str =
     "c4c8b9854e5c6e4b933420a7d80b0343476077ca3add3a7325df4937080baf36";
 const PROJECT_REPORTER_DIGEST: &str =
-    "b23a572baa156ad6e79d84de7ae74f57ea35d43a04cfc73af37819780cabedd6";
+    "a7424eaf004cb85d7c884d82183c7c22c89e64375d0ceacd49ceae4762abdce6";
 
 // The executor regression embeds frozen reporter fixtures; packages supply their own.
 #[cfg(any(feature = "test-fixtures", test))]
@@ -246,7 +246,7 @@ impl CommandTests {
                 credential_directory: None,
                 domain_sdk: None,
                 host_gateway: false,
-                permissions: Some(isolated_test_permissions()),
+                permissions: Some(recipe.permissions()),
                 purpose: ContainerPurpose::Tests,
                 project_id: r.code.as_ref().unwrap().project.clone(),
                 session_id: r
@@ -420,7 +420,7 @@ impl CommandTests {
         result["container_id"] = json!(receipt.id);
         result["image_digest"] = json!(receipt.image);
         result["recipe"] = json!(recipe);
-        result["permissions"] = json!(isolated_test_permissions());
+        result["permissions"] = json!(recipe.permissions());
         result["counts"] = counts;
         result["report"] = json!(log);
         result["report_sha256"] = json!(format!("{:x}", Sha256::digest(log.as_bytes())));

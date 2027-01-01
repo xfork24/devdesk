@@ -255,6 +255,51 @@ fn a_sandbox_can_pin_python_packages_for_agent_tools() {
     }
 }
 
+#[test]
+fn the_rust_sandbox_adds_a_pinned_toolchain_to_the_common_image() {
+    let directory = tempfile::tempdir().unwrap();
+    let engine = engine(directory.path(), false);
+    let state = engine.store.snapshot().unwrap();
+    let harness = state
+        .configuration("builtin-harness-codex-managed:2")
+        .unwrap()
+        .clone();
+    let recipe = |sandbox: &ConfigurationRecord| compose_execution_recipe(&harness, sandbox);
+    let common = recipe(state.configuration("builtin-sandbox-docker:4").unwrap()).unwrap();
+    assert!(!common.files[0].content.contains("rustup"));
+    let mut sandbox = state
+        .configuration("builtin-sandbox-docker:4")
+        .unwrap()
+        .clone();
+    let record: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../kernel/engineering/sandboxes/engineering-sandbox-docker-rust-v1.json"
+    ))
+    .unwrap();
+    sandbox.data = record["data"].clone();
+    let rust = recipe(&sandbox).unwrap();
+    let (common, rust) = (&common.files[0].content, &rust.files[0].content);
+    // The common layers come first, so the larger image shares them.
+    let shared = common.split("USER 1000:1000").next().unwrap();
+    assert!(rust.starts_with(shared), "{rust}");
+    let pinned = include_str!("../../../rust-toolchain.toml");
+    let channel = sandbox.data["build"]["rust"]["toolchain"].as_str().unwrap();
+    assert!(pinned.contains(&format!("channel = \"{channel}\"")));
+    for part in [
+        channel,
+        "rustfmt",
+        "clippy",
+        "/.cargo/config.toml",
+        "local-registry",
+    ] {
+        assert!(rust.contains(part), "{part}: {rust}");
+    }
+    for invalid in ["stable", "1.99", "1.99.1 --force", ""] {
+        let mut changed = sandbox.clone();
+        changed.data["build"]["rust"]["toolchain"] = json!(invalid);
+        assert!(recipe(&changed).is_err(), "{invalid}");
+    }
+}
+
 /// OpenCode fetches ripgrep on its first search, which a sandbox without a way
 /// out can never do: every search of a whole run failed. The image carries it.
 #[test]

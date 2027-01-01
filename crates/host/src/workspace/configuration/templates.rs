@@ -416,6 +416,7 @@ impl Workspace {
                 )?;
                 changed = true;
             }
+            crate::domains::permit_extension_sandboxes(&engine)?;
         }
         Ok(changed)
     }
@@ -1566,6 +1567,56 @@ mod tests {
             engine.ensure_project_configuration().unwrap()["id"],
             selected["id"]
         );
+    }
+
+    #[cfg(feature = "builtin-engineering")]
+    #[test]
+    fn a_project_may_select_a_sandbox_of_its_extensions_before_and_after_a_reset() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = workspace(dir.path());
+        w.install_software_domain();
+        let project = create(&w, "Project");
+        let sandbox_is_permitted = || {
+            let engine = w.project_engine(Some(&project)).unwrap();
+            let state = engine.store.snapshot().unwrap();
+            let defaults = current_template_defaults(&state).unwrap();
+            let selection = ExecutionPermissionSelection {
+                sandbox_ref: "engineering-sandbox-docker-rust:1".into(),
+                harness: PermissionSelection::FollowTarget,
+                sandbox: PermissionSelection::FollowTarget,
+            };
+            let harness = defaults["harness_ref"].as_str().unwrap();
+            resolve_permission_lock(&state, harness, &selection).unwrap();
+        };
+        sandbox_is_permitted();
+        let role = json!({"name":"Edited","data":{"instructions":"override","visibility":{"kind":"global"}}});
+        write(
+            &w,
+            "role.revise",
+            Some(&default_role_id("analyst")),
+            role,
+            None,
+        )
+        .unwrap();
+        let catalog = w.dispatch("query.template_catalog", json!({})).unwrap();
+        let domain = &catalog["domains"][0]["id"];
+        let preview = w
+            .dispatch(
+                "query.template_reset_preview",
+                json!({"target_domain_id":domain}),
+            )
+            .unwrap();
+        let reset = w
+            .dispatch(
+                "configuration.templates.reset",
+                json!({"command_id":id(),"payload":{"target_domain_id":domain,
+                    "expected_catalog_generation":preview["generation"],
+                    "catalog_fingerprint":preview["catalog_fingerprint"],
+                    "bundle_hash":preview["bundle_hash"]}}),
+            )
+            .unwrap();
+        assert_eq!(reset["changed"], true);
+        sandbox_is_permitted();
     }
 
     #[cfg(feature = "builtin-engineering")]

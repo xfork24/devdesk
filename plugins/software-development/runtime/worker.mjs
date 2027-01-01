@@ -86,10 +86,12 @@ export function discoverTests({ revision, files, paths, matches }) {
   }
   if (files["Cargo.toml"] !== undefined) {
     result.configuration.language = "Rust";
+    // A project has one independent runner. Where Node tests exist already, they stay the choice.
+    if (!paths.some((path) => /\.test\.[cm]?[jt]s$/.test(path))) result.configuration.independent_runner = "cargo_test";
     if (matches.rust_tests || files["Cargo.toml"].includes("[[test]]")
       || paths.some((path) => path.endsWith(".rs") && path.split("/").includes("tests"))) {
       return command("Cargo.toml", "Rust", ["cargo", "test", "--workspace"],
-        "运行环境需要 Rust 工具链与项目依赖。");
+        "请在项目设置中选用带 Rust 的 Sandbox（engineering-sandbox-docker-rust），并按 Cargo.lock 准备离线依赖。");
     }
     return result;
   }

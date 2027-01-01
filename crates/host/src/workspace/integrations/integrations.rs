@@ -24,18 +24,22 @@ impl Workspace {
                 .filter(|_| prepared.runtime_required())
             {
                 let state = e.store.configuration_snapshot()?.state.clone();
+                let sandbox_ref = request
+                    .sandbox_ref()
+                    .unwrap_or(&runtime.sandbox_ref)
+                    .clone();
                 let lock = request
                     .permissions
                     .as_ref()
                     .ok_or_else(|| err("permission_unconfigured", "平台工具缺少冻结权限"))?;
                 require(
                     lock.harness.binding.target.revision_id == runtime.harness_ref
-                        && lock.sandbox.binding.target.revision_id == runtime.sandbox_ref,
+                        && lock.sandbox.binding.target.revision_id == sandbox_ref,
                     "平台工具运行环境与冻结权限目标不符",
                 )?;
-                if devdesk_core::definition_semantics(&request.definition).is_some_and(|s| {
-                    s.emits_verification_report || s.optional_when_input_field_null.is_some()
-                }) {
+                if devdesk_core::definition_semantics(&request.definition)
+                    .is_some_and(|s| s.runs_project_tests())
+                {
                     permission_profiles::validate_platform_test_permissions(&state, lock)
                         .map_err(Error::technical_not_applied)?;
                 } else {
@@ -57,7 +61,7 @@ impl Workspace {
                     .materialize_harness_in_sandbox(
                         &self.session_resources(),
                         harness,
-                        &runtime.sandbox_ref,
+                        &sandbox_ref,
                     )
                     .map_err(Error::technical_not_applied)?;
                 let image = match installation.artifact {
@@ -76,7 +80,7 @@ impl Workspace {
                         permission: None,
                     },
                     sandbox: Sandbox {
-                        id: runtime.sandbox_ref.clone(),
+                        id: sandbox_ref,
                         provider: "docker".into(),
                         version: installation.key.version,
                         platform: "linux".into(),

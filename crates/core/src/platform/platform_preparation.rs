@@ -397,7 +397,7 @@ impl Engine {
                 runtime.id == prepared.operation
                     && runtime.operation_id == prepared.operation
                     && runtime.harness.id == source.harness_ref
-                    && runtime.sandbox.id == source.sandbox_ref
+                    && Some(&runtime.sandbox.id) == request.sandbox_ref()
                     && runtime
                         .sandbox
                         .image

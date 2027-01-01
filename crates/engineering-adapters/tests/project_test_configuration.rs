@@ -220,7 +220,14 @@ fn common_compiled_project_manifests_supply_real_test_commands() {
         rust.configuration.regression.unwrap().command.unwrap().argv,
         ["cargo", "test", "--workspace"]
     );
-    assert!(!rust.notes.is_empty());
+    assert_eq!(rust.configuration.independent_runner, TestRunner::CargoTest);
+    assert!(rust.notes[0].contains("engineering-sandbox-docker-rust"));
+    let mixed = discover(&[
+        ("Cargo.toml", "[workspace]\nmembers = []"),
+        ("tests/example.rs", "#[test] fn works() {}"),
+        ("web/a.test.mjs", ""),
+    ]);
+    assert_eq!(mixed.configuration.independent_runner, TestRunner::NodeTest);
     let go = discover(&[
         ("go.mod", "module example.test/app"),
         ("app_test.go", "package app"),

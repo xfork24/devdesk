@@ -189,6 +189,11 @@ impl ToolSemantics {
         }
     }
 
+    /// Runs the tests of the project itself: independent checks or its own regression.
+    pub const fn runs_project_tests(&self) -> bool {
+        self.emits_verification_report || self.optional_when_input_field_null.is_some()
+    }
+
     /// A handler whose listed operations are reads, unless `effectful_when_argument` is present.
     pub const fn read_only_operations(
         operations: &'static [&'static str],

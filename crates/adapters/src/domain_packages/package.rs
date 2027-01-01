@@ -59,7 +59,7 @@ impl Package {
 
     pub(super) fn execution_sources(&self) -> Result<Vec<ConfigurationRecord>> {
         let mut sources = self.sources.to_vec();
-        sources.extend(extension_tools(&self.manifest.requires.extensions)?);
+        sources.extend(extension_sources(&self.manifest.requires.extensions)?);
         Ok(sources)
     }
 
@@ -888,30 +888,38 @@ pub(super) fn check_tools(
     Ok(())
 }
 
-/// The extension-provided tools a package may use: those of the extension groups it requires.
+/// What the extensions provide to a package: the tools of the groups it requires, and with them
+/// the other sources of the same extension, such as a sandbox those tools run in.
 /// Internal tools are left out: only the kernel or the extension itself calls them.
-pub(super) fn extension_tools(required: &[String]) -> Result<Vec<ConfigurationRecord>> {
-    let mut tools = Vec::new();
-    for source in devdesk_core::registered_extension_bundles()
-        .into_iter()
-        .flat_map(|bundle| bundle.entries)
-    {
-        let in_required_group = devdesk_core::extensions::group_of_handler(
-            source.data["qualified_name"].as_str().unwrap_or_default(),
-        )
-        .is_some_and(|group| group.is_required_by(required));
-        if !in_required_group {
-            continue;
+pub(super) fn extension_sources(required: &[String]) -> Result<Vec<ConfigurationRecord>> {
+    let mut provided = Vec::new();
+    for bundle in devdesk_core::registered_extension_bundles() {
+        let (tools, shared): (Vec<_>, Vec<_>) = bundle
+            .entries
+            .into_iter()
+            .partition(|source| source.r#type == "tool");
+        let before = provided.len();
+        for source in tools {
+            let in_required_group = devdesk_core::extensions::group_of_handler(
+                source.data["qualified_name"].as_str().unwrap_or_default(),
+            )
+            .is_some_and(|group| group.is_required_by(required));
+            if !in_required_group {
+                continue;
+            }
+            let definition: devdesk_domain::ToolDefinition = source.decode()?;
+            if devdesk_core::definition_categories(&definition)
+                .contains(&devdesk_domain::ToolCategory::Internal)
+            {
+                continue;
+            }
+            provided.push(source);
         }
-        let definition: devdesk_domain::ToolDefinition = source.decode()?;
-        if devdesk_core::definition_categories(&definition)
-            .contains(&devdesk_domain::ToolCategory::Internal)
-        {
-            continue;
+        if provided.len() > before {
+            provided.extend(shared);
         }
-        tools.push(source);
     }
-    Ok(tools)
+    Ok(provided)
 }
 
 /// The kernel's sources a package's configuration may reference: everything the kernel
@@ -919,7 +927,7 @@ pub(super) fn extension_tools(required: &[String]) -> Result<Vec<ConfigurationRe
 pub(super) fn provided_sources(manifest: &Manifest) -> Result<Vec<ConfigurationRecord>> {
     crate::factory_bundle::initialize()?;
     let mut provided = devdesk_core::builtin_sources()?;
-    provided.extend(extension_tools(&manifest.requires.extensions)?);
+    provided.extend(extension_sources(&manifest.requires.extensions)?);
     Ok(provided)
 }
 
@@ -1081,7 +1089,7 @@ pub(super) fn automation_sources(
 #[cfg(any(test, feature = "test-fixtures"))]
 pub fn package_catalog_sources(archive: &[u8]) -> Result<(Vec<ConfigurationRecord>, Value)> {
     let package = Package::read(archive, None)?;
-    let mut records = extension_tools(&package.manifest.requires.extensions)?;
+    let mut records = extension_sources(&package.manifest.requires.extensions)?;
     records.extend(package.sources.iter().cloned());
     Ok((records, package.defaults))
 }

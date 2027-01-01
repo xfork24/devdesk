@@ -1,0 +1,49 @@
+{
+  "type": "sandbox",
+  "identity": "engineering-sandbox-docker-rust",
+  "revision": 1,
+  "name": "Docker Sandbox with Rust",
+  "scope": "global",
+  "data": {
+    "enforcement": "docker-worker/v1",
+    "platforms": [
+      "linux/aarch64",
+      "linux/x86_64"
+    ],
+    "provider": "docker",
+    "runtime_version": "1",
+    "build": {
+      "base_image": "node:24.13.0-bookworm-slim@sha256:4660b1ca8b28d6d1906fd644abe34b2ed81d15434d26d845ef0aced307cf4b6f",
+      "packages": [
+        "ca-certificates",
+        "bubblewrap",
+        "python3",
+        "git",
+        "ripgrep"
+      ],
+      "python_packages": [
+        "attrs==26.1.0",
+        "jsonschema==4.26.0",
+        "jsonschema-specifications==2025.9.1",
+        "referencing==0.37.0",
+        "rpds-py==2026.9.1",
+        "typing-extensions==4.16.0",
+        "defusedxml==0.7.1"
+      ],
+      "rust": {
+        "toolchain": "1.99.1",
+        "installers": {
+          "amd64": {
+            "url": "https://static.rust-lang.org/rustup/archive/1.28.2/x86_64-unknown-linux-gnu/rustup-init",
+            "sha256": "20a06e644b0d9bd2fbdbfd52d42540bdde820ea7df86e92e533c073da0cdd43c"
+          },
+          "arm64": {
+            "url": "https://static.rust-lang.org/rustup/archive/1.28.2/aarch64-unknown-linux-gnu/rustup-init",
+            "sha256": "e3853c5a252fca15252d07cb23a1bdd9377a8c6f3efa01531109281ae47f841c"
+          }
+        }
+      },
+      "files": []
+    }
+  }
+}

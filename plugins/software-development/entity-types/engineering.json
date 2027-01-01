@@ -97,7 +97,8 @@
             "independent_runner": {
               "enum": [
                 "node_test",
-                "python_unittest"
+                "python_unittest",
+                "cargo_test"
               ]
             },
             "regression": {
@@ -124,6 +125,7 @@
               "enum": [
                 "node_test",
                 "python_unittest",
+                "cargo_test",
                 "command"
               ]
             },

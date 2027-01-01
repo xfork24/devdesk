@@ -165,6 +165,15 @@ fn detect(
     }
     if let Some(cargo) = manifests.get("Cargo.toml") {
         result.configuration.language = "Rust".into();
+        // A project has one independent runner. Where Node tests exist already, they stay the choice.
+        let node = |path: &String| {
+            path.rsplit_once(".test.").is_some_and(|(_, extension)| {
+                ["js", "mjs", "cjs", "ts", "mts", "cts"].contains(&extension)
+            })
+        };
+        if !entries.keys().any(node) {
+            result.configuration.independent_runner = TestRunner::CargoTest;
+        }
         if !rust_tests
             && !cargo.contains("[[test]]")
             && !entries
@@ -181,7 +190,7 @@ fn detect(
         );
         result
             .notes
-            .push("运行环境需要 Rust 工具链与项目依赖。".into());
+            .push("请在项目设置中选用带 Rust 的 Sandbox（engineering-sandbox-docker-rust），并按 Cargo.lock 准备离线依赖。".into());
         return Ok(());
     }
     if manifests.contains_key("go.mod") {

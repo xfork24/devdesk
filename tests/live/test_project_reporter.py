@@ -1,4 +1,5 @@
 """Project commands must prove actual regression coverage, including in the packaged reporter."""
+import os
 from pathlib import Path
 import runpy
 import shutil
@@ -117,6 +118,169 @@ class ProjectCommandReport(unittest.TestCase):
                 for wrong in [*bad, '', 'no tests']:
                     with self.assertRaises(ValueError):
                         count(wrong)
+
+
+CARGO_RUN = """
+running 3 tests
+test adds ... ok
+test rejects ... FAILED
+test fixture ... FAILED
+
+failures:
+
+---- rejects stdout ----
+
+thread 'rejects' (71) panicked at tests/value.rs:7:5:
+the order must be refused
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- fixture stdout ----
+
+thread 'fixture' (72) panicked at tests/value.rs:12:20:
+called `Result::unwrap()` on an `Err` value: NotFound
+
+
+failures:
+    fixture
+    rejects
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+"""
+CARGO_SOURCE = """use sample::refuse;
+
+#[test]
+fn adds() {}
+#[test]
+fn rejects() {
+    assert!(refuse(), "the order must be refused");
+}
+#[test]
+fn fixture() {
+    let file = "missing";
+    std::fs::read(file).unwrap();
+}
+"""
+
+
+class IndependentCargoTests(unittest.TestCase):
+    def classify(self, output, source=CARGO_SOURCE):
+        with tempfile.TemporaryDirectory() as tmp:
+            package = Path(tmp)
+            (package / 'tests').mkdir()
+            (package / 'tests/value.rs').write_text(source)
+            return REPORTER['cargo_results'](output, package, 1)
+
+    def test_only_an_assertion_written_in_the_test_is_a_business_failure(self):
+        counts, failures = self.classify(CARGO_RUN)
+        self.assertEqual(counts, dict(tests=3, passed=1, failed=2))
+        self.assertEqual({name: kind for name, kind, _ in failures},
+                         {'rejects': 'assertion', 'fixture': 'environment'})
+        self.assertIn('the order must be refused', failures[0][2])
+
+    def test_a_panic_of_the_code_under_test_is_not_an_assertion_of_the_test(self):
+        # The product's own assertion, in a file of the product.
+        output = CARGO_RUN.replace('tests/value.rs:7:5', '/work/src/lib.rs:7:5')
+        self.assertEqual({name: kind for name, kind, _ in self.classify(output)[1]},
+                         {'rejects': 'environment', 'fixture': 'environment'})
+
+    def test_incomplete_ignored_or_forged_runs_prove_nothing(self):
+        for output in ('', 'running 0 tests\n\ntest result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; '
+                       '0 filtered out; finished in 0.00s\n',
+                       CARGO_RUN.replace('0 ignored', '1 ignored'),
+                       CARGO_RUN.replace('test adds ... ok\n', ''),
+                       CARGO_RUN.split('test result')[0], CARGO_RUN + CARGO_RUN):
+            with self.subTest(output=output[:60]), self.assertRaises(ValueError):
+                self.classify(output)
+
+    def test_a_missing_offline_crate_is_named(self):
+        lock = """[[package]]
+name = "sample"
+version = "0.1.0"
+[[package]]
+name = "serde"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00"
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            work, prepared = Path(tmp) / 'work', Path(tmp) / 'prepared'
+            work.mkdir()
+            (work / 'Cargo.lock').write_text(lock)
+            with self.assertRaisesRegex(ValueError, 'serde 1.0.1'):
+                REPORTER['require_crates'](work, None)
+            (prepared / 'cargo').mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, 'serde 1.0.1'):
+                REPORTER['require_crates'](work, prepared)
+            (prepared / 'cargo/serde-1.0.1.crate').write_bytes(b'')
+            REPORTER['require_crates'](work, prepared)
+
+    @unittest.skipUnless(shutil.which('cargo'), 'needs cargo')
+    def test_prepared_dependencies_are_reused_and_never_carry_project_code(self):
+        prepare = runpy.run_path(str(ROOT / 'scripts/dev/prepare-cargo-cache.py'))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            work, skeleton, out, runtime = (root / name for name in ('work', 'skeleton', 'out', 'runtime'))
+            for path, text in {
+                'Cargo.toml': '[workspace]\nmembers = ["crates/*"]\nresolver = "3"\n',
+                'crates/sample/Cargo.toml': '[package]\nname = "sample"\nversion = "0.1.0"\nedition = "2024"\n',
+                'crates/sample/build.rs': 'fn main() { panic!("project code ran") }\n',
+                'crates/sample/src/lib.rs': '#[test]\nfn real() { assert!(false) }\n',
+                '.cargo/config.toml': '[build]\nrustc-wrapper = "project-code"\n',
+            }.items():
+                (work / path).parent.mkdir(parents=True, exist_ok=True)
+                (work / path).write_text(text)
+            prepare['skeleton'](work, sorted(p.relative_to(work).as_posix() for p in work.rglob('*') if p.is_file()),
+                                skeleton)
+            self.assertFalse((skeleton / '.cargo').exists())
+            self.assertEqual((skeleton / 'crates/sample/build.rs').read_text(), 'fn main() {}\n')
+            subprocess.run(['cargo', 'generate-lockfile', '--offline'], cwd=skeleton, check=True, capture_output=True)
+            out.mkdir()
+            runtime.mkdir()
+            target = {'CARGO_TARGET_DIR': str(runtime / 'cargo-target')}
+            subprocess.run(['python3', '-c', prepare['BUILD'], str(out), 'test', '--workspace'], cwd=skeleton,
+                           env=dict(os.environ, **target), check=True, capture_output=True)
+            archive = out / 'cargo-target.tar'
+            self.assertTrue(archive.is_file())
+            shutil.rmtree(runtime / 'cargo-target')
+            REPORTER['restore_cargo_target'](out, target)
+            files = [p.name for p in (runtime / 'cargo-target').rglob('*')]
+            self.assertTrue(files)
+            self.assertFalse([name for name in files if 'sample' in name])
+            # A build that has its own artifacts already keeps them.
+            (runtime / 'cargo-target/own').write_text('kept')
+            archive.write_bytes(b'broken')
+            REPORTER['restore_cargo_target'](out, target)
+            self.assertTrue((runtime / 'cargo-target/own').is_file())
+
+    @unittest.skipUnless(shutil.which('cargo'), 'needs cargo')
+    def test_the_package_of_the_author_runs_against_a_read_only_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work, runtime = Path(tmp).resolve() / 'work', Path(tmp).resolve() / 'runtime'
+            for path, text in {
+                'Cargo.toml': '[workspace]\nmembers = ["crates/*"]\nresolver = "3"\n[workspace.package]\nedition = "2024"\n',
+                'crates/sample/Cargo.toml': '[package]\nname = "sample"\nversion = "0.1.0"\nedition.workspace = true\n',
+                'crates/sample/src/lib.rs': 'pub fn refuse() -> bool { false }\n',
+                'tests/.devdesk/owner/Cargo.toml': '[package]\nname = "independent"\nversion = "0.0.0"\nedition = "2024"\n[workspace]\n[dependencies]\nsample = { path = "../../../crates/sample" }\n',
+                'tests/.devdesk/owner/tests/value.rs': CARGO_SOURCE,
+            }.items():
+                (work / path).parent.mkdir(parents=True, exist_ok=True)
+                (work / path).write_text(text)
+            runtime.mkdir()
+            files = ['tests/.devdesk/owner/Cargo.toml', 'tests/.devdesk/owner/tests/value.rs']
+            subprocess.run(['chmod', '-R', 'a-w', str(work)], check=True)
+            try:
+                environment = dict(os.environ, CARGO_TARGET_DIR=str(runtime / 'target'))
+                package, command = REPORTER['cargo_package'](files, work, runtime)
+                result = subprocess.run(command, capture_output=True, text=True, env=environment)
+                counts, failures = REPORTER['cargo_results'](result.stdout, package, 1)
+                self.assertEqual(counts, dict(tests=3, passed=1, failed=2), result.stderr)
+                self.assertEqual(sorted((name, kind) for name, kind, _ in failures),
+                                 [('fixture', 'environment'), ('rejects', 'assertion')])
+                for wrong in (files[:1], files[1:], ['Cargo.toml', files[1]], files + ['src/other.rs']):
+                    with self.subTest(files=wrong), self.assertRaises(ValueError):
+                        REPORTER['cargo_package'](wrong, work, runtime)
+            finally:
+                subprocess.run(['chmod', '-R', 'u+w', str(work)], check=True)
 
 
 if __name__ == '__main__':

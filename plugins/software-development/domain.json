@@ -151,6 +151,7 @@
         "reporters": {
           "node_test": "runtime/node-reporter.mjs",
           "python_unittest": "runtime/project-tests.py",
+          "cargo_test": "runtime/project-tests.py",
           "command": "runtime/project-tests.py"
         }
       }

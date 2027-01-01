@@ -74,6 +74,16 @@ pub fn parse_test_report(log: &str, exit_code: i64, timed_out: bool) -> (Value, 
     (counts, environment)
 }
 
+/// A receipt whose recipe cannot be read never had the room a Rust build gets.
+fn expected_permissions(recipe: &Value) -> Value {
+    json!(
+        serde_json::from_value::<super::VerificationRecipe>(recipe.clone()).map_or_else(
+            |_| devdesk_domain::isolated_test_permissions(),
+            |recipe| recipe.permissions()
+        )
+    )
+}
+
 impl Report {
     // Interpret Red only after matching a frozen business or isolated trial plan.
     // Never infer Red from a failing exit status or from the model's report.
@@ -103,7 +113,7 @@ impl Report {
                     .and_then(|s| s.strip_prefix("sha256:"))
                     .is_some_and(digest)
                 && serde_json::from_value::<super::TestRunner>(runner.clone()).is_ok()
-                && r["permissions"] == json!(devdesk_domain::isolated_test_permissions()),
+                && r["permissions"] == expected_permissions(&r["recipe"]),
             "独立验证缺少原工作版本、真实容器、权限或报告摘要",
         )?;
         let failed = observed["failed"].as_u64();

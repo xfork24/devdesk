@@ -628,6 +628,7 @@ impl Workspace {
                 .configuration_scope(None, Some(epoch))?;
             if let Some(sources) = sources {
                 e.adopt_domain_sources(&sources.records)?;
+                crate::domains::permit_extension_sandboxes(&e)?;
             }
         }
         let context = origin

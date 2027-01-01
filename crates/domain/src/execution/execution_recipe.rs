@@ -162,8 +162,55 @@ pub struct SandboxBuild {
     /// system packages, for tools agents run (the domain SDK's validator).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub python_packages: Vec<String>,
+    /// A pinned Rust toolchain with the C compiler it links with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rust: Option<RustToolchain>,
     #[serde(default)]
     pub files: Vec<BuildInputFile>,
+}
+
+/// `installers` holds rustup-init by container architecture (`amd64`, `arm64`). rustup checks
+/// every component it installs against the manifest of the exact toolchain version.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RustToolchain {
+    pub toolchain: String,
+    pub installers: BTreeMap<String, RustupInstaller>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RustupInstaller {
+    pub url: String,
+    pub sha256: String,
+}
+
+impl RustToolchain {
+    pub fn validate(&self) -> Result<()> {
+        let parts: Vec<&str> = self.toolchain.split('.').collect();
+        require(
+            parts.len() == 3
+                && parts
+                    .iter()
+                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())),
+            "Rust 工具链必须写成完整版本号，例如 1.99.1",
+        )?;
+        require(
+            self.installers
+                .keys()
+                .map(String::as_str)
+                .eq(["amd64", "arm64"]),
+            "Rust 工具链需要 amd64 和 arm64 的固定安装程序",
+        )?;
+        self.installers.values().try_for_each(|installer| {
+            NativeRuntimeRelease {
+                url: installer.url.clone(),
+                sha256: installer.sha256.clone(),
+                member: "rustup-init".into(),
+            }
+            .validate()
+        })
+    }
 }
 
 pub fn resolve_configuration_edge<'a>(

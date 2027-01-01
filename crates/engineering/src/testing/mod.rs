@@ -3,7 +3,10 @@ mod named_tests;
 pub(crate) mod regression;
 pub(crate) mod report;
 use devdesk_core::{HandlerContract, ToolSemantics};
-use devdesk_domain::{Id, Origin, Result, ToolCategory, err, require};
+use devdesk_domain::{
+    ExecutionPermissions, Id, Origin, ResourceLimits, Result, ToolCategory, err,
+    isolated_test_permissions, require,
+};
 
 devdesk_core::handler_registrations! {
     /// `engineering.tests/1`. The group's identity, hook and resources are in
@@ -54,6 +57,8 @@ pub struct TestResult {
 pub enum TestRunner {
     NodeTest,
     PythonUnittest,
+    /// Rust integration tests in a Cargo package of their own beside the project.
+    CargoTest,
     Command,
 }
 /// An argv invocation in an exported, credential-free revision. Writable build
@@ -229,6 +234,10 @@ impl TestInterface {
                 }),
             format!("接口 {path_label:?} 需要相对路径及唯一的合法导出标识"),
         )?;
+        require(
+            self.runner != TestRunner::CargoTest,
+            "Rust 接口带有类型，平台不能按名称预置占位。请让测试调用基线里已经存在的接口，interfaces 留空",
+        )?;
         let extension = self.path.rsplit_once('.').map(|(_, extension)| extension);
         if matches!(
             (&self.runner, extension),
@@ -266,7 +275,9 @@ impl TestInterface {
                 .iter()
                 .map(|name| format!("def {name}(*args, **kwargs):\n    return None\n\n"))
                 .collect()),
-            TestRunner::Command => unreachable!("interface validation rejects command runners"),
+            TestRunner::CargoTest | TestRunner::Command => {
+                unreachable!("interface validation rejects these runners")
+            }
         }
     }
 }
@@ -334,6 +345,9 @@ impl VerificationRecipe {
             self.runner != TestRunner::NodeTest || self.preparation.is_empty(),
             "node_test 不支持 preparation。请清空准备步骤或改用 command 并显式指定测试入口",
         )?;
+        if self.runner == TestRunner::CargoTest {
+            self.validate_cargo_package()?;
+        }
         for command in &self.preparation {
             command.validate()?;
         }
@@ -345,6 +359,47 @@ impl VerificationRecipe {
             command.validate()?;
         }
         Ok(())
+    }
+
+    /// The runner of the package (`runtime/project-tests.py`) builds one Cargo package.
+    fn validate_cargo_package(&self) -> Result<()> {
+        let mut manifests = self
+            .files
+            .iter()
+            .filter_map(|file| file.strip_suffix("/Cargo.toml"));
+        let home = manifests.next().filter(|_| manifests.next().is_none());
+        let inside = |file: &String| {
+            home.and_then(|home| file.strip_prefix(home)?.strip_prefix('/'))
+                .map(str::to_owned)
+        };
+        require(
+            self.files.iter().all(|file| inside(file).is_some())
+                && self.files.iter().filter_map(inside).any(|file| {
+                    file.strip_prefix("tests/")
+                        .is_some_and(|name| name.ends_with(".rs") && !name.contains('/'))
+                }),
+            "cargo_test 的 files 须包含测试自己的 Cargo.toml，其余文件都在它的目录内，且 tests/ 下至少有一个 .rs 测试",
+        )
+    }
+
+    fn builds_rust(&self) -> bool {
+        self.runner == TestRunner::CargoTest
+            || self
+                .command
+                .as_ref()
+                .is_some_and(|command| command.argv.first().is_some_and(|name| name == "cargo"))
+    }
+
+    /// What the container of this recipe gets: more room for a Rust build, the same access.
+    pub fn permissions(&self) -> ExecutionPermissions {
+        let common = isolated_test_permissions();
+        if !self.builds_rust() {
+            return common;
+        }
+        ExecutionPermissions {
+            limits: ResourceLimits::rust_build(),
+            ..common
+        }
     }
 }
 
@@ -399,5 +454,67 @@ mod tests {
             "{}",
             environment.message
         );
+    }
+
+    fn recipe(value: serde_json::Value) -> VerificationRecipe {
+        serde_json::from_value(value).unwrap()
+    }
+
+    #[test]
+    fn an_independent_rust_test_names_its_own_package() {
+        let files = |files: &[&str]| {
+            recipe(
+                json!({"runner":"cargo_test","files":files,"timeout_seconds":1800,
+                "image":format!("sha256:{}","a".repeat(64))}),
+            )
+            .validate()
+        };
+        let (manifest, test) = (
+            "tests/.devdesk/task/Cargo.toml",
+            "tests/.devdesk/task/tests/value.rs",
+        );
+        files(&[manifest, test, "tests/.devdesk/task/tests/common/mod.rs"]).unwrap();
+        for wrong in [
+            &[test][..],
+            &[manifest],
+            &["Cargo.toml", "tests/value.rs"],
+            &[manifest, test, "src/lib.rs"],
+        ] {
+            let error = files(wrong).unwrap_err();
+            assert!(error.message.contains("Cargo.toml"), "{}", error.message);
+        }
+        let interface = TestInterface {
+            path: "src/lib.rs".into(),
+            runner: TestRunner::CargoTest,
+            exports: vec!["evaluate".into()],
+        };
+        let error = interface.validate().unwrap_err();
+        assert!(error.message.contains("Rust"), "{}", error.message);
+    }
+
+    #[test]
+    fn only_a_rust_build_gets_more_resources_than_other_isolated_tests() {
+        let common = devdesk_domain::isolated_test_permissions();
+        let node = recipe(json!({"runner":"node_test","files":["a.mjs"],"timeout_seconds":60}));
+        let go = recipe(
+            json!({"runner":"command","files":["go.mod"],"timeout_seconds":60,
+            "command":{"argv":["go","test","-v"]}}),
+        );
+        assert_eq!(json!(node.permissions()), json!(common));
+        assert_eq!(json!(go.permissions()), json!(common));
+        let independent =
+            recipe(json!({"runner":"cargo_test","files":["a.rs"],"timeout_seconds":60}));
+        let regression = recipe(
+            json!({"runner":"command","files":["Cargo.toml"],"timeout_seconds":60,
+            "command":{"argv":["cargo","test","-p","sample"]}}),
+        );
+        for rust in [independent, regression] {
+            let granted = rust.permissions();
+            assert!(granted.limits.memory_mb > common.limits.memory_mb);
+            assert!(granted.limits.cpus > common.limits.cpus);
+            // More room to build, no more access.
+            assert_eq!(json!(granted.sandbox), json!(common.sandbox));
+            assert_eq!(json!(granted.isolation), json!(common.isolation));
+        }
     }
 }

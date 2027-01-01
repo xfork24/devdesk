@@ -465,7 +465,7 @@ impl DomainPackages {
             return Ok((package_ids, None, BTreeSet::new()));
         };
         let extensions = self.project_required_extensions(project, &domain)?;
-        let tools = extension_tools(&extensions)?
+        let tools = extension_sources(&extensions)?
             .into_iter()
             .map(|record| record.definition_id)
             .collect();

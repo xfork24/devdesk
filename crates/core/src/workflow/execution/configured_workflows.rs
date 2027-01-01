@@ -1193,7 +1193,7 @@ pub(crate) fn compile_workflow_sources_with_runtime(
                                     state,
                                     &runtime.harness_ref,
                                     &ExecutionPermissionSelection {
-                                        sandbox_ref: runtime.sandbox_ref.clone(),
+                                        sandbox_ref: tool_sandbox(state, &definition, &runtime)?,
                                         harness: PermissionSelection::FollowTarget,
                                         sandbox: PermissionSelection::FollowTarget,
                                     },
@@ -1363,7 +1363,7 @@ pub(crate) fn compile_workflow_sources_with_runtime(
                                 state,
                                 &runtime.harness_ref,
                                 &ExecutionPermissionSelection {
-                                    sandbox_ref: runtime.sandbox_ref.clone(),
+                                    sandbox_ref: tool_sandbox(state, &definition, &runtime)?,
                                     harness: PermissionSelection::FollowTarget,
                                     sandbox: PermissionSelection::FollowTarget,
                                 },
@@ -1561,6 +1561,20 @@ pub(crate) fn compile_workflow_sources_with_runtime(
         }
     }
     Ok(plan)
+}
+
+/// The tests of a project run where its Agents work, so that both have the same toolchain.
+fn tool_sandbox(
+    state: &ProjectState,
+    definition: &ToolDefinition,
+    runtime: &PlatformToolRuntime,
+) -> Result<Id> {
+    if crate::handler_registry::definition_semantics(definition)
+        .is_some_and(|semantics| semantics.runs_project_tests())
+    {
+        return Ok(permission_selection(state)?.sandbox_ref);
+    }
+    Ok(runtime.sandbox_ref.clone())
 }
 
 pub(crate) fn workflow_outputs_read_tool<'a>(

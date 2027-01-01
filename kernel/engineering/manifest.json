@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "engineering-v3",
+  "bundle_version": "engineering-v4",
   "types": {
     "role": [],
     "skill": [],
@@ -14,7 +14,9 @@
     "model_provider": [],
     "model_catalog": [],
     "harness": [],
-    "sandbox": [],
+    "sandbox": [
+      "sandboxes/engineering-sandbox-docker-rust-v1.json"
+    ],
     "tool": [
       "tools/engineering-tool-workspace-current-v2.json",
       "tools/engineering-tool-trial-snapshot-v1.json",
