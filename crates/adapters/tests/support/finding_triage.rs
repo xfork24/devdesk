@@ -344,26 +344,23 @@ fn a_diagnosis_cut_off_by_a_restart_is_done_again() {
     assert_eq!(requests(&e).len(), 1);
 }
 
-/// A diagnosis that keeps being cut off ends, and the operator can ask for another one.
+/// Stopping the Host spends no attempt, however often it happens: the diagnosis still ends.
 #[test]
-fn a_diagnosis_that_is_always_cut_off_is_left_to_the_operator() {
+fn a_diagnosis_cut_off_by_every_restart_still_ends() {
     let temp = tempfile::tempdir().unwrap();
     let mut e = setup(temp.path());
     e.harness = Arc::new(Judge {
-        silent: 2.into(),
+        silent: 3.into(),
         ..Default::default()
     });
     refused(&e, "invalid_params", "缺少必填项，见「甲方 合同」");
-    stopped_during_the_diagnosis(&e);
-    stopped_during_the_diagnosis(&e);
+    for _ in 0..3 {
+        stopped_during_the_diagnosis(&e);
+    }
     let found = settled(&e, "invalid_params");
-    assert_eq!(found["data"]["status"], "undiagnosed");
-    assert!(found["data"]["blocked"]["reason"].is_string());
-    decide(&e, &found, json!({"action":"diagnose"})).unwrap();
-    assert_eq!(
-        settled(&e, "invalid_params")["data"]["status"],
-        "classified"
-    );
+    assert_eq!(found["data"]["status"], "classified", "{:?}", waits(&e));
+    assert_eq!(found["data"]["attempts"], 1);
+    assert_eq!(requests(&e).len(), 1);
 }
 
 #[test]
@@ -1025,13 +1022,13 @@ fn a_lesson_is_kept_only_when_a_person_words_it_and_is_judged_by_its_uses() {
         "suspended"
     );
 
-    let used = |execution: &str| {
+    let used_in = |session: &str, execution: Option<&str>| {
         let fact = devdesk_domain::LessonUse {
             use_id: id(),
             lesson_id: id_of.into(),
-            session_id: "s".into(),
+            session_id: session.into(),
             turn_id: id(),
-            step_execution_id: Some(execution.into()),
+            step_execution_id: execution.map(str::to_owned),
         };
         let change = devdesk_core::lesson_records::use_change(&project, &fact);
         store_row(
@@ -1042,6 +1039,7 @@ fn a_lesson_is_kept_only_when_a_person_words_it_and_is_judged_by_its_uses() {
         offered.0.lock().unwrap().push(fact.clone());
         fact.use_id
     };
+    let used = |execution: &str| used_in("s", Some(execution));
     let verdict = |use_id: &str| {
         let key = devdesk_core::lesson_records::outcome_key(use_id);
         let row = e
@@ -1079,9 +1077,37 @@ fn a_lesson_is_kept_only_when_a_person_words_it_and_is_judged_by_its_uses() {
     let step = runtime(&e, &run)["runtime"]["steps"][0]["id"].clone();
     let good = used(step.as_str().unwrap());
     let gone = used("removed-since");
+    // A manager has no step of its own. The run it manages speaks for what it was offered.
+    let link = |kind: &str, name: String, data: Value| {
+        let scope = Scope::project(&project);
+        let mut row = devdesk_core::extension_runtime::record(
+            kind,
+            name.clone(),
+            scope,
+            kind.into(),
+            1,
+            None,
+            data,
+            true,
+        );
+        row.id = name.clone();
+        store_row(&e, name, row);
+    };
+    link(
+        "workflow_controller",
+        "manager".into(),
+        json!({"root_instance_id":run}),
+    );
+    link(
+        "controller_session",
+        "formal-session-source:managing".into(),
+        json!({"controller_id":"manager"}),
+    );
+    let managed = used_in("managing", None);
+    let chat = used_in("unknown", None);
     for _ in 0..200 {
         drive_manager(&e);
-        if verdict(&good).is_some() {
+        if verdict(&good).is_some() && verdict(&managed).is_some() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(20));
@@ -1090,6 +1116,8 @@ fn a_lesson_is_kept_only_when_a_person_words_it_and_is_judged_by_its_uses() {
     let status = runtime(&e, &run)["runtime"]["steps"].clone();
     assert_eq!(verdict(&good), Some(json!("helpful")), "{status}");
     assert_eq!(verdict(&gone), Some(json!("neutral")));
+    assert_eq!(verdict(&managed), Some(json!("helpful")));
+    assert_eq!(verdict(&chat), None);
 }
 
 fn publish(e: &Engine, document: &Value) -> Value {

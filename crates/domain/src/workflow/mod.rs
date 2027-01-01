@@ -717,6 +717,41 @@ impl WorkflowDefinition {
         None
     }
 
+    /// Every input that reads a step its own step does not wait for, all at once: a change of
+    /// several steps would otherwise be refused once per missing dependency.
+    fn require_linked_inputs(&self) -> Result<()> {
+        let mut found = vec![];
+        for step in &self.steps {
+            let allowed = self.ancestors(step);
+            let arguments = match &step.executor {
+                StepExecutor::Tool { arguments, .. } => Some(arguments),
+                _ => None,
+            };
+            let named = step.inputs.iter().map(|entry| ("输入", entry));
+            let named = named.chain(arguments.into_iter().flatten().map(|entry| ("参数", entry)));
+            for (kind, (name, binding)) in named {
+                let InputBinding::Source { source } = binding else {
+                    continue;
+                };
+                if source.step != "$input" && !allowed.contains(source.step.as_str()) {
+                    found.push(format!(
+                        "步骤 {} 的{kind} {name} 引用了 {}，它现在依赖 [{}]",
+                        step.key,
+                        source.step,
+                        step.dependencies.join("、")
+                    ));
+                }
+            }
+        }
+        require(
+            found.is_empty(),
+            format!(
+                "输入来源不在依赖链中：{}。请把来源步骤写进该步骤的 dependencies，或改绑它已依赖的步骤",
+                found.join("；")
+            ),
+        )
+    }
+
     pub fn source<'a>(
         &'a self,
         source: &PortSource,
@@ -910,11 +945,15 @@ impl WorkflowDefinition {
                 entry.when.validate(self, &allowed)?;
             }
         }
+        self.require_linked_inputs()?;
         for step in &self.steps {
             valid_key(&step.key)?;
             require(
                 !step.name.trim().is_empty() && stages.contains(step.stage.as_str()),
-                "步骤名称或所属阶段无效",
+                format!(
+                    "步骤 {} 的名称为空，或所属阶段 {} 不存在",
+                    step.key, step.stage
+                ),
             )?;
             let ancestors = self.ancestors(step);
             match &step.executor {
@@ -924,12 +963,18 @@ impl WorkflowDefinition {
                         format!("{}: 请选择执行 Role", step.name),
                     )?;
                     let task = step.task_instructions.as_deref().unwrap_or("");
-                    require(!task.trim().is_empty(), "Agent 任务必填")?;
+                    require(
+                        !task.trim().is_empty(),
+                        format!("步骤 {} 缺少 task_instructions，Agent 任务必填", step.key),
+                    )?;
                 }
                 executor => {
                     require(
                         step.task_instructions.is_none() && step.required_skill_refs.is_empty(),
-                        "非 Agent 步骤不接受 Agent 任务和 Skill",
+                        format!(
+                            "步骤 {} 不是 Agent 步骤，不接受 Agent 任务和 Skill",
+                            step.key
+                        ),
                     )?;
                     match executor {
                         StepExecutor::Tool {

@@ -1178,7 +1178,10 @@ impl Engine {
             .filter(|epoch| *epoch <= i64::MAX as u64)
             .ok_or_else(|| err("resource_exhausted", "驱动代次超出范围"))?;
         let command = Command {
-            command_id: format!("rust-recovery-handoff:{}:{}", driver.id, selected.revision),
+            command_id: self.unspent_command_id(format!(
+                "rust-recovery-handoff:{}:{}",
+                driver.id, selected.revision
+            ))?,
             target: Some(root.record.id.clone()),
             expected_revision: Some(root.record.revision),
             payload: json!({"execution_id":blocked.execution.id, "step_revision":blocked.step.revision}),

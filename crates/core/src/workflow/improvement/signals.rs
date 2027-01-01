@@ -23,6 +23,7 @@ pub(super) struct Use {
 #[serde(rename_all = "snake_case")]
 pub(crate) enum SignalKind {
     StepFailed,
+    HandedBack,
     IndependentCheckFailed,
     DeliveryRejected,
     ResultUnknown,
@@ -42,6 +43,7 @@ impl SignalKind {
         match self {
             Self::IndependentCheckFailed => "独立校验在返工前记录了未满足的验收条件",
             Self::StepFailed => "流程步骤以失败告终",
+            Self::HandedBack => "岗位请主管处理它自己不能解决的事项，步骤停下等主管，不是执行失败",
             Self::DeliveryRejected => "平台按已签标准核验上游交付，判为不达标",
             Self::ResultUnknown => "平台无法确定一次执行的结果，步骤停在待核对，不能验收也不能重试",
             Self::Rework => "主管把已提交的工作退回重做",
@@ -200,6 +202,7 @@ pub(super) fn step(value: &Value) -> Option<Signal> {
     let failure = &value["failure"];
     let kind = match value["status"].as_str()? {
         "failed" if failure["code"] == "upstream_defect" => SignalKind::DeliveryRejected,
+        "failed" if failure["code"] == "needs_manager" => SignalKind::HandedBack,
         "failed" => SignalKind::StepFailed,
         "needs_reconciliation" => SignalKind::ResultUnknown,
         _ => return None,
@@ -520,6 +523,9 @@ mod tests {
         .unwrap();
         assert_eq!(rejected.kind, SignalKind::DeliveryRejected);
         assert!(rejected.form.starts_with("upstream_defect · E3 · "));
+        let asked = json!({"code":"needs_manager","message":"请补转条款正文"});
+        let asked = with("failed", asked).unwrap();
+        assert_eq!(asked.kind, SignalKind::HandedBack);
         let unknown = with("needs_reconciliation", Value::Null).unwrap();
         assert_eq!(unknown.kind, SignalKind::ResultUnknown);
         // The history of the same execution is the same evidence.

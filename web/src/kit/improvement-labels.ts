@@ -28,6 +28,7 @@ export const reason: Record<string, string> = {
 /** What the observer can raise (`SignalKind` in the Host). */
 export const findingSignals: Record<string, string> = {
   step_failed: "步骤失败",
+  handed_back: "交回主管",
   delivery_rejected: "交付不达标",
   result_unknown: "结果不明",
   rework: "驳回返工",

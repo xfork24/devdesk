@@ -181,7 +181,9 @@ fn a_manager_moves_its_run_to_the_saved_configuration_and_the_steps_go_on() {
 #[test]
 fn a_switch_that_cannot_happen_is_explained_and_the_run_goes_on_as_it_was() {
     let directory = tempfile::tempdir().unwrap();
-    let (e, script, root, manager, open) = stopped(directory.path(), adopts);
+    let (mut e, script, root, manager, open) = stopped(directory.path(), adopts);
+    // Another change wins once while the manager goes back to its old session.
+    let store = contended_store::Contended::install(&mut e, "workflow-change-conflict:");
     let listed = |e: &Engine| e.manager_list(&root).unwrap();
     assert!(
         adopting(&listed(&e)).is_none(),
@@ -230,6 +232,7 @@ fn a_switch_that_cannot_happen_is_explained_and_the_run_goes_on_as_it_was() {
         e.drive_workflow_changes().unwrap();
         drive(&e, 1);
     }
+    assert!(store.met(), "the conflict happened");
     let change = records(&e, "workflow_change").remove(0);
     assert_eq!(change.data["status"], "conflicted", "{}", change.data);
     assert_eq!(change.data["error"]["code"], "runtime_switch_waiting");

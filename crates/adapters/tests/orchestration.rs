@@ -19,6 +19,8 @@ use std::sync::Arc;
 mod appended_repair;
 #[path = "support/auto_plan.rs"]
 mod auto_plan;
+#[path = "support/contended_store.rs"]
+mod contended_store;
 #[path = "support/control_modes.rs"]
 mod control_modes;
 #[path = "support/decision_principals.rs"]
@@ -3154,7 +3156,7 @@ fn committed_native_action_recovers_its_receipt_after_host_interruption_and_take
 
 #[test]
 fn a_manager_timeout_stops_the_original_turn_before_one_automatic_successor() {
-    a_manager_cut_off_once_gets_one_successor(|state, turn, _| {
+    a_manager_cut_off_once_gets_one_successor(false, |state, turn, _| {
         let source = state.turns.iter_mut().find(|item| item.id == turn).unwrap();
         source.started = Some(1);
     });
@@ -3164,7 +3166,7 @@ fn a_manager_timeout_stops_the_original_turn_before_one_automatic_successor() {
 /// it can do nothing more: its manager must not wait for a person to say so.
 #[test]
 fn a_manager_whose_worker_died_with_the_host_gets_one_automatic_successor() {
-    a_manager_cut_off_once_gets_one_successor(|state, _, session| {
+    a_manager_cut_off_once_gets_one_successor(false, |state, _, session| {
         for worker in state
             .executions
             .iter_mut()
@@ -3175,7 +3177,20 @@ fn a_manager_whose_worker_died_with_the_host_gets_one_automatic_successor() {
     });
 }
 
-fn a_manager_cut_off_once_gets_one_successor(cut_off: fn(&mut ProjectState, &str, &str)) {
+/// The first attempt seals the handover of the old session and then meets another change, such
+/// as a configuration that was published in between. The next pass tries again.
+#[test]
+fn a_manager_restart_that_met_another_change_is_tried_again() {
+    a_manager_cut_off_once_gets_one_successor(true, |state, turn, _| {
+        let source = state.turns.iter_mut().find(|item| item.id == turn).unwrap();
+        source.started = Some(1);
+    });
+}
+
+fn a_manager_cut_off_once_gets_one_successor(
+    contended: bool,
+    cut_off: fn(&mut ProjectState, &str, &str),
+) {
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());
     e.harness = Arc::new(NativeManager::default());
@@ -3266,6 +3281,12 @@ fn a_manager_cut_off_once_gets_one_successor(cut_off: fn(&mut ProjectState, &str
             .contains(&SchedulingStage::Controllers),
         "Once the timed-out worker has stopped, the Host must schedule controller recovery"
     );
+    if contended {
+        let store = contended_store::Contended::install(&mut e, "controller-timeout-restart:");
+        e.run_scheduling_stage(SchedulingStage::Controllers, 1, &|| false)
+            .unwrap();
+        assert!(store.met(), "the conflict happened");
+    }
     e.run_scheduling_stage(SchedulingStage::Controllers, 1, &|| false)
         .unwrap();
     let state = e.store.snapshot().unwrap();

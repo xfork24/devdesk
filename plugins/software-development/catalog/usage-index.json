@@ -48386,16 +48386,6 @@
         "port": "test_configuration"
       },
       {
-        "reference": "software-development.project-test-preflight:6",
-        "name": "Project Test Preflight",
-        "type": "workflow",
-        "version": 6,
-        "scope": "global",
-        "path": "/data/inputs/test_configuration/delivery_ref",
-        "kind": "workflow_input",
-        "port": "test_configuration"
-      },
-      {
         "reference": "software-development.workflow-feature-development:38",
         "name": "Feature Development",
         "type": "workflow",
@@ -48782,106 +48772,6 @@
         "name": "Feature Development",
         "type": "workflow",
         "version": 41,
-        "scope": "global",
-        "path": "/data/steps/9/inputs/test_configuration",
-        "kind": "step_input",
-        "stage": {
-          "key": "phase_integration",
-          "name": "开发与集成"
-        },
-        "step": {
-          "key": "implementation",
-          "name": "执行全部任务"
-        },
-        "port": "test_configuration"
-      },
-      {
-        "reference": "software-development.workflow-feature-development:42",
-        "name": "Feature Development",
-        "type": "workflow",
-        "version": 42,
-        "scope": "global",
-        "path": "/data/inputs/test_configuration/delivery_ref",
-        "kind": "workflow_input",
-        "port": "test_configuration"
-      },
-      {
-        "reference": "software-development.workflow-feature-development:42",
-        "name": "Feature Development",
-        "type": "workflow",
-        "version": 42,
-        "scope": "global",
-        "path": "/data/steps/4/inputs/test_configuration",
-        "kind": "step_input",
-        "stage": {
-          "key": "phase_design",
-          "name": "设计与任务规划"
-        },
-        "step": {
-          "key": "design",
-          "name": "设计架构与接口"
-        },
-        "port": "test_configuration"
-      },
-      {
-        "reference": "software-development.workflow-feature-development:42",
-        "name": "Feature Development",
-        "type": "workflow",
-        "version": 42,
-        "scope": "global",
-        "path": "/data/steps/5/inputs/test_configuration",
-        "kind": "step_input",
-        "stage": {
-          "key": "phase_design",
-          "name": "设计与任务规划"
-        },
-        "step": {
-          "key": "design_review",
-          "name": "评审设计"
-        },
-        "port": "test_configuration"
-      },
-      {
-        "reference": "software-development.workflow-feature-development:42",
-        "name": "Feature Development",
-        "type": "workflow",
-        "version": 42,
-        "scope": "global",
-        "path": "/data/steps/6/inputs/test_configuration",
-        "kind": "step_input",
-        "stage": {
-          "key": "phase_design",
-          "name": "设计与任务规划"
-        },
-        "step": {
-          "key": "planning",
-          "name": "拆解任务与依赖"
-        },
-        "port": "test_configuration"
-      },
-      {
-        "reference": "software-development.workflow-feature-development:42",
-        "name": "Feature Development",
-        "type": "workflow",
-        "version": 42,
-        "scope": "global",
-        "path": "/data/steps/7/inputs/test_configuration",
-        "kind": "step_input",
-        "stage": {
-          "key": "phase_design",
-          "name": "设计与任务规划"
-        },
-        "step": {
-          "key": "plan_review",
-          "name": "评审任务计划"
-        },
-        "port": "test_configuration"
-      },
-      {
-        "reference": "software-development.workflow-feature-development:42",
-        "name": "Feature Development",
-        "type": "workflow",
-        "version": 42,
         "scope": "global",
         "path": "/data/steps/9/inputs/test_configuration",
         "kind": "step_input",
@@ -49066,52 +48956,6 @@
         "name": "Task Development",
         "type": "workflow",
         "version": 34,
-        "scope": "global",
-        "path": "/data/steps/4/inputs/test_configuration",
-        "kind": "step_input",
-        "stage": {
-          "key": "phase_tdd",
-          "name": "测试驱动开发"
-        },
-        "step": {
-          "key": "implementation",
-          "name": "实现并自测 Task"
-        },
-        "port": "test_configuration"
-      },
-      {
-        "reference": "software-development.workflow-task-development:35",
-        "name": "Task Development",
-        "type": "workflow",
-        "version": 35,
-        "scope": "global",
-        "path": "/data/inputs/test_configuration/delivery_ref",
-        "kind": "workflow_input",
-        "port": "test_configuration"
-      },
-      {
-        "reference": "software-development.workflow-task-development:35",
-        "name": "Task Development",
-        "type": "workflow",
-        "version": 35,
-        "scope": "global",
-        "path": "/data/steps/1/inputs/test_configuration",
-        "kind": "step_input",
-        "stage": {
-          "key": "phase_tdd",
-          "name": "测试驱动开发"
-        },
-        "step": {
-          "key": "tests",
-          "name": "设计独立行为测试"
-        },
-        "port": "test_configuration"
-      },
-      {
-        "reference": "software-development.workflow-task-development:35",
-        "name": "Task Development",
-        "type": "workflow",
-        "version": 35,
         "scope": "global",
         "path": "/data/steps/4/inputs/test_configuration",
         "kind": "step_input",
@@ -49150,6 +48994,164 @@
         "step": {
           "key": "tests",
           "name": "设计独立行为测试"
+        },
+        "port": "test_configuration"
+      }
+    ],
+    "software-development.delivery-project-test-configuration:7": [
+      {
+        "reference": "software-development.project-test-preflight:6",
+        "name": "Project Test Preflight",
+        "type": "workflow",
+        "version": 6,
+        "scope": "global",
+        "path": "/data/inputs/test_configuration/delivery_ref",
+        "kind": "workflow_input",
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:42",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 42,
+        "scope": "global",
+        "path": "/data/inputs/test_configuration/delivery_ref",
+        "kind": "workflow_input",
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:42",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 42,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design",
+          "name": "设计架构与接口"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:42",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 42,
+        "scope": "global",
+        "path": "/data/steps/5/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "design_review",
+          "name": "评审设计"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:42",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 42,
+        "scope": "global",
+        "path": "/data/steps/6/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "planning",
+          "name": "拆解任务与依赖"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:42",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 42,
+        "scope": "global",
+        "path": "/data/steps/7/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_design",
+          "name": "设计与任务规划"
+        },
+        "step": {
+          "key": "plan_review",
+          "name": "评审任务计划"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-feature-development:42",
+        "name": "Feature Development",
+        "type": "workflow",
+        "version": 42,
+        "scope": "global",
+        "path": "/data/steps/9/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_integration",
+          "name": "开发与集成"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "执行全部任务"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-task-development:35",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 35,
+        "scope": "global",
+        "path": "/data/inputs/test_configuration/delivery_ref",
+        "kind": "workflow_input",
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-task-development:35",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 35,
+        "scope": "global",
+        "path": "/data/steps/1/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "tests",
+          "name": "设计独立行为测试"
+        },
+        "port": "test_configuration"
+      },
+      {
+        "reference": "software-development.workflow-task-development:35",
+        "name": "Task Development",
+        "type": "workflow",
+        "version": 35,
+        "scope": "global",
+        "path": "/data/steps/4/inputs/test_configuration",
+        "kind": "step_input",
+        "stage": {
+          "key": "phase_tdd",
+          "name": "测试驱动开发"
+        },
+        "step": {
+          "key": "implementation",
+          "name": "实现并自测 Task"
         },
         "port": "test_configuration"
       }
@@ -83955,6 +83957,15 @@
         "name": "Project Test Configuration",
         "type": "delivery_type",
         "version": 6,
+        "scope": "global",
+        "path": "/spec_refs/0",
+        "kind": "reference"
+      },
+      {
+        "reference": "software-development.delivery-project-test-configuration:7",
+        "name": "Project Test Configuration",
+        "type": "delivery_type",
+        "version": 7,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"

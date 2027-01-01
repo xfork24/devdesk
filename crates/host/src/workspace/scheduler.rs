@@ -203,6 +203,12 @@ impl Workspace {
                     for engine in engines {
                         if engine.store.project_id().is_some() {
                             crate::domains::delegation::deliver_pending(&workspace, &engine)?;
+                            // Another project being busy is no reason to hold up the rest.
+                            if let Err(error) = workspace.carry_findings(&engine)
+                                && !error.retryable_conflict()
+                            {
+                                eprintln!("improvement handover: {} {}", error.code, error.message);
+                            }
                             if let Some(app) = &app {
                                 crate::domains::release::tick(app, &engine)?;
                                 if crate::domains::release::holdout::pending(&engine)?

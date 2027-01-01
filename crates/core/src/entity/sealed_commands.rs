@@ -55,15 +55,18 @@ impl Engine {
     pub(crate) fn unspent_command_id(&self, base: String) -> Result<String> {
         let mut id = base.clone();
         for attempt in 1_u32.. {
-            let conflicted = self
-                .sealed_command_record(&id)?
-                .is_some_and(|(_, record)| record.data["status"] == "conflicted");
-            if !conflicted {
+            if !self.sealed_command_conflicted(&id)? {
                 break;
             }
             id = format!("{base}:{attempt}");
         }
         Ok(id)
+    }
+
+    pub(crate) fn sealed_command_conflicted(&self, id: &str) -> Result<bool> {
+        Ok(self
+            .sealed_command_record(id)?
+            .is_some_and(|(_, record)| record.data["status"] == "conflicted"))
     }
 
     pub(crate) fn sealed_admission_error(record: &ConfigurationRecord) -> Result<Option<Error>> {

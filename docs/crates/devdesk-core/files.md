@@ -228,6 +228,7 @@
 | [src/workflow/improvement/exchanges.rs](../../../crates/core/src/workflow/improvement/exchanges.rs) | What was asked, answered and passed on before a run stopped. |
 | [src/workflow/improvement/experience.rs](../../../crates/core/src/workflow/improvement/experience.rs) | Local classification and revocation. Only an observation code has a portable rendering. |
 | [src/workflow/improvement/handoff.rs](../../../crates/core/src/workflow/improvement/handoff.rs) | Replay only argument construction and validation. A trial cannot invoke the consumer, start a project workflow, or repeat an external effect. |
+| [src/workflow/improvement/handover.rs](../../../crates/core/src/workflow/improvement/handover.rs) | Findings repaired in another project of this Host, under the standing grant of that project. |
 | [src/workflow/improvement/intake.rs](../../../crates/core/src/workflow/improvement/intake.rs) | Admission of project-scoped workflow improvement requests from committed evidence. |
 | [src/workflow/improvement/learn.rs](../../../crates/core/src/workflow/improvement/learn.rs) | Personal lessons from findings, and what became of the lessons that were offered. |
 | [src/workflow/improvement/links.rs](../../../crates/core/src/workflow/improvement/links.rs) | How the findings of one project belong together. |

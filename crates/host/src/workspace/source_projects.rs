@@ -88,6 +88,47 @@ impl Workspace {
         }
     }
 
+    /// Carries findings to the project that holds their source and the outcome back. It acts
+    /// only under the standing grant an operator gave in the receiving project.
+    pub(super) fn carry_findings(&self, engine: &Engine) -> Result<()> {
+        let Some(project) = engine.store.project_id() else {
+            return Ok(());
+        };
+        let target = |id: &str| match self.project_engine(Some(id)) {
+            Ok(engine) => Ok(Some(engine)),
+            // Removed, or not opened yet.
+            Err(error) if error.code == "not_found" => Ok(None),
+            Err(error) => Err(error),
+        };
+        let sources = std::cell::OnceCell::new();
+        let holder = |category: &str| -> Result<Option<Arc<Engine>>> {
+            if sources.get().is_none() {
+                let _ = sources.set(self.located_sources(&project)?);
+            }
+            match sources
+                .get()
+                .and_then(|found: &Value| found[category]["project_id"].as_str())
+            {
+                // Its own findings are routed inside the project, see routing.rs.
+                Some(id) if id != project => target(id),
+                _ => Ok(None),
+            }
+        };
+        let offers = engine.outgoing_findings(&|category| {
+            holder(category)?.map_or(Ok(None), |source| source.takes_findings_since())
+        })?;
+        for offer in offers {
+            if let Some(source) = holder(offer["category"].as_str().unwrap_or_default())?
+                && let Some(receipt) = source.take_finding(&offer)?
+            {
+                engine.finding_taken(&offer, &receipt)?;
+            }
+        }
+        engine.follow_handed_over(&|project, request| {
+            target(project)?.map_or(Ok(None), |source| source.finding_outcome(request))
+        })
+    }
+
     fn located_sources(&self, project: &str) -> Result<Value> {
         let mut projects = vec![];
         loop {

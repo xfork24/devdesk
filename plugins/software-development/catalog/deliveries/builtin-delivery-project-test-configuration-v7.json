@@ -1,0 +1,56 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-project-test-configuration",
+  "revision": 7,
+  "name": "Project Test Configuration",
+  "scope": "global",
+  "data": {
+    "body": "# 项目测试配置（Project Test Configuration）\n\n- **项目回归配置**：已配置非空的项目回归配方时，源分支与合入候选均须真实执行并通过；未配置（`regression` 为 `null`）时，回归步骤自动跳过，不阻塞交付流程。\n- **先有失败测试**：新增或变更的行为先有在真实业务断言上失败的测试，再实现到通过。流程包含独立测试步骤时由平台执行 Red 和 Green 并出具回执，没有时由实现任务保留两次运行的命令和输出。",
+    "format": "json",
+    "producer": {
+      "kind": "agent"
+    },
+    "content_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "language",
+        "independent_runner",
+        "regression"
+      ],
+      "properties": {
+        "language": {
+          "type": "string",
+          "minLength": 1
+        },
+        "independent_runner": {
+          "type": "string",
+          "enum": [
+            "node_test",
+            "python_unittest",
+            "cargo_test",
+            "mixed"
+          ]
+        },
+        "regression": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "runner",
+                "files",
+                "timeout_seconds"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  },
+  "spec_refs": [
+    "software-development.spec-platform-evidence:2"
+  ]
+}

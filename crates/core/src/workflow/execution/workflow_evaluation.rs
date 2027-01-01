@@ -741,7 +741,8 @@ impl Engine {
                                 Some("needs_reconciliation") => {
                                     next.status = StepExecutionStatus::NeedsReconciliation;
                                     next.reason =
-                                        "执行中断，原输入与回执已保留，可重试此步骤".into();
+                                        "执行中断，平台正在核对原执行是否已停止。核对完成前不能重试，原输入与回执已保留"
+                                            .into();
                                 }
                                 Some("failed") => {
                                     let failure = &observed["failure"];

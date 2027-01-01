@@ -4,33 +4,78 @@
 //! left out instead of letting a step judge files it never received.
 use super::*;
 
+/// Every delivery `doc` mounts for one of its own steps.
+fn mounted_deliveries(doc: &WorkflowDefinition) -> BTreeSet<Id> {
+    doc.steps
+        .iter()
+        .filter_map(|step| {
+            let name = step.access.workspace_input.as_ref()?;
+            delivered(doc, step.inputs.get(name)?)
+        })
+        .collect()
+}
+
+/// The delivery a binding hands over as a whole. One field of it is data.
+fn delivered(doc: &WorkflowDefinition, binding: &InputBinding) -> Option<Id> {
+    let InputBinding::Source { source } = binding else {
+        return None;
+    };
+    if !source.pointer.is_empty() {
+        return None;
+    }
+    let port = if source.step == "$input" {
+        doc.inputs.get(&source.port)
+    } else {
+        doc.steps
+            .iter()
+            .find(|producer| producer.key == source.step)
+            .and_then(|producer| producer.outputs.get(&source.port))
+    };
+    port.map(|port| port.delivery_ref.clone())
+}
+
 impl ComposeContract {
     /// Record every delivery `doc` mounts for one of its own steps.
     pub fn learn_workspaces(&mut self, doc: &WorkflowDefinition) {
-        for step in &doc.steps {
-            let Some(InputBinding::Source { source }) = step
-                .access
-                .workspace_input
-                .as_ref()
-                .and_then(|name| step.inputs.get(name))
-                .filter(|binding| {
-                    matches!(binding, InputBinding::Source { source } if source.pointer.is_empty())
-                })
-            else {
-                continue;
-            };
-            let port = if source.step == "$input" {
-                doc.inputs.get(&source.port)
-            } else {
-                doc.steps
-                    .iter()
-                    .find(|producer| producer.key == source.step)
-                    .and_then(|producer| producer.outputs.get(&source.port))
-            };
-            if let Some(port) = port {
-                self.workspace_deliveries.insert(port.delivery_ref.clone());
+        self.workspace_deliveries.extend(mounted_deliveries(doc));
+    }
+}
+
+impl WorkflowDefinition {
+    /// Mount the workspace an Agent step added to this workflow receives. A change may not
+    /// choose the access of a step, so nobody else can say that its files are needed.
+    pub(crate) fn mount_for_added(&self, step: &mut StepDefinition) -> Result<()> {
+        if !matches!(step.executor, StepExecutor::Agent { .. })
+            || step.access.workspace_input.is_some()
+            || step.access.workspace_input_internal
+        {
+            return Ok(());
+        }
+        let known = mounted_deliveries(self);
+        let found: Vec<&String> = step
+            .inputs
+            .iter()
+            .filter(|(_, binding)| delivered(self, binding).is_some_and(|d| known.contains(&d)))
+            .map(|(name, _)| name)
+            .collect();
+        match found.as_slice() {
+            [] => {}
+            [only] => step.access.workspace_input = Some((*only).clone()),
+            many => {
+                return Err(err(
+                    "invalid_workflow",
+                    format!(
+                        "新增步骤 {} 收到多个工作区快照（{}），一个步骤只能挂载一个。请只绑定要读取的那一个，其余改为绑定需要的字段",
+                        step.key,
+                        many.iter()
+                            .map(|name| name.as_str())
+                            .collect::<Vec<_>>()
+                            .join("、")
+                    ),
+                ));
             }
         }
+        Ok(())
     }
 }
 
@@ -174,6 +219,35 @@ mod tests {
             .access
             .workspace_input
             .clone()
+    }
+
+    #[test]
+    fn an_agent_step_added_by_a_change_gets_the_workspace_it_receives() {
+        let added = |inputs: Value| -> WorkflowChangeOperation {
+            serde_json::from_value(json!({"type":"upsert_step","step":{
+                "key":"author","name":"a","stage":"do","dependencies":["snapshot"],
+                "executor":{"type":"agent","role_ref":"role-qa:1"},"inputs":inputs,
+                "outputs":{"result":{"delivery_ref":"delivery-note:1"}}}}))
+            .unwrap()
+        };
+        let files = json!({"type":"source","source":{"step":"snapshot","port":"result"}});
+        let mut doc = base();
+        doc.apply_graph_operation(&added(json!({"workspace":files})))
+            .unwrap();
+        assert_eq!(mount(&doc, "author").as_deref(), Some("workspace"));
+        let field = json!({"type":"source","source":{"step":"snapshot","port":"result","pointer":"/revision"}});
+        let mut doc = base();
+        doc.apply_graph_operation(&added(json!({"revision":field})))
+            .unwrap();
+        assert_eq!(mount(&doc, "author"), None);
+        let refused = base()
+            .apply_graph_operation(&added(json!({"before":files,"after":files})))
+            .unwrap_err();
+        assert!(
+            refused.message.contains("after、before"),
+            "{}",
+            refused.message
+        );
     }
 
     fn snapshot(key: &str) -> Value {

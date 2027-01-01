@@ -73,6 +73,14 @@ export const nextLabels: Record<NextStep, string> = {
   dismiss: "已处理，不再提示",
 };
 
+/** The platform reports the end of this repair itself, until only its rollout is left. */
+function followed(repair: Row["repair"]) {
+  return (
+    ["project_policy", "source_grant"].includes(repair?.by?.kind ?? "") &&
+    !repair?.delivered
+  );
+}
+
 export function nextStep({
   status,
   category,
@@ -81,7 +89,7 @@ export function nextStep({
   repair,
 }: Row): NextStep | "" {
   if (status === "repairing")
-    return repair?.by?.kind === "project_policy" ? "" : "deployed";
+    return followed(repair) ? "" : "deployed";
   if (status === "undiagnosed") return "judge";
   if (status !== "classified" || disposition !== "repair") return "";
   if (

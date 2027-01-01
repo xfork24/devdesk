@@ -176,7 +176,9 @@ impl WorkflowDefinition {
                     }
                     *slot = next;
                 } else {
-                    self.steps.push(step.clone());
+                    let mut added = step.clone();
+                    self.mount_for_added(&mut added)?;
+                    self.steps.push(added);
                 }
             }
             WorkflowChangeOperation::RemoveStep { node_id } => {

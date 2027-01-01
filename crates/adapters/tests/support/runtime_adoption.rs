@@ -212,6 +212,29 @@ fn a_resumed_manager_and_its_steps_use_the_configuration_saved_meanwhile() {
     });
 }
 
+/// The switch seals the handover of the old session before it is admitted. Another change in
+/// between is no reason to leave the manager paused.
+#[test]
+fn a_switch_that_met_another_change_is_tried_again() {
+    with_clock(|_| {
+        let directory = tempfile::tempdir().unwrap();
+        let provider = Arc::new(Provider::default());
+        let (mut e, root, manager) = managed_work(directory.path(), &provider, work());
+        drive(&e, 6);
+        takeover(&e, &manager);
+        save(&e, &[ANALYST, MANAGER]);
+        let store = contended_store::Contended::install(&mut e, "workflow-change-activate:");
+        resume(&e, &manager, json!({})).unwrap();
+        drive(&e, 3);
+        assert!(store.met(), "the conflict happened");
+        let resumed = controller(&e, &manager);
+        assert_eq!(resumed["status"], "active", "{resumed}");
+        assert!(on_glm(
+            &controller(&e, &root)["plan"]["role_runtime_bindings"][ANALYST]
+        ));
+    });
+}
+
 #[test]
 fn a_person_can_keep_the_frozen_model_and_an_automatic_restart_always_does() {
     with_clock(|clock| {

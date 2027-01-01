@@ -177,7 +177,8 @@ impl Engine {
             &text(operator, "source")?,
         );
         let command = Command {
-            command_id: format!("workflow-retry-dispatch:{}", request.id),
+            command_id: self
+                .unspent_command_id(format!("workflow-retry-dispatch:{}", request.id))?,
             target: Some(root.record.id.clone()),
             expected_revision: Some(root.record.revision),
             payload: json!({"execution_id":successor, "expected_step_revision":1,

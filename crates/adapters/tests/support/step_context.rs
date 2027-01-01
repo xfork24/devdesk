@@ -231,35 +231,6 @@ fn a_step_the_platform_cannot_decide_opens_a_session() {
 
 #[test]
 fn a_verdict_refused_by_a_concurrent_change_is_given_again() {
-    use devdesk_core::concurrency::{CommitOutcome, PreparedChangeSet};
-    use std::sync::atomic::{AtomicBool, Ordering};
-    /// Refuses the first admission of a verdict whose file is already sealed.
-    struct Contended {
-        inner: Arc<dyn ProjectStore>,
-        armed: AtomicBool,
-    }
-    delegate_aux_store_ports!(Contended);
-    impl ResourceCommitStore for Contended {
-        fn root(&self) -> String {
-            self.inner.root()
-        }
-        fn snapshot(&self) -> Result<ProjectState> {
-            self.inner.snapshot()
-        }
-        delegated_resource_commit_store!();
-        fn submit_changes(&self, changes: &PreparedChangeSet) -> Result<CommitOutcome> {
-            if changes.command_id.starts_with("rust:")
-                && changes
-                    .changes
-                    .iter()
-                    .any(|c| c.resource.kind == "artifact")
-                && self.armed.swap(false, Ordering::SeqCst)
-            {
-                return Err(err("revision_conflict", "changed at the same time"));
-            }
-            self.inner.submit_changes(changes)
-        }
-    }
     let directory = tempfile::tempdir().unwrap();
     let mut e = engine(directory.path());
     e.domain_reader = Some(Arc::new(Settled(true.into())));
@@ -278,16 +249,12 @@ fn a_verdict_refused_by_a_concurrent_change_is_given_again() {
         json!({"mode":"rust","policy_ref":policy}),
     )
     .unwrap();
-    let store = Arc::new(Contended {
-        inner: e.store.clone(),
-        armed: AtomicBool::new(true),
-    });
-    e.store = store.clone();
+    let store = contended_store::Contended::install(&mut e, "rust:");
     for _ in 0..6 {
         e.drive_rust_workflows().unwrap();
         e.evaluate_workflows().unwrap();
     }
-    assert!(!store.armed.load(Ordering::SeqCst), "the conflict happened");
+    assert!(store.met(), "the conflict happened");
     let step = runtime(&e, &root)["runtime"]["steps"][0].clone();
     assert_eq!(step["status"], "completed", "{step}");
 }

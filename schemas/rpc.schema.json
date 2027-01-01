@@ -47,7 +47,7 @@
         "priority":{"type":"integer","minimum":0,"maximum":65535},
         "threshold":{"type":"integer","minimum":1,"maximum":1000},
         "accept_handoff":{"type":"boolean"},
-        "auto_route":{"type":"boolean","description":"Explicit grant for newly classified local source repairs on the finding-repairs receiver."},
+        "auto_route":{"type":"boolean","description":"Explicit grant on the finding-repairs receiver. It covers newly classified findings of this project and of other projects on the same Host whose source this project holds."},
         "cooldown_ms":{"type":"integer","minimum":0,"maximum":31536000000},
         "expires_at":{"type":"integer","minimum":1,"description":"Absolute UNIX milliseconds"}
       },

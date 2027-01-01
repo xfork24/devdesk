@@ -96,7 +96,7 @@ export function SourceRepairGrant({
       {policy && (
         <>
           <p>
-            仅当本项目维护对应源码时授权。新发现的平台或流程问题经诊断后交给本项目研发。已有匹配策略优先，工程审批仍需逐项确认。
+            仅当本项目维护对应源码时授权。新发现的平台或流程问题经诊断后交给本项目研发，包括同一 Host 上其他项目发现、源码在本项目的问题。已有匹配策略优先，工程审批仍需逐项确认。
           </p>
           <p>
             项目 {value?.title} · {policy.platform.delivery_workflow_ref} ·{" "}
@@ -122,7 +122,7 @@ export function SourceRepairGrant({
                     ? stale
                       ? "目前配置与已授权版本不符。撤销时停用原接收策略，包括人工转交，不自动授权新配置。"
                       : "撤销本项目自动立项，未完成的请求将重新核对授权。"
-                    : "确认本项目存放平台和流程源码，允许按当前配置自动登记新问题并派发研发任务。"}
+                    : "确认本项目存放平台和流程源码，允许按当前配置自动登记本项目和同一 Host 其他项目的新问题，并派发研发任务。"}
               </p>
               <ActionButton
                 disabled={busy || ((renew || !active) && !!reason)}

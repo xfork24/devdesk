@@ -1345,12 +1345,12 @@ impl Engine {
         }
         let catalog = self.store.configuration_snapshot()?;
         let c = Command {
-            command_id: format!(
+            command_id: self.unspent_command_id(format!(
                 "controller-{}-restart:{}:{}",
                 if limited { "rate-limit" } else { "timeout" },
                 row.id,
                 original.epoch
-            ),
+            ))?,
             target: Some(row.id.clone()),
             expected_revision: Some(selected.revision),
             payload: json!({"epoch":original.epoch,"stopped_turn":value(&latest).map(|turn| turn["id"].clone())}),

@@ -998,8 +998,7 @@ impl Engine {
                     .as_array_mut()
                     .expect("waiting list")
                     .retain(|r| {
-                        r["data"]["status"] != "repairing"
-                            || r["data"]["repair"]["by"]["kind"] != "project_policy"
+                        r["data"]["status"] != "repairing" || !handover::followed(&r["data"])
                     });
                 return Ok(page);
             }

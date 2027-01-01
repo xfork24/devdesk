@@ -17,22 +17,17 @@ fn attaches(source: &Value, claim: &Value, request: &Value, id: &str) -> bool {
         && source["cause_id"] == request["cause_id"]
 }
 
-// A stopped local request cannot acquire a deployment receipt later. Keep
-// its identity on the finding, without re-routing the same observation.
-fn record_stop(data: &mut Value, request: &ConfigurationRecord) -> bool {
-    if data["status"] != "repairing"
-        || data["repair"]["by"]["kind"] != "project_policy"
-        || data["repair"]["request_id"] != request.id
-        || request.data["status"] != "blocked"
-    {
-        return false;
+/// Why a request ended without anything to put into use.
+fn stopped(data: &Value) -> Option<&Value> {
+    if data["status"] == "blocked" {
+        return Some(&data["reason_code"]);
     }
-    data["status"] = json!("repair_blocked");
-    data["repair"]["stop"] = json!({
-        "request_revision":request.revision,
-        "reason_code":request.data["reason_code"],
-    });
-    true
+    (data["status"] == "finished"
+        && matches!(
+            data["outcome"].as_str(),
+            Some("rejected" | "adopted_use_failed")
+        ))
+    .then(|| &data["outcome"])
 }
 
 fn applied(data: &Value) -> Option<&str> {
@@ -90,12 +85,7 @@ fn source_block(data: &Value, delegation: &Value) -> Option<&'static str> {
     if !repair::repairable(data) {
         return Some("此事项不符合源码修复条件");
     }
-    let opened = if repair::round(data) > 1 {
-        &data["last"]
-    } else {
-        &data["first"]
-    };
-    if opened.as_u64().unwrap_or(0) <= delegation["route_since"].as_u64().unwrap_or(u64::MAX) {
+    if handover::opened(data) <= delegation["route_since"].as_u64().unwrap_or(u64::MAX) {
         return Some("本轮问题发生在自动转交授权之前，不能追溯立项");
     }
     if discovery::discovery_grant(delegation) {
@@ -116,7 +106,7 @@ fn source_block(data: &Value, delegation: &Value) -> Option<&'static str> {
 }
 
 impl Engine {
-    fn source_grant(
+    pub(super) fn source_grant(
         &self,
         project: &str,
         settings: &RsiPreferences,
@@ -409,13 +399,27 @@ impl Engine {
         if request.scope != Scope::project(project) || request.r#type != REQUEST {
             return Ok(());
         }
-        if record_stop(&mut data, &request) {
-            return self.save_finding(project, row, data, vec![version(&stored)], vec![]);
-        }
-        let Some(revision) = applied(&request.data) else {
+        let Some(outcome) = self.repair_outcome(&request) else {
             return Ok(());
         };
+        if handover::take_outcome(&mut data, &outcome)? {
+            self.save_finding(project, row, data, vec![version(&stored)], vec![])?;
+        }
+        Ok(())
+    }
+
+    /// What became of a request, once its finding has something to record. A request that
+    /// stopped cannot be put into use later.
+    pub(super) fn repair_outcome(&self, request: &ConfigurationRecord) -> Option<Value> {
         let facts = &request.data;
+        if let Some(stop) = stopped(facts) {
+            return Some(json!({"kind":"stopped","request_revision":request.revision,
+                "reason_code":stop}));
+        }
+        let Some(revision) = applied(facts) else {
+            return (facts["status"] == "finished" && facts["outcome"] == "delivered")
+                .then(|| json!({"kind":"delivered","request_revision":request.revision}));
+        };
         let subject = if facts["outcome"] == "rerun_confirmed" {
             // Start the process-local witness before any future run can count.
             let _ = self.artifacts.host_image();
@@ -425,18 +429,10 @@ impl Engine {
                 "agent":facts["adoption"]["agent_ref"],"skill":facts["adoption"]["skill_ref"],
                 "step":facts["policy"]["skill"]["evaluation_step"]})
         };
-        let actor = json!({"kind":"verified_use","request_id":id,"request_revision":request.revision,
-            "feedback":facts["feedback_output"]["output_id"], "subject":subject,
-            "first_use":facts["use_receipt"]["run_id"]});
-        repair::decided(
-            &mut data,
-            triage::RepairStep::Deployed {
-                version: revision.into(),
-            },
-            &actor,
-        )?;
-        data["repair"]["proof"] = actor;
-        self.save_finding(project, row, data, vec![version(&stored)], vec![])
+        Some(json!({"kind":"deployed","version":revision,
+            "by":{"kind":"verified_use","request_id":request.id,"request_revision":request.revision,
+            "feedback":facts["feedback_output"]["output_id"],"subject":subject,
+            "first_use":facts["use_receipt"]["run_id"]}}))
     }
 }
 
@@ -444,32 +440,13 @@ impl Engine {
 mod tests {
     use super::*;
     #[test]
-    fn a_blocked_request_stops_its_own_finding_without_claiming_deployment() {
-        let mut finding = json!({"status":"repairing","repair":{"by":{"kind":"project_policy"},
-            "request_id":"local","round":1}});
-        let mut request = record(
-            REQUEST,
-            "project".into(),
-            Scope::project("project"),
-            "request".into(),
-            1,
-            None,
-            json!({"status":"awaiting_release"}),
-            false,
-        );
-        request.id = "local".into();
-        assert!(!record_stop(&mut finding, &request));
-        request.data = json!({"status":"blocked","reason_code":"not_reproduced"});
-        request.id = "other".into();
-        assert!(!record_stop(&mut finding, &request));
-        request.id = "local".into();
-        assert!(record_stop(&mut finding, &request));
-        assert_eq!(finding["status"], "repair_blocked");
-        assert_eq!(finding["repair"]["stop"]["reason_code"], "not_reproduced");
-        assert_eq!(finding["repair"]["request_id"], "local");
-        assert!(finding["repair"]["deployed_at"].is_null());
-        assert!(!repair::repairable(&finding));
-        assert!(!record_stop(&mut finding, &request));
+    fn a_request_that_ended_without_a_use_stops_its_finding() {
+        assert!(stopped(&json!({"status":"awaiting_release"})).is_none());
+        let blocked = json!({"status":"blocked","reason_code":"not_reproduced"});
+        assert_eq!(stopped(&blocked).unwrap(), "not_reproduced");
+        let rejected = json!({"status":"finished","outcome":"rejected"});
+        assert_eq!(stopped(&rejected).unwrap(), "rejected");
+        assert!(stopped(&json!({"status":"finished","outcome":"delivered"})).is_none());
     }
 
     #[test]

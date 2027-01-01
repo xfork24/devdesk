@@ -302,6 +302,7 @@
 | [tests/support/appended_repair.rs](../../../crates/adapters/tests/support/appended_repair.rs) | 已合入的工作被整体评审驳回：主管只用平台给出的动作追加修复，第一轮和以后各轮都不需要人。 |
 | [tests/support/approval_fixture.rs](../../../crates/adapters/tests/support/approval_fixture.rs) | `approval_flows`、`approval_cases`、`broken_handoff` |
 | [tests/support/auto_plan.rs](../../../crates/adapters/tests/support/auto_plan.rs) | V10–12. Exercise the real start command, native control channel and durable leases. |
+| [tests/support/contended_store.rs](../../../crates/adapters/tests/support/contended_store.rs) | A store in which another change wins once, just before a command that has already sealed its files is admitted. |
 | [tests/support/control_modes.rs](../../../crates/adapters/tests/support/control_modes.rs) | V17. Compare identical public control requests without ticking the selected driver. |
 | [tests/support/decision_principals.rs](../../../crates/adapters/tests/support/decision_principals.rs) | D13 exercises real workflow writes and durable SQLite receipts. |
 | [tests/support/diagnosis.rs](../../../crates/adapters/tests/support/diagnosis.rs) | Real project configuration, authority, source commands and Agent receipts. The deterministic reader supplies only a proposed diagnosis, never a grant. |

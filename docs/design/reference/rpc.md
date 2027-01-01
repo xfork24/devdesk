@@ -236,7 +236,7 @@
 
 #### 当前项目自动立项
 
-`view=receiver` 返回项目接收能力、当前配置和已授权版本。仅操作员保存 `finding-repairs` 时显式设置 `matching.auto_route=true` 才允许后台按诊断立项。需要 `agent-auto` 和匹配的 `selection_ref`，仅接受来源 `finding`。委托的 `route_since` 由 Host 记录，旧策略和过往事项不追溯。相同业务步骤已有精确失败匹配时保留原请求，不绕过匹配门槛。当前授权不能跨项目传递。配置失配时可用 `disable_policy` 和原策略修订停用整个接收策略。
+`view=receiver` 返回项目接收能力、当前配置和已授权版本。仅操作员保存 `finding-repairs` 时显式设置 `matching.auto_route=true` 才允许后台按诊断立项。需要 `agent-auto` 和匹配的 `selection_ref`，仅接受来源 `finding`。委托的 `route_since` 由 Host 记录，旧策略和过往事项不追溯。相同业务步骤已有精确失败匹配时保留原请求，不绕过匹配门槛。授权也覆盖同一 Host 上其他项目发现、源码在本项目的问题，规则见[问题的发现与修复](../../crates/devdesk-core/improvement-findings.md#修复)。配置失配时可用 `disable_policy` 和原策略修订停用整个接收策略。
 
 #### 平台制品委托
 

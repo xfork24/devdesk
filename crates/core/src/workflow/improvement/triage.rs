@@ -782,7 +782,8 @@ impl Engine {
         match decision {
             FindingDecision::Learn(_) => unreachable!("kept with its lesson"),
             FindingDecision::Repair(RepairStep::Deployed { .. })
-                if data["repair"]["by"]["kind"] == "project_policy" =>
+                if data["repair"]["by"]["kind"] == "project_policy"
+                    && !data["repair"]["delivered"].is_object() =>
             {
                 return Err(err(
                     "conflict",

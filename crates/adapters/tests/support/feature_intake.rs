@@ -1077,3 +1077,137 @@ fn new_local_faults_are_routed_once_under_an_explicit_receiver_grant() {
     fault("revoked");
     assert_eq!(held()["items"].as_array().unwrap().len(), 4);
 }
+
+/// The Host carries the issue, the receipt and the outcome between two projects that never
+/// commit together.
+#[test]
+fn a_fault_of_a_business_project_is_repaired_in_the_project_that_holds_the_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let project = |name: &str, elsewhere: bool| {
+        let mut e = engine(&dir.path().join(name));
+        let reader = Catalog::default();
+        reader
+            .elsewhere
+            .store(elsewhere, std::sync::atomic::Ordering::Relaxed);
+        e.domain_reader = Some(Arc::new(reader));
+        let project = cmd(&e, "project.create", None, json!({"title":name})).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let defaults = runtime::software_package_sources().1.clone();
+        cmd(&e, "project.configuration.update", Some(&project), json!({
+            "workflow_ref":default_delivery(),"role_agent_bindings":defaults["role_agent_bindings"],
+            "harness_permission_ref":defaults["harness_permission_ref"],"sandbox_permission_ref":defaults["sandbox_permission_ref"],
+            "orchestration":{"mode":"agent-auto"},"test_configuration":runtime::fixture_test_configuration()
+        }))
+        .unwrap();
+        (e, project)
+    };
+    let (source, source_id) = project("source", false);
+    let (business, business_id) = project("business", true);
+    let fault = |place: &str| {
+        std::thread::sleep(std::time::Duration::from_millis(3));
+        business
+            .note_platform_fault(place, &err("internal", "scheduler fault"))
+            .unwrap();
+        for _ in 0..3 {
+            business.improve_while_idle();
+        }
+    };
+    let findings = |status: &str| {
+        let query = json!({"view":"findings","status":status,"project_id":business_id});
+        business
+            .query("query.workflow_improvement", &query, 0)
+            .unwrap()["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    };
+    let offers = || {
+        business
+            .outgoing_findings(&|_| source.takes_findings_since())
+            .unwrap()
+    };
+    fault("before");
+    assert_eq!(findings("classified").len(), 1);
+    assert_eq!(source.takes_findings_since().unwrap(), None);
+    assert!(offers().is_empty(), "nobody takes it yet");
+
+    let operator = InvocationContext::project_principal(
+        "operator".into(),
+        ProjectGrant {
+            project_id: source_id.clone(),
+            role: ProjectRole::Operator,
+            version: 1,
+        },
+    )
+    .unwrap();
+    let seen = |params: Value| {
+        source
+            .query("query.workflow_improvement", &params, 0)
+            .unwrap()
+    };
+    let authorize = |enabled: bool| {
+        let offer = seen(json!({"project_id":source_id,"view":"receiver"}));
+        let mut payload = offer["policy"].clone();
+        payload["matching"]["auto_route"] = json!(enabled);
+        payload["selection_ref"] = offer["selection_ref"].clone();
+        let command = Command {
+            command_id: id(),
+            target: Some(source_id.clone()),
+            expected_revision: offer["revision"].as_u64(),
+            payload,
+        };
+        source
+            .execute_in_context("workflow.improvement.configure", command, &operator)
+            .unwrap();
+    };
+    authorize(true);
+    assert!(offers().is_empty(), "older than the grant");
+    fault("after");
+    let offer = offers().remove(0);
+    assert_eq!(offer["issue"]["source"]["project_id"], business_id);
+    let mut changed = offer.clone();
+    changed["issue"]["cause"] = json!("另一个原因");
+    assert!(source.take_finding(&changed).is_err(), "not what was sent");
+
+    // Cut off between the two projects, it is done again and nothing starts twice.
+    let receipt = source.take_finding(&offer).unwrap().unwrap();
+    assert_eq!(source.take_finding(&offer).unwrap().unwrap(), receipt);
+    business.finding_taken(&offer, &receipt).unwrap();
+    business.finding_taken(&offer, &receipt).unwrap();
+    assert!(offers().is_empty());
+    let request = seen(json!({"project_id":source_id,"id":receipt["request_id"]}));
+    assert_eq!(request["data"]["origin"]["automatic"], true);
+    assert_eq!(request["data"]["origin"]["issue"], offer["issue"]);
+    let held = findings("repairing").remove(0);
+    assert_eq!(held["data"]["repair"]["by"]["kind"], "source_grant");
+    assert_eq!(held["data"]["repair"]["request_id"], receipt["request_id"]);
+    assert!(
+        findings("waiting")
+            .iter()
+            .all(|row| row["id"] != held["id"]),
+        "no person has to act on it"
+    );
+
+    // Its end is told to the finding it came from.
+    let follow = || {
+        business
+            .follow_handed_over(&|project, request| {
+                assert_eq!(project, source_id);
+                source.finding_outcome(request)
+            })
+            .unwrap()
+    };
+    follow();
+    assert_eq!(findings("repairing").len(), 1);
+    authorize(false);
+    drive_manager(&source);
+    follow();
+    let ended = findings("repair_blocked").remove(0);
+    assert_eq!(ended["id"], held["id"]);
+    assert_eq!(
+        ended["data"]["repair"]["stop"]["reason_code"],
+        "policy_changed"
+    );
+}

@@ -20,8 +20,12 @@ pub(super) fn prepare(
     if let Some(draft) = draft {
         if value.get(REUSE).is_some() {
             require(
-                output && value[REUSE] == true,
-                "只能在本步骤签署稿输出中显式引用已复核的 draft",
+                output,
+                format!("{REUSE} 只能用于检查签署稿输出，本次检查的是另一个端口。{HINT}"),
+            )?;
+            require(
+                value[REUSE] == true,
+                format!("{REUSE} 的值只能是 true，平台自己找到已复核的 draft，不用填编号。{HINT}"),
             )?;
             let mut full = draft.clone();
             for (k, v) in value.as_object().unwrap() {

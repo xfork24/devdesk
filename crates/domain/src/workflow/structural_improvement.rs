@@ -83,18 +83,28 @@ pub fn appended_arguments<'a>(
 }
 
 fn keeps_access(original: &WorkflowDefinition, change: &WorkflowChangeSet) -> Result<()> {
+    let widened = change
+        .operations
+        .iter()
+        .filter_map(|op| match op {
+            WorkflowChangeOperation::UpsertStep { step } => Some(step),
+            _ => None,
+        })
+        .filter(|step| {
+            step.access != StepAccess::default()
+                && !original
+                    .steps
+                    .iter()
+                    .any(|prior| prior.executor == step.executor && prior.access == step.access)
+        })
+        .map(|step| step.key.as_str())
+        .collect::<Vec<_>>();
     require(
-        change.operations.iter().all(|op| match op {
-            WorkflowChangeOperation::UpsertStep { step } => {
-                step.access == StepAccess::default()
-                    || original
-                        .steps
-                        .iter()
-                        .any(|prior| prior.executor == step.executor && prior.access == step.access)
-            }
-            _ => true,
-        }),
-        "自动修订不能自定工具列表或资源范围",
+        widened.is_empty(),
+        format!(
+            "计划变更不能自定工具列表或资源范围，由人批准也不行：{}。请删去这些步骤的 access，或照抄计划中执行者相同的步骤。收到工作区快照的新增 Agent 步骤由平台自动挂载",
+            widened.join("、")
+        ),
     )
 }
 

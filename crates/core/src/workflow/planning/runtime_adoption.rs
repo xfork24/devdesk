@@ -573,7 +573,8 @@ impl Engine {
         )?;
         let catalog = self.store.configuration_snapshot()?;
         let command = Command {
-            command_id: format!("workflow-change-activate:{}", change.id),
+            command_id: self
+                .unspent_command_id(format!("workflow-change-activate:{}", change.id))?,
             target: Some(change.definition_id.clone()),
             expected_revision: None,
             payload: json!({"change_id":change.id}),
@@ -760,8 +761,9 @@ impl Engine {
         stuck: Option<&Error>,
     ) -> Result<()> {
         let id = change.id.clone();
-        let command = Command {
-            command_id: format!("workflow-change-{stage}:{id}:{}", selected.revision),
+        let base = format!("workflow-change-{stage}:{id}:{}", selected.revision);
+        let mut command = Command {
+            command_id: base.clone(),
             target: Some(change.definition_id.clone()),
             expected_revision: Some(selected.revision),
             payload: json!({"change_id":id}),
@@ -772,6 +774,14 @@ impl Engine {
             },
             self.store.project_id(),
         );
+        // The receipt of a coordinator carries its fingerprint, see `WorkflowCommit::prepare`.
+        for attempt in 1_u32.. {
+            let receipt = format!("{}:{}", command.command_id, configuration_hash(&command));
+            if !self.sealed_command_conflicted(&receipt)? {
+                break;
+            }
+            command.command_id = format!("{base}:{attempt}");
+        }
         let method = format!("runtime.workflow.change.{stage}");
         let mut commit = WorkflowCommit::new(self, &method, &command, &context)?;
         commit.coordinator_origin =

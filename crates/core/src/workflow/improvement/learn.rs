@@ -303,13 +303,16 @@ impl Engine {
         used: &devdesk_domain::LessonUse,
         hurt: &BTreeSet<Id>,
     ) -> Result<()> {
-        let Some(execution) = used.step_execution_id.as_deref() else {
-            return Ok(());
-        };
-        let (verdict, source) = if hurt.contains(execution) {
+        let execution = used.step_execution_id.as_deref();
+        let (verdict, source) = if execution.is_some_and(|id| hurt.contains(id)) {
             (LessonVerdict::Harmful, OutcomeSource::Review)
         } else {
-            match self.end_of_step(execution)? {
+            let ended = match execution {
+                Some(id) => self.end_of_step(id)?,
+                // A manager works for a whole run and has no step of its own.
+                None => self.end_of_management(&used.session_id)?,
+            };
+            match ended {
                 Some(verdict) => (verdict, OutcomeSource::StepResult),
                 None => return Ok(()),
             }
@@ -349,18 +352,44 @@ impl Engine {
     /// completed speaks for it. `None` while the run goes on or may still be taken up again.
     fn end_of_step(&self, execution: &str) -> Result<Option<LessonVerdict>> {
         // Work that was removed since can no longer say anything.
-        let gone = Ok(Some(LessonVerdict::Neutral));
         let Some(step) = self.executed_step(execution)? else {
-            return gone;
+            return Ok(Some(LessonVerdict::Neutral));
         };
-        let instance = text(&step, "workflow_instance_id")?;
-        if one(self.store.as_ref(), "governance", &instance)?
+        self.end_of_run(
+            &text(&step, "workflow_instance_id")?,
+            step["status"] == "completed",
+        )
+    }
+
+    /// What the run of a manager says about the lessons its session was given.
+    fn end_of_management(&self, session: &str) -> Result<Option<LessonVerdict>> {
+        let read = |id: &str| one(self.store.as_ref(), "governance", id);
+        let source = read(&format!("formal-session-source:{session}"))?;
+        if source.value.is_none() {
+            return Ok(None);
+        }
+        let source = restored(self, &source)?;
+        if source.r#type != "controller_session" {
+            return Ok(None);
+        }
+        let manager = read(&text(&source.data, "controller_id")?)?;
+        if manager.value.is_none() {
+            return Ok(Some(LessonVerdict::Neutral));
+        }
+        match restored(self, &manager)?.data["root_instance_id"].as_str() {
+            Some(run) => self.end_of_run(run, true),
+            None => Ok(None),
+        }
+    }
+
+    fn end_of_run(&self, instance: &str, done: bool) -> Result<Option<LessonVerdict>> {
+        if one(self.store.as_ref(), "governance", instance)?
             .value
             .is_none()
         {
-            return gone;
+            return Ok(Some(LessonVerdict::Neutral));
         }
-        let run = WorkflowHeaderFacts::read(self, &instance)?;
+        let run = WorkflowHeaderFacts::read(self, instance)?;
         let status = if run.instance.root_instance_id == instance {
             run.instance.status.clone()
         } else {
@@ -370,9 +399,7 @@ impl Engine {
                 .clone()
         };
         Ok(match status {
-            StepExecutionStatus::Completed if step["status"] == "completed" => {
-                Some(LessonVerdict::Helpful)
-            }
+            StepExecutionStatus::Completed if done => Some(LessonVerdict::Helpful),
             StepExecutionStatus::Completed | StepExecutionStatus::Cancelled => {
                 Some(LessonVerdict::Neutral)
             }

@@ -12,7 +12,7 @@
         "delivery_ref": "software-development.delivery-feature-request:3"
       },
       "test_configuration": {
-        "delivery_ref": "software-development.delivery-project-test-configuration:6",
+        "delivery_ref": "software-development.delivery-project-test-configuration:7",
         "provided_by": "engineering.tests/1"
       }
     },
