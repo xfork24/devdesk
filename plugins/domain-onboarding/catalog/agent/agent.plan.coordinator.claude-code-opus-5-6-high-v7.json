@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.plan.coordinator.claude-code-opus-5-6-high",
+  "revision": 7,
+  "scope": "global",
+  "name": "Onboarding Coordinator · Claude Code · Claude Opus 5.6 High",
+  "role_ref": "domain-onboarding.plan.coordinator:1",
+  "capability_ref": "domain-onboarding.cap.plan.coordinator.claude-code-opus-5-6-high:7",
+  "data": {}
+}

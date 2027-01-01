@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-administrator-claude-code-sonnet-5-6",
+  "revision": 4,
+  "name": "DevDesk Manager · Platform Improvement · Claude Code · Claude Sonnet 5.6 High",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:2",
+  "capability_ref": "builtin-devdesk-capability-administrator-claude-code-sonnet-5-6:4",
+  "data": {}
+}
