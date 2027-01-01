@@ -254,7 +254,7 @@ pub(crate) fn receive_answer(
             && request.data["proposal_execution_id"] == root.record.id
             && next.status == StepExecutionStatus::WaitingInput
             && next.runtime_context["diagnosis_answer"].is_null()
-            && commit.material_input.is_none(),
+            && commit.material_inputs.is_empty(),
         "本轮诊断问题已经处理或授权变化",
     )?;
     let question: Question =
