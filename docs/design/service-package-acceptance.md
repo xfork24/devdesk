@@ -217,7 +217,7 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 | E7 | 验收标准的格式 | source_basis.acceptance_criteria | 写入或读取的验收标准不符合 delegation-acceptance-criteria.schema.json | 平台 | 委托方重新发起委托，由 Host 按当前格式写入 |
 | E8 | 试装凭据齐全 | candidate.evidence | 已签契约需要的试装凭据有缺项 | 接入 build | 按各缺项标注的责任方处理：平台问题由负责人补齐配置或直接重试 build，研发交付问题由主管退回 implement，委托方问题退回 outline 补充公开用例；同时涉及多方时优先退回研发交付问题，平台问题不计为交付缺陷 |
 | E9 | 交接凭据齐全 | runtime_context.service_status | 首单执行、交付文件下载、目录发现或已签 H2 等交接凭据尚未齐备 | 试点人员、平台 | 等待拒绝信息列出的事件发生，凭据齐备后平台会自动唤醒主管，再派发 handover |
-| E10 | 验收意见的范围 | trial_acceptance.receipts、trial_acceptance.opinions | 没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见 | 接入 acceptance | receipts 原样列出 candidate.evidence.receipts 的全部 id；opinions 对 candidate.evidence.open 的每个 id 各写一条 {id, verdict, evidence}（当前阶段无法观察的事项写 not_reviewed 并注明核对人）；存在 failed 时不得提交 |
+| E10 | 验收意见的范围 | trial_acceptance.receipts、trial_acceptance.opinions | 没有列出所依据的 Host 回执，或没有对留给人判断的事项逐项给出意见，或 not_reviewed 没有写明为什么只能等首单、首单核对什么 | 接入 acceptance | receipts 原样列出 candidate.evidence.receipts 的全部 id；opinions 对 candidate.evidence.open 的每个 id 各写一条 {id, verdict, evidence}；只有已签条款表明须到正式首单才能看到的事项，以及没有依据可查的 D 编号建议，才写 not_reviewed，并带 defer {reason, first_order_check}，分别写依赖理由和首单核对内容，其他结论不带 defer；试装能取证却缺证或证据不符的按 failed，用 needs_manager 写明签署项、缺失或不符的证据、补证责任岗、退回步骤和复验要求；存在 failed 时不得提交 |
 | E11 | 检查点凭据齐全 | acceptance_report.public_tests | 公开用例虽全部通过，但试装未产生已签契约要求的凭据（例如没有用例真实调用识别引擎，或未记录跨请求写入后的重启核对），或平台在公开用例之后自动运行的平台场景有一项没有通过 | 研发 implementation | 识别必须通过已获准的平台操作调用引擎（不得返回写死结果），且至少一条公开用例真实触发；跨请求状态须使用 state_get/state_put 保存（平台会在写入后重启并复核结果与后续用例）。平台场景的结论、请求编号和状态前后值在 public_tests.scenarios：先生成交付文件再写状态，写入带上读到的版本，契约列出的文件类型以外的文件在识别前拒绝，再次办理要能办结或明确拒绝。若报告缺项，按标注责任方处理：平台问题重试本步骤，委托方问题用 needs_input 提出，均无需修改代码 |
 | E12 | 未核实项完成闭环 | first_review.resolved | H2 遗留的未核实事项，或首单中与签署不一致的答复，未逐项给出核对结论与依据 | 接入 handover | 对 service_status.acceptance.accepted_open 和 first.differences 的每个 id 各写一条 {id, conclusion, evidence}，不遗漏也不多写；存在反证时不得提交通过，改用 needs_manager 报告；两项均为空时由平台直接给出结论，无需派发岗位 |
 | E13 | 必测类别有测试 | delivery_review.criteria（T 编号） | required_cases 列出的某个类别没有自动化测试，或独立评审没有判定它通过 | 研发 implementation | 每个 T 编号的每条依据都写成自动化测试并放进项目的回归命令，用例名以编号开头，例如“T1 缺少必填项”；独立评审在 criteria 里逐个写 passed，evidence 写测试文件和用例名。平台按用例名和评审引用把条款与回归结果对应起来，随回报交给委托方。不得写 not_reviewed，也不得写成待关注事项留给委托方 |
@@ -265,13 +265,13 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 
 `candidate.evidence.receipts` 列出 Host 已经判定的凭据和引用。`candidate.evidence.open` 是 Host 不能判定的事项：已签的业务验收说明逐条编号 `B1`、`B2` ……。测试岗只对 `open` 逐项给意见，并列出所依据的回执（E10），不重做回执已经判定的核对。
 
-意见有三种。凭据支持且没有反证写 `passed`。候选阶段看不到的事项写 `not_reviewed`，例如正式首单和审批人的确认，并注明缺什么记录、由谁核对。有反证写 `failed`。有 `failed` 或者一项都没确认时，报告不能提交；`not_reviewed` 随验收意见交给 H2 决定人，签署即接受，由首单交接继续核对。
+意见有三种。凭据支持且没有反证写 `passed`。已签条款表明须到正式首单才能看到的事项写 `not_reviewed`，例如申请人的正式确认，并带 `defer`：`reason` 写依赖理由，`first_order_check` 写首单核对内容（接入流程 30 起）。有反证，或者试装能取证却缺证、证据不符的写 `failed`，用 `needs_manager` 报告签署项、缺失或不符的证据、补证责任岗、退回步骤和复验要求。有 `failed` 或者一项都没确认时，报告不能提交；`not_reviewed` 随验收意见交给 H2 决定人，签署即接受，由首单交接继续核对。
 
 平台核对过的事项要写进凭据，写明核对了哪些字段，不写值。否则接收的岗位只能当作缺口报回来：
 
 - 留验回执的 `exact` 列出每条留验逐字核对一致的签署字段。
 - 上线步骤的 `runtime_context.platform_facts` 给出 H2 签署、线上基线、发布签名和在途请求此刻的核对结果，以及 H2 决定人接受的未核实项。
-- 交接步骤的 `service_status.first.checked` 列出首单的提交人、输入、原件、交互模式、取件和答复的核对结论。`acceptance.accepted_open` 列出 H2 留下的未核实项（编号、说明、缺什么记录、由哪一步核对），`first.differences` 列出与签署不同的答复。
+- 交接步骤的 `service_status.first.checked` 列出首单的提交人、输入、原件、交互模式、取件和答复的核对结论。`acceptance.accepted_open` 列出 H2 留下的未核实项（编号、说明、依据、首单核对内容 `first_order_check`、由哪一步核对），`first.differences` 列出与签署不同的答复。
 
 交接由平台判定（接入流程 19 起，标签 `release-handover:open-items`，`release/handover.rs`）：
 
