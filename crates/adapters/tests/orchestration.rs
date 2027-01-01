@@ -6972,6 +6972,67 @@ fn three_business_checkpoints_block_successors_and_rework_requires_a_new_confirm
     );
 }
 #[test]
+fn a_second_rework_keeps_what_a_later_step_has_not_carried_out_yet() {
+    let directory = tempfile::tempdir().unwrap();
+    let e = engine(directory.path());
+    let root = start(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"返工"}],"steps":[
+            {"key":"tests","name":"测试","stage":"work","executor":{"type":"control"},"confirmation":"human"},
+            {"key":"implementation","name":"实现","stage":"work","executor":{"type":"control"},
+             "dependencies":["tests"],"confirmation":"human"}]}),
+    );
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"rust","policy_ref":rust_policy(&e, 16)}),
+    )
+    .unwrap();
+    let settle = |index: usize, step: &str| {
+        for _ in 0..5 {
+            e.drive_rust_workflows().unwrap();
+            e.evaluate_workflows().unwrap();
+        }
+        let execution = runtime(&e, &root)["runtime"]["steps"][index].clone();
+        assert_eq!(execution["status"], "waiting_confirmation", "{execution}");
+        let args = json!({"step":step,"execution_id":execution["id"],
+            "input_digest":execution["input_digest"],"outputs":execution["outputs"]});
+        cmd(&e, "workflow.step.confirm", Some(&root), args).unwrap();
+    };
+    let rework = |reason: &str| {
+        cmd(
+            &e,
+            "workflow.step.rework",
+            Some(&root),
+            json!({"step":"tests","reason":reason}),
+        )
+        .unwrap();
+        runtime(&e, &root)["runtime"]["steps"][1]["rework"]["reason"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    settle(0, "tests");
+    settle(1, "implementation");
+
+    let review = "评审：错绑的原件仍被放行";
+    assert_eq!(rework(review), review);
+    settle(0, "tests");
+    // The implementation has not run since the review, so it still owes that correction.
+    let wording = "只改测试的诊断写法";
+    let both = rework(wording);
+    assert!(both.starts_with(wording) && both.contains(review), "{both}");
+
+    settle(0, "tests");
+    settle(1, "implementation");
+    assert_eq!(
+        rework("下一处"),
+        "下一处",
+        "what was carried out is not repeated"
+    );
+}
+#[test]
 fn rust_driver_follow_revalidates_drain_and_respects_the_visit_budget() {
     use std::time::Duration;
     for (budget, drain) in [

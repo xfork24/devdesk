@@ -136,6 +136,26 @@ pub(crate) fn returnable(document: &WorkflowDefinition, execution: &StepExecutio
         })
 }
 
+/// The reason of a rework, with the earlier one this step was given and has not carried out.
+///
+/// Work sent back twice before it reaches a later step leaves that step with both corrections to
+/// make. It sees only its latest rework, so the first would be lost.
+fn with_open_rework(reason: &str, current: &StepExecution) -> String {
+    let done = matches!(
+        current.status,
+        StepExecutionStatus::Completed
+            | StepExecutionStatus::AwaitingAcceptance
+            | StepExecutionStatus::WaitingConfirmation
+    );
+    match &current.rework {
+        Some(open) if !done && !reason.contains(&open.reason) => format!(
+            "{reason}\n\n上一次返工的要求尚未完成，仍须一并满足（与本次冲突时以本次为准）：\n{}",
+            open.reason
+        ),
+        _ => reason.into(),
+    }
+}
+
 impl Engine {
     /// What the operator told this manager after `since`, word for word.
     pub(super) fn operator_words(
@@ -990,10 +1010,12 @@ impl Engine {
                         attach_refusal(assessment, &verbatim)
                     },
                     previous_execution_id: current.id.clone(),
-                    reason: commit.command.payload["reason"]
-                        .as_str()
-                        .unwrap_or("workflow.step.rework")
-                        .into(),
+                    reason: with_open_rework(
+                        commit.command.payload["reason"]
+                            .as_str()
+                            .unwrap_or("workflow.step.rework"),
+                        current,
+                    ),
                     outputs,
                     corrections: corrections.clone(),
                 });
