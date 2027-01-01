@@ -116,6 +116,14 @@ impl Engine {
         named: &str,
         execution: &str,
     ) -> Result<Id> {
+        let own = one(
+            self.store.as_ref(),
+            "workflow_step",
+            &json!([named, execution]).to_string(),
+        )?;
+        if own.value.is_some() {
+            return Ok(named.into());
+        }
         let (owner, _) = self.execution_owner(execution)?;
         let Some(owner) = owner else {
             return Ok(named.into());

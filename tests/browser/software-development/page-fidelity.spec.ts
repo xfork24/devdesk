@@ -85,13 +85,26 @@ for (const [domain, archive] of [
         }
         for (const [label, key] of Object.entries(fields.many)) {
           const stored: string[] = held(record, key) ?? [];
-          const shown = await form
+          const items = form
             .getByRole("list", { name: `${label} 精确版本`, exact: true })
-            .getByRole("listitem")
-            .allTextContents();
-          const missing = stored.filter(
-            (ref) => !shown.some((text) => text.startsWith(named(ref))),
-          );
+            .getByRole("listitem");
+          const difference = async () => {
+            const shown = await items.allTextContents();
+            const missing = stored.filter(
+              (ref) => !shown.some((text) => text.startsWith(named(ref))),
+            );
+            return { shown, missing };
+          };
+          // A reference shows its identifier until its record arrives. What is still wrong after
+          // the wait is reported with the rest.
+          const settled = expect
+            .poll(async () => {
+              const { shown, missing } = await difference();
+              return !missing.length && shown.length === stored.length;
+            })
+            .toBe(true);
+          await settled.catch(() => undefined);
+          const { shown, missing } = await difference();
           compared += stored.length;
           if (missing.length || shown.length !== stored.length)
             wrong.push({ id, key, shown, missing });

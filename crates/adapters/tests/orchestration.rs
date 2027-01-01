@@ -4661,8 +4661,8 @@ fn a_waiting_parent_reads_a_large_step_of_its_child_once_per_visit() {
     let calls = |name: &str| report["spans"][name]["calls"].as_u64().unwrap_or(0);
     let visits = calls("runtime.observation.visit");
     let reads = calls("payload.verify");
-    assert!(visits > 0 && reads > 0, "visits={visits} reads={reads}");
-    assert!(reads <= visits, "visits={visits} reads={reads}");
+    // The first evaluation already checked the body; these visits find it in memory.
+    assert!(visits > 0 && reads == 0, "visits={visits} reads={reads}");
 }
 
 #[test]
