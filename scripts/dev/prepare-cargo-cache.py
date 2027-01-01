@@ -102,7 +102,8 @@ def skeleton(project, files, output):
             path.write_bytes((project / file).read_bytes())
         elif path.suffix == '.rs':
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text('fn main() {}\n')
+            # A library has no use for `main`, and a caller may turn warnings into errors.
+            path.write_text('#![allow(dead_code)]\nfn main() {}\n')
 
 
 # Runs in the sandbox image, in the skeleton. The crates of the project itself are removed again:

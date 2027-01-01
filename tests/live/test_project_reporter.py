@@ -234,13 +234,13 @@ checksum = "00"
             prepare['skeleton'](work, sorted(p.relative_to(work).as_posix() for p in work.rglob('*') if p.is_file()),
                                 skeleton)
             self.assertFalse((skeleton / '.cargo').exists())
-            self.assertEqual((skeleton / 'crates/sample/build.rs').read_text(), 'fn main() {}\n')
+            self.assertEqual((skeleton / 'crates/sample/build.rs').read_text(), '#![allow(dead_code)]\nfn main() {}\n')
             subprocess.run(['cargo', 'generate-lockfile', '--offline'], cwd=skeleton, check=True, capture_output=True)
             out.mkdir()
             runtime.mkdir()
             target = {'CARGO_TARGET_DIR': str(runtime / 'cargo-target')}
             subprocess.run(['python3', '-c', prepare['BUILD'], str(out), 'test', '--workspace'], cwd=skeleton,
-                           env=dict(os.environ, **target), check=True, capture_output=True)
+                           env=dict(os.environ, RUSTFLAGS='-D warnings', **target), check=True, capture_output=True)
             archive = out / 'cargo-target.tar'
             self.assertTrue(archive.is_file())
             shutil.rmtree(runtime / 'cargo-target')

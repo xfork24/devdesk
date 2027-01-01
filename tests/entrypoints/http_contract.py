@@ -110,14 +110,31 @@ def build_upgrade_source(directory):
     for reference, row in sources('workflow').items():
         if reference in refs.values():
             collect(row['data'])
+    def older_agent(agent, skills):
+        """The package no longer ships an agent with these skills: make the revision before today's."""
+        older = {skill.rsplit(':', 1)[0]: skill for skill in skills}
+        capability = capabilities[agent['capability_ref']]
+        carried = [older.pop(skill.rsplit(':', 1)[0], skill) for skill in capability['skills']]
+        assert not older, (agent['identity'], older)
+        reference = None
+        for kind, row, change in [('capability', capability, {'skills': carried}), ('agent', agent, {})]:
+            row = {**row, **change, 'revision': row['revision'] - 1}
+            if kind == 'agent':
+                row['capability_ref'] = reference
+            reference = f"{row['identity']}:{row['revision']}"
+            assert row['revision'] > 0 and reference not in {**agents, **capabilities}
+            name = f"{index['types'][kind][0].rsplit('/', 1)[0]}/upgrade-source-{row['identity']}.json"
+            (catalog / name).write_text(json.dumps(row, ensure_ascii=False, indent=2) + '\n')
+            index['types'][kind].append(name)
+        return reference
     for role, agent in refs['role_agent_bindings'].items():
         if agent not in agents:
             continue  # A kernel agent.
         fitting = [reference for reference, row in agents.items()
                    if row['identity'] == agents[agent]['identity']
                    and required.get(role, set()) <= set(capabilities[row['capability_ref']]['skills'])]
-        assert fitting, (role, required.get(role))
-        refs['role_agent_bindings'][role] = max(fitting, key=lambda r: int(r.rsplit(':', 1)[1]))
+        refs['role_agent_bindings'][role] = (max(fitting, key=lambda r: int(r.rsplit(':', 1)[1])) if fitting
+                                             else older_agent(agents[agent], required[role]))
     def replace_refs(value):
         if isinstance(value, str):
             return replaced.get(value, value)

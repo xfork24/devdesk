@@ -37,7 +37,8 @@ def product(path):
         Path('scripts/release/source-inspect.mjs'), Path('scripts/release/runtime-evidence.py'),
         Path('scripts/release/assistant_delivery.py'),
         Path('scripts/release/platform-release.mjs'), Path('scripts/release/domains.py'),
-        Path('scripts/release/catalog-cascade.py'), Path('scripts/release/skill-blocks.py'),
+        Path('scripts/release/catalog-cascade.py'), Path('scripts/release/catalog-prune.py'),
+        Path('scripts/release/skill-blocks.py'),
         Path('scripts/domain/list-services.py'),
     }:
         return True

@@ -151,7 +151,8 @@ def handoff_proof(root):
         if call['handler'] != 'tests.run':
             continue
         counts = dict(tests=1, passed=1, failed=0, skipped=0, cancelled=0, todo=0, suites=0, topLevel=1)
-        summaries = [event for event in map(json.loads, receipt['report'].splitlines()) if event['event'] == 'summary']
+        report = receipt['execution']['stdout']
+        summaries = [event for event in map(json.loads, report.splitlines()) if event['event'] == 'summary']
         expected = dict(devdesk_test_report=1, event='summary', counts=counts)
         isolation = receipt['permissions']['isolation']
         termination = dict(cancelled=False, timed_out=False, writer_revoked=True)
@@ -167,7 +168,7 @@ def handoff_proof(root):
                 or any(p['network']['mode'] != 'disabled' or p['filesystem']['mode'] != 'read_only'
                        for p in (receipt['permissions'][k]['policy'] for k in ('harness', 'sandbox')))
                 or canonical(summaries) != canonical([expected]) or canonical(receipt['counts']) != canonical(counts)
-                or hashlib.sha256(receipt['report'].encode()).hexdigest() != receipt['report_sha256']):
+                or hashlib.sha256(report.encode()).hexdigest() != receipt['report_sha256']):
             return {}
         containers.add(receipt['container_id'])
     if len(containers) != 6:
