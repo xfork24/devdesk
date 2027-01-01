@@ -715,6 +715,21 @@ impl Engine {
                 .into_iter()
                 .all(|(key, value)| c.payload[key].as_str().is_none_or(|v| v == value));
                 let kept = choice == ResumeRuntime::Frozen;
+                // The manager does not move the run to what this person just turned down.
+                let declined = kept
+                    .then(|| {
+                        crate::standards::project_configuration(
+                            &catalog.state,
+                            &controller.project_id,
+                        )
+                    })
+                    .flatten()
+                    .map(|row| json!({"configuration_ref":row.id}));
+                crate::controller_progress::set(
+                    &mut controller,
+                    crate::runtime_decisions::KEPT,
+                    declined.unwrap_or_default(),
+                );
                 runtime = json!({"status":if kept { "frozen" } else { "unchanged" }});
                 if kept {
                     self.keep_planning_runtime(&mut controller, &catalog.state)?;

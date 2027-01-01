@@ -12634,6 +12634,16 @@ fn child_rework_keeps_work_budget_and_replaces_only_the_selected_invocation_memb
         output.data["provenance"]=json!({"kind":"platform","tool":"workspace.snapshot","call_id":"fixture-baseline-call","pointer":""});
         output.content_hash=content_digest(&output.refs,&output.data);state.governance.push(output);
         push_extension_row(state, "revision", &GitHead{id:current["owner_id"].as_str().unwrap().into(),project_id:current["project_id"].as_str().unwrap().into(),revision:"a".repeat(40)})?;
+        // The last attempt of this step holds nothing. An earlier one left a document.
+        let idle = &current["steps"][3];
+        let mut earlier = template.clone();
+        earlier.id = "fixture-earlier-attempt".into();
+        earlier.r#type = "workflow_execution_history".into();
+        earlier.definition_id = "fixture-earlier-attempt".into();
+        earlier.data = json!({"workflow_instance_id":run["id"],"node_id":idle["node_id"],
+            "round":1,"sequence":1,"finished":1,"outputs":{"doc":report}});
+        earlier.content_hash = content_digest(&earlier.refs, &earlier.data);
+        state.governance.push(earlier);
         Ok(Value::Null)
     }).unwrap();
     let mut selection = selected_rework(&engine, &run, "child_workflow");
@@ -12667,6 +12677,12 @@ fn child_rework_keeps_work_budget_and_replaces_only_the_selected_invocation_memb
     let replacement = &successor.data["steps"][1];
     let started_at = previous["time_budget"]["started_at"].as_u64().unwrap();
     assert_ne!(replacement["id"], previous["id"]);
+    assert_eq!(current["steps"][3]["step"], "unrelated");
+    assert_eq!(
+        successor.data["steps"][3]["rework"]["outputs"],
+        json!({"doc":report}),
+        "the successor sees the last work, not an empty attempt"
+    );
     assert_eq!(
         replacement["time_budget"]["origin_execution_id"],
         previous["id"]

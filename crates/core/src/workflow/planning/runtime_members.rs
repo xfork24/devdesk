@@ -467,7 +467,8 @@ impl Engine {
         };
         Ok(
             json!({"plan_revision_id":plan,"configuration_ref":configuration,
-            "change_id":recorded["change_id"],"temporary":temporary}),
+            "change_id":recorded["change_id"],"temporary":temporary,
+            "instead_of":recorded["instead_of"]}),
         )
     }
 }

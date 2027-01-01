@@ -51,6 +51,12 @@ pub(crate) fn save(e: &Engine, roles: &[&str]) -> Id {
     save_with(e, roles, json!({}))
 }
 fn save_with(e: &Engine, roles: &[&str], extra: Value) -> Id {
+    let (project, payload) = selection(e, roles, extra);
+    let saved = cmd(e, "project.configuration.update", Some(&project), payload).unwrap();
+    saved["id"].as_str().unwrap().into()
+}
+/// The project and the configuration it would save.
+pub(crate) fn selection(e: &Engine, roles: &[&str], extra: Value) -> (Id, Value) {
     let project = e.store.snapshot().unwrap().projects[0].id.clone();
     let mut defaults = e.configuration_defaults(Some(&project)).unwrap();
     defaults["role_agent_bindings"][MANAGER] = json!(manager_agent());
@@ -64,14 +70,13 @@ fn save_with(e: &Engine, roles: &[&str], extra: Value) -> Id {
     for (key, value) in extra.as_object().unwrap() {
         payload[key] = value.clone();
     }
-    let saved = cmd(e, "project.configuration.update", Some(&project), payload).unwrap();
-    saved["id"].as_str().unwrap().into()
+    (project, payload)
 }
-fn takeover(e: &Engine, manager: &str) {
+pub(crate) fn takeover(e: &Engine, manager: &str) {
     cmd(e, "orchestration.takeover", Some(manager), json!({})).unwrap();
     drive(e, 2);
 }
-fn resume(e: &Engine, manager: &str, payload: Value) -> Result<Value> {
+pub(crate) fn resume(e: &Engine, manager: &str, payload: Value) -> Result<Value> {
     cmd(e, "orchestration.resume", Some(manager), payload)
 }
 fn shown(e: &Engine, manager: &str) -> Value {

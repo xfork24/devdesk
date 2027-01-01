@@ -961,25 +961,7 @@ impl Engine {
                 None
             };
             if rework {
-                let outputs = if current.outputs.is_empty() {
-                    let history = one(
-                        self.store.as_ref(),
-                        "workflow_last_outputs",
-                        &json!([root.record.id, current.node_id]).to_string(),
-                    )?;
-                    commit.witness([version(&history)])?;
-                    history
-                        .value
-                        .as_ref()
-                        .map(|r| {
-                            serde_json::from_value(r["data"]["outputs"].clone())
-                                .map_err(|e| err("storage", e.to_string()))
-                        })
-                        .transpose()?
-                        .unwrap_or_default()
-                } else {
-                    current.outputs.clone()
-                };
+                let outputs = self.last_step_outputs(commit, &root.record.id, current)?;
                 next.inputs.clear();
                 next.input_digest.clear();
                 let mut verbatim = verbatim.clone();

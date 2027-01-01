@@ -4,7 +4,9 @@ use super::manager_actions::{
     Move, Script, Turn, agent_step, call, controller, drive, drive_until, inspect, managed,
     offered, records,
 };
-use super::provider_waits::runtime_adoption::{MANAGER, execution, on_glm, save, session_on_glm};
+use super::provider_waits::runtime_adoption::{
+    MANAGER, execution, on_glm, resume, save, selection, session_on_glm, takeover,
+};
 use super::*;
 
 const TESTER: &str = "software-development.role-tester:2";
@@ -68,7 +70,7 @@ fn adopts(turn: &Turn) -> Move {
 /// manager is in the middle of a turn.
 fn stopped(
     path: &std::path::Path,
-    act: fn(&Turn) -> Move,
+    act: impl Fn(&Turn) -> Move + Send + Sync + 'static,
 ) -> (
     Engine,
     Arc<Script>,
@@ -280,4 +282,199 @@ fn a_manager_cannot_choose_a_runtime_nobody_saved() {
     );
     assert!(records(&e, "workflow_change").is_empty());
     assert!(agreed(&e) == before);
+}
+
+#[test]
+fn a_manager_that_saves_another_model_itself_cannot_move_its_run_to_it() {
+    let directory = tempfile::tempdir().unwrap();
+    // The project, its revision and the configuration the manager would like to have.
+    let wish = Arc::new(std::sync::Mutex::new(Value::Null));
+    let wished = wish.clone();
+    let (e, script, root, _, open) = stopped(directory.path(), move |turn| {
+        let wish = wished.lock().unwrap().clone();
+        let last = turn
+            .replies
+            .last()
+            .and_then(|reply| reply.structured_content.clone())
+            .unwrap_or_default();
+        let change = json!({"operations":[{"type":"select_project",
+            "project_id":wish["project"],"expected_revision":wish["revision"],
+            "selection":wish["selection"]}]});
+        let saving = json!({"changeset":change,"scope":"project"});
+        let wait = &offered(turn)["wait"]["arguments"];
+        match turn.replies.len() {
+            0 => Move::Call("configuration.change.preview".into(), saving),
+            1 => {
+                let mut saving = saving;
+                saving["preview_hash"] = last["preview_hash"].clone();
+                Move::Call("configuration.change.apply".into(), saving)
+            }
+            2 => Move::Call(
+                "workflow.change.preview".into(),
+                json!({"instance_id":wait["instance_id"],
+                    "changeset":{"plan_revision_id":wait["plan_revision_id"],
+                        "reason":"换一个模型","operations":[{"type":"adopt_project_runtime",
+                            "configuration_ref":last["selections"][0]["id"]}]}}),
+            ),
+            3 if last["next"]["operation"].is_string() => call(&last["next"], json!({})),
+            _ => Move::Hold,
+        }
+    });
+    save(&e, &[]);
+    let (project, selected) = selection(&e, &[TESTER, MANAGER], json!({}));
+    let revision = e.store.snapshot().unwrap().projects[0].revision;
+    *wish.lock().unwrap() = json!({"project":project,"revision":revision,"selection":selected});
+    go(&script, &open);
+    let newest = || {
+        records(&e, "project_configuration")
+            .into_iter()
+            .max_by_key(|row| row.version)
+            .unwrap()
+    };
+    drive_until(&e, || !newest().data["saved_by"].is_null());
+    assert!(
+        newest().data["saved_by"]["controller_id"].is_string(),
+        "{:?}",
+        failed_calls(&e)
+    );
+    drive(&e, 8);
+    let failed = failed_calls(&e);
+    assert_eq!(failed.len(), 1, "{failed:?}");
+    assert_eq!(failed[0][0], "workflow.change.apply");
+    assert_eq!(failed[0][1]["code"], "permission_denied", "{failed:?}");
+    assert!(records(&e, "workflow_change").is_empty());
+    assert!(adopting(&e.manager_list(&root).unwrap()).is_none());
+
+    // The same models saved by a person are that person's choice.
+    save(&e, &[TESTER, MANAGER]);
+    assert!(adopting(&e.manager_list(&root).unwrap()).is_some());
+}
+
+#[test]
+fn a_model_a_person_chose_for_this_run_is_not_replaced_by_the_manager() {
+    let directory = tempfile::tempdir().unwrap();
+    let (e, _, root, manager, _) = stopped(directory.path(), |_| Move::Hold);
+    let offer = |e: &Engine| adopting(&e.manager_list(&root).unwrap()).is_some();
+    save(&e, &[TESTER, MANAGER]);
+    assert!(offer(&e));
+    takeover(&e, &manager);
+    resume(&e, &manager, json!({"runtime":"frozen"})).unwrap();
+    assert!(!offer(&e), "the person has just turned this one down");
+    save(&e, &[TESTER, MANAGER]);
+    assert!(!offer(&e), "the same models saved again are no new choice");
+    // A released improvement gives a role another Agent and leaves the models as they are.
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            let rows = state.governance.iter();
+            let saved = rows.filter(|row| row.r#type == "project_configuration");
+            let old = saved.max_by_key(|row| row.version).unwrap().clone();
+            let agent = old.data["role_agent_bindings"][TESTER].as_str().unwrap();
+            let mut better = state.configuration(agent)?.clone();
+            better.version += 1000;
+            better.id = format!("{}:{}", better.definition_id, better.version);
+            better.supersedes = None;
+            let mut next = old.clone();
+            next.version += 1;
+            next.id = format!("{}:{}", next.definition_id, next.version);
+            next.supersedes = Some(old.id);
+            next.data["role_agent_bindings"][TESTER] = json!(better.id);
+            next.data["saved_by"] = json!({"kind":"coordinator","source_id":"improvement"});
+            next.content_hash = content_digest(&next.refs, &next.data);
+            state.governance.extend([better, next]);
+            Ok(Value::Null)
+        })
+        .unwrap();
+    assert!(!offer(&e), "an improvement is no choice of a model");
+    save(&e, &[TESTER]);
+    assert!(
+        offer(&e),
+        "another choice was made since: {}",
+        e.manager_list(&root).unwrap()
+    );
+
+    takeover(&e, &manager);
+    // Such a change needs a run without half-done steps.
+    set_step(&e, &root, 1, |value| {
+        value["status"] = json!("queued");
+        for key in ["failure", "session_id", "turn_id", "started", "finished"] {
+            value[key] = Value::Null;
+        }
+        // As the platform writes it: an absent field is left out, not null.
+        *value = json!(serde_json::from_value::<StepExecution>(value.take()).unwrap());
+    });
+    let changes = json!({"plan_revision_id":controller(&e, &root)["active_plan_revision_id"],
+        "reason":"仅此流程","operations":[{"type":"set_runtime",
+            "harness_ref":"builtin-harness-pi-managed:2","model_ref":"builtin-model-glm-5-3:1"}]});
+    let preview = e
+        .query(
+            "workflow.change.preview",
+            &json!({"id":root,"changeset":changes}),
+            1,
+        )
+        .unwrap();
+    cmd(
+        &e,
+        "workflow.change.apply",
+        Some(&root),
+        json!({"changeset":changes,"preview_hash":preview["preview_hash"]}),
+    )
+    .unwrap();
+    for _ in 0..4 {
+        e.drive_workflow_changes().unwrap();
+        drive(&e, 1);
+    }
+    let list = e.manager_list(&root).unwrap();
+    assert!(adopting(&list).is_none(), "{list}");
+    save(&e, &[]);
+    assert!(offer(&e));
+}
+
+#[test]
+fn a_manager_that_can_no_longer_run_is_left_paused_with_the_reason() {
+    let directory = tempfile::tempdir().unwrap();
+    let (e, script, root, manager, open) = stopped(directory.path(), adopts);
+    save(&e, &[TESTER, MANAGER]);
+    go(&script, &open);
+    for _ in 0..40 {
+        e.drive_controllers().unwrap();
+        e.tick_conversations(1).unwrap();
+        if !records(&e, "workflow_change").is_empty() {
+            break;
+        }
+    }
+    assert_eq!(records(&e, "workflow_change").len(), 1);
+    let agent = controller(&e, &manager)["agent_revision_id"].clone();
+    e.store
+        .seed_fixture_state(None, &mut |state| {
+            let mut gone = state.configuration(&manager)?.clone();
+            gone.id = "gone".into();
+            gone.r#type = "configuration_retirement".into();
+            gone.definition_id = agent.as_str().unwrap().into();
+            gone.data = json!({});
+            gone.content_hash = content_digest(&gone.refs, &gone.data);
+            state.governance.push(gone);
+            Ok(Value::Null)
+        })
+        .unwrap();
+    for _ in 0..4 {
+        e.drive_workflow_changes().unwrap();
+    }
+    let change = records(&e, "workflow_change").remove(0);
+    assert_eq!(change.data["status"], "conflicted", "{}", change.data);
+    let left = controller(&e, &manager);
+    assert_eq!(left["status"], "paused", "{left}");
+    assert!(left["runtime_change"].is_null(), "{left}");
+    assert!(
+        left["reason"].as_str().unwrap().contains("已撤销"),
+        "{left}"
+    );
+    let told = records(&e, "controller_interaction");
+    assert!(
+        told.iter().any(|row| row.data["instance_id"] == json!(root)
+            && row.data["interaction"]["background"]
+                .as_str()
+                .unwrap()
+                .contains("已撤销")),
+        "{told:?}"
+    );
 }

@@ -25,6 +25,8 @@ const CARRIED: &[&str] = &[
     "refusals",
     crate::controller_updates::SEEN,
     crate::controller_messages::HANDED_OVER,
+    crate::runtime_adoption::FAILED_SWITCH,
+    crate::runtime_decisions::KEPT,
 ];
 /// Pause before the turn that follows the first, second and third unchanged ending. One
 /// more unchanged ending stops the manager: this is loop fuel, not a limit on work.
@@ -63,7 +65,7 @@ pub(crate) fn hide_internal(checkpoint: &mut Value) {
     }
 }
 
-fn set(controller: &mut WorkflowController, key: &str, value: Value) {
+pub(crate) fn set(controller: &mut WorkflowController, key: &str, value: Value) {
     if !controller.checkpoint.is_object() {
         controller.checkpoint = json!({});
     }
@@ -472,7 +474,7 @@ impl Engine {
         Ok(())
     }
 
-    fn notify_stalled_manager(
+    pub(crate) fn notify_stalled_manager(
         &self,
         commit: &mut WorkflowCommit<'_>,
         row: &ConfigurationRecord,
@@ -523,6 +525,19 @@ pub(crate) fn unfinished(checkpoint: &Value) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_registered_wait_keeps_what_was_decided_about_the_runtime() {
+        let checkpoint = json!({"summary":"等待","runtime_kept":{"configuration_ref":"c"},
+            "runtime_switch_failed":{"message":"不支持","configuration_ref":"c"}});
+        let kept = carried(&checkpoint, true);
+        for key in ["runtime_kept", "runtime_switch_failed"] {
+            assert!(
+                kept.contains(&(key, checkpoint[key].clone())),
+                "{key} {kept:?}"
+            );
+        }
+    }
 
     #[test]
     fn unchanged_endings_wait_longer_and_then_stop() {

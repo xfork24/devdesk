@@ -26,7 +26,8 @@ pub(super) fn check(progress: &Value) -> Result<()> {
         && said("question").is_some()
         && place.is_some_and(|place| ANSWER_AT.contains(&place))
         // The client already holds the request. Any other place has to be named.
-        && (place == Some("request") || said("where").is_some())
+        && (said("where").is_some()
+            || place == Some("request") && awaiting.get("where").is_none())
     {
         return Ok(());
     }
@@ -36,13 +37,19 @@ pub(super) fn check(progress: &Value) -> Result<()> {
     ))
 }
 
-/// The progress of a request as a client sees it. An ended request waits for nobody.
+/// The progress of a request as a client sees it. An ended request waits for nobody, and a
+/// question that the request itself takes the answer to is over once that question is closed:
+/// the service says so only with its next step.
 pub fn progress(r: &Value) -> Value {
     let mut progress = r["progress"].clone();
-    if matches!(
+    let ended = matches!(
         r["status"].as_str(),
         Some("completed" | "failed" | "cancelled" | "cancelling")
-    ) && let Some(progress) = progress.as_object_mut()
+    );
+    let awaiting = &progress["awaiting"];
+    let answered = awaiting["answer_at"] == "request" && !r["interaction"].is_object();
+    if (ended || answered || awaiting.is_null())
+        && let Some(progress) = progress.as_object_mut()
     {
         progress.remove("awaiting");
     }
@@ -69,12 +76,33 @@ mod tests {
             ("question", json!(" ")),
             ("answer_at", json!("chat")),
             ("where", Value::Null),
+            ("where", json!(" ")),
             ("session_id", json!("internal")),
         ] {
             let mut wrong = asked();
             wrong["awaiting"][name] = value;
             assert_eq!(check(&wrong).unwrap_err().code, "invalid_params", "{name}");
         }
+        // The published shape allows no empty place either, even where none is needed.
+        for place in [Value::Null, json!("")] {
+            let asked = json!({"awaiting":{"from":"reviewer","question":"范围？",
+                "answer_at":"request","where":place}});
+            assert_eq!(check(&asked).unwrap_err().code, "invalid_params");
+        }
+    }
+
+    #[test]
+    fn an_answered_question_of_the_request_is_no_longer_shown() {
+        let progress_of = |interaction: Value| {
+            progress(&json!({"status":"queued","interaction":interaction,
+                "progress":{"stage":"等待确认","awaiting":{"from":"reviewer",
+                    "question":"范围？","answer_at":"request"}}}))
+        };
+        let open = progress_of(json!({"interaction_id":"i"}));
+        assert_eq!(open["awaiting"]["question"], "范围？");
+        assert_eq!(progress_of(Value::Null), json!({"stage":"等待确认"}));
+        let nobody = json!({"status":"running","progress":{"stage":"处理中","awaiting":null}});
+        assert_eq!(progress(&nobody), json!({"stage":"处理中"}));
     }
 
     #[test]

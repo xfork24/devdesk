@@ -901,12 +901,15 @@ impl Engine {
         // The plan keeps naming the selection its roles run on.
         let selection = self.plan_runtime_source(&root)?;
         if runtime_change {
+            let seen =
+                crate::standards::project_configuration(&before.state, &root.instance.project_id);
             frozen.data["runtime_switch"] = json!(change.id);
             frozen.data["runtime_configuration"] = json!({"configuration_ref":selection["configuration_ref"],
-                "change_id":change.id,"temporary":true});
+                "change_id":change.id,"temporary":true,"instead_of":seen.map(|row| &row.id)});
         } else if selection["change_id"].is_string() {
             frozen.data["runtime_configuration"] = json!({"configuration_ref":selection["configuration_ref"],
-                "change_id":selection["change_id"],"temporary":selection["temporary"]});
+                "change_id":selection["change_id"],"temporary":selection["temporary"],
+                "instead_of":selection["instead_of"]});
         }
         frozen.content_hash = content_digest(&frozen.refs, &frozen.data);
         register_template_members(&mut catalog, template_catalog_generation(&before.state));

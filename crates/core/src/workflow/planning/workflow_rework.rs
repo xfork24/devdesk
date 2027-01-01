@@ -9,7 +9,7 @@ use crate::{
     workflow_start::queued_execution,
     *,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 // A dependency can invalidate a queued step's future inputs before that step
 // has ever run. A fresh assignee must not receive the producer's repair task.
@@ -195,6 +195,33 @@ impl RejectionEntry {
 }
 
 impl Engine {
+    /// What the step produced last. A failed or stopped attempt holds nothing itself, but its
+    /// successor still has to see the work that attempt was to correct.
+    pub(crate) fn last_step_outputs(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        instance: &str,
+        step: &StepExecution,
+    ) -> Result<BTreeMap<String, Id>> {
+        if !step.outputs.is_empty() {
+            return Ok(step.outputs.clone());
+        }
+        let history = one(
+            self.store.as_ref(),
+            "workflow_last_outputs",
+            &json!([instance, step.node_id]).to_string(),
+        )?;
+        commit.witness([version(&history)])?;
+        Ok(history
+            .value
+            .as_ref()
+            .map(|row| {
+                serde_json::from_value(row["data"]["outputs"].clone())
+                    .map_err(|e| err("storage", e.to_string()))
+            })
+            .transpose()?
+            .unwrap_or_default())
+    }
     /// The step the rejecting report names. A policy without `rework_from` names none.
     pub(crate) fn rejection_entry(
         &self,
@@ -1140,13 +1167,14 @@ impl Engine {
                     .map(|(budget, limits)| budget.for_successor(limits));
                 // A replacement child has its own invocation and authority.
                 crate::step_sessions::link_successor(old, &mut e, false);
+                let outputs = self.last_step_outputs(commit, &root.record.id, old)?;
                 e.rework = has_prior_attempt(old).then(|| StepReworkContext {
                     previous_execution_id: old.id.clone(),
                     reason: commit.command.payload["reason"]
                         .as_str()
                         .unwrap_or("子流程返工")
                         .into(),
-                    outputs: old.outputs.clone(),
+                    outputs,
                     assessment: {
                         let mut assessment = json!(selection);
                         if let Some(history) = &commit.review_repair_history {

@@ -409,8 +409,8 @@ fn a_step_stopped_while_its_workflow_is_paused_stops_to_wait_for_remote_ci() {
     command(
         &run.engine,
         "workflow.execution.stop",
-        Some(&execution),
-        json!({"reason":"这一步不再需要"}),
+        Some(&run.root),
+        json!({"execution_id":execution,"reason":"这一步不再需要"}),
     )
     .unwrap();
     drive(&run.engine, 2);

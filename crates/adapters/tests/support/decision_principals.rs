@@ -1753,7 +1753,13 @@ fn v02_replace_task_then_feature_across_both_project_roots() {
             .configuration(reverted["selection_id"].as_str().unwrap())
             .unwrap()
     );
-    assert_eq!(actual["data"], after_task["data"]);
+    // The same selection again, saved by the rollback instead of the adoption.
+    let selected = |row: &Value| {
+        let mut data = row["data"].clone();
+        data.as_object_mut().unwrap().remove("saved_by");
+        data
+    };
+    assert_eq!(selected(&actual), selected(&after_task));
     let restored = launch(&new_work(), &actual);
     assert_eq!(
         restored.data["workflow_ref"],

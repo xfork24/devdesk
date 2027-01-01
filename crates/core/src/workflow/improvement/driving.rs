@@ -1950,7 +1950,8 @@ impl Iteration<'_> {
             let current = crate::standards::project_configuration(&before.state, project)
                 .ok_or_else(|| err("configuration_required", "项目没有采用基线"))?;
             require(
-                configuration_hash(&output["data"]) == next["adoption_preview"]["selection_digest"],
+                configuration_hash(&crate::runtime_decisions::selected(&output["data"]))
+                    == next["adoption_preview"]["selection_digest"],
                 "自动采用超出了预演确认的项目范围",
             )?;
             next["adoption"]["previous_selection_id"] = json!(current.id);

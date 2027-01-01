@@ -54,14 +54,7 @@ impl Engine {
         }
         let decisions =
             crate::platform_facts::one(self.store.as_ref(), "workflow_step_decisions", step)?;
-        let asked = decisions
-            .value
-            .as_ref()
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .map(|row| &row["data"]["request"])
-            .find(|request| request["operation"] == "workflow.step.input")
+        let asked = crate::workflow_readiness::asked_person(&decisions, run, &resources)
             .and_then(|request| request["interaction"]["requested_action"].as_str());
         let question = asked.unwrap_or(&execution.reason).trim();
         Ok((!question.is_empty()).then(|| question.to_owned()))

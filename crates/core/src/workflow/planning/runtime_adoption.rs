@@ -6,18 +6,20 @@ use crate::{
     concurrency::*,
     governance::record,
     platform_facts::{one, restored},
-    runtime_members::Assessment,
+    runtime_decisions::{KEPT, chosen_by_a_person},
+    runtime_members::{Assessment, session_busy},
     runtime_targets::{RoleRuntime, SavedRuntime, saved_runtime},
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
     workflow_resources::version,
     *,
 };
+use std::collections::BTreeMap;
 
 const REFUSED: &str = "runtime_switch_refused";
 /// A switch the manager asked for does not wait: nobody would answer a step meanwhile.
 const UNSETTLED: &str = "runtime_switch_waiting";
 /// The saved configuration a manager could not switch to, and why.
-const FAILED_SWITCH: &str = "runtime_switch_failed";
+pub(crate) const FAILED_SWITCH: &str = "runtime_switch_failed";
 const REASON: &str = "按项目当前配置恢复";
 
 /// What a person chose when resuming a manager.
@@ -44,6 +46,23 @@ pub(crate) struct SwitchedManager {
     pub row: ResourceSnapshot,
     pub source: ConfigurationRecord,
     pub controller: WorkflowController,
+}
+
+/// Whether the manager may move its run to what the project has saved: people chose those
+/// runtimes, and did so after any other choice they made for this run alone.
+fn manager_may_follow(
+    state: &ProjectState,
+    agents: &BTreeMap<Id, Id>,
+    source: &Value,
+    controller: &WorkflowController,
+    configuration: &ConfigurationRecord,
+) -> bool {
+    [
+        &source["instead_of"],
+        &controller.checkpoint[KEPT]["configuration_ref"],
+    ]
+    .into_iter()
+    .all(|seen| chosen_by_a_person(state, configuration, agents, seen.as_str()))
 }
 
 /// What a switch works on: the running root, or the root a planning request reserved.
@@ -129,13 +148,22 @@ impl Engine {
         root: &WorkflowHeaderFacts,
         manager: Option<&WorkflowController>,
     ) -> Result<SavedRuntime> {
+        saved_runtime(catalog, configuration, &self.run_agents(root, manager)?)
+    }
+
+    /// The Agent of every role that takes part in the run, its live children included.
+    fn run_agents(
+        &self,
+        root: &WorkflowHeaderFacts,
+        manager: Option<&WorkflowController>,
+    ) -> Result<BTreeMap<Id, Id>> {
         let mut agents = crate::runtime_members::agents(&root.instance, manager);
         for member in self.live_members(WorkflowHeaderFacts::read(self, &root.record.id)?)? {
             for (role, agent) in &member.instance.role_agent_bindings {
                 agents.entry(role.clone()).or_insert_with(|| agent.clone());
             }
         }
-        saved_runtime(catalog, configuration, &agents)
+        Ok(agents)
     }
 
     fn project_runtime_view(
@@ -363,6 +391,14 @@ impl Engine {
         commit.witness([version(&root.header)])?;
         let (selected, row, controller) = self.manager_row(manager)?;
         let configuration = self.named_configuration(&catalog.state, root, reference)?;
+        let source = self.plan_runtime_source(root)?;
+        let agents = self.run_agents(root, Some(&controller))?;
+        if !manager_may_follow(&catalog.state, &agents, &source, &controller, configuration) {
+            return Err(err(
+                "permission_denied",
+                "项目当前配置的执行器和模型不是由人选定的，或者人已为本流程另作选择。由主管切换要等人保存新的岗位配置；现在就要切换时，由人接管后按项目当前配置恢复",
+            ));
+        }
         let (saved, view) =
             self.project_runtime_view(&catalog.state, root, Some(&controller), configuration)?;
         let hash = configuration_hash(&(change, &saved, root.record.revision));
@@ -399,6 +435,10 @@ impl Engine {
         };
         let source = self.plan_runtime_source(root)?;
         if source["configuration_ref"] == configuration.id && source["temporary"] != true {
+            return Ok(None);
+        }
+        let agents = self.run_agents(root, Some(controller))?;
+        if !manager_may_follow(&catalog.state, &agents, &source, controller, configuration) {
             return Ok(None);
         }
         let (_, view) =
@@ -480,7 +520,10 @@ impl Engine {
         match self.try_runtime_adoption(selected) {
             Err(error) if error.retryable_conflict() || error.code == "resource_pending" => Ok(()),
             Err(error) if error.code == "storage" => Err(error),
-            Err(error) => self.fail_runtime_adoption(selected, &error),
+            Err(error) => match self.fail_runtime_adoption(selected, &error) {
+                Err(moved) if moved.retryable_conflict() => Ok(()),
+                result => result,
+            },
             Ok(()) => Ok(()),
         }
     }
@@ -692,7 +735,7 @@ impl Engine {
         if data == change.data {
             return Ok(());
         }
-        self.commit_runtime_change(selected, change, data, "quiesce", None)
+        self.commit_runtime_change(selected, change, data, "quiesce", None, None)
     }
 
     fn fail_runtime_adoption(&self, selected: &ResourceSnapshot, error: &Error) -> Result<()> {
@@ -704,7 +747,7 @@ impl Engine {
         let mut data = change.data.clone();
         data["status"] = json!("conflicted");
         data["error"] = json!(error);
-        self.commit_runtime_change(&current, change, data, "conflict", Some(error))
+        self.commit_runtime_change(&current, change, data, "conflict", Some(error), None)
     }
 
     fn commit_runtime_change(
@@ -714,6 +757,7 @@ impl Engine {
         data: Value,
         stage: &str,
         failed: Option<&Error>,
+        stuck: Option<&Error>,
     ) -> Result<()> {
         let id = change.id.clone();
         let command = Command {
@@ -741,9 +785,48 @@ impl Engine {
                 controller.runtime_change = None;
                 controller.reason = format!("按项目当前配置恢复失败：{}", error.message);
                 if asked_by_manager(&change) {
-                    // No person took the run over: its manager goes on as it was.
-                    (controller, handoff) =
-                        self.resume_on_frozen(&mut commit, &change, &source.id, controller, error)?;
+                    // Its cancelled turn still ends. Until then nothing about it is decided.
+                    if session_busy(&mut commit, controller.session_id.as_deref())? {
+                        return Ok(());
+                    }
+                    if let Some(stuck) = stuck {
+                        // Its Agent may be gone by now. Trying again changes nothing, so the
+                        // run stays paused with the reason, and a person is told.
+                        controller.reason = format!(
+                            "{}。主管也不能按原模型恢复：{}",
+                            controller.reason, stuck.message
+                        );
+                        let reason = controller.reason.clone();
+                        self.notify_stalled_manager(
+                            &mut commit,
+                            &source,
+                            &controller,
+                            &id,
+                            &reason,
+                        )?;
+                    } else {
+                        // No person took the run over: its manager goes on as it was.
+                        let resumed = self.resume_on_frozen(
+                            &mut commit,
+                            &change,
+                            &source.id,
+                            controller,
+                            error,
+                        );
+                        match resumed {
+                            Ok(resumed) => (controller, handoff) = resumed,
+                            Err(moved) if moved.retryable_conflict() || moved.code == "storage" => {
+                                return Err(moved);
+                            }
+                            // What this attempt prepared is dropped with its commit.
+                            Err(blocked) => {
+                                let stuck = Some(&blocked);
+                                return self.commit_runtime_change(
+                                    selected, change, data, stage, failed, stuck,
+                                );
+                            }
+                        }
+                    }
                 }
                 commit.replace_record(&row, source, json!(controller))?;
             }
@@ -774,6 +857,13 @@ impl Engine {
             return Ok((controller, None));
         }
         let catalog = self.store.configuration_snapshot()?;
+        commit.witness([
+            version(&root.header),
+            ResourceVersion {
+                resource: ResourceKey::new("catalog_clock", "configuration"),
+                revision: catalog.revision,
+            },
+        ])?;
         let (mut next, handoff) = self.prepare_controller_restart(
             commit,
             &mut controller,
@@ -783,11 +873,12 @@ impl Engine {
         )?;
         next.runtime_change = None;
         if error.code != UNSETTLED {
-            if !next.checkpoint.is_object() {
-                next.checkpoint = json!({});
-            }
-            next.checkpoint[FAILED_SWITCH] = json!({"message":error.message,
-                "configuration_ref":change.data["adoption"]["saved"]["configuration_ref"]});
+            crate::controller_progress::set(
+                &mut next,
+                FAILED_SWITCH,
+                json!({"message":error.message,
+                    "configuration_ref":change.data["adoption"]["saved"]["configuration_ref"]}),
+            );
         }
         self.prepare_controller_lease(commit, id, &next, true)?;
         Ok((next, handoff))

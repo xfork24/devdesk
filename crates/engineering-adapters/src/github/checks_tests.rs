@@ -182,6 +182,27 @@ fn a_failed_follow_up_that_started_late_is_listed_and_decides_nothing() {
     assert_eq!(receipt["unmatched"], json!([]));
 }
 
+/// The first follow-up passed and its end, long after the workflows of the commit, started the
+/// one that failed.
+#[test]
+fn a_follow_up_of_a_follow_up_leaves_the_result_open() {
+    let mut recording = Recording::new("success");
+    recording.follow_ups_end("success");
+    let first = recording.e2e();
+    first["status"] = json!("completed");
+    first["updated_at"] = json!("2027-01-01T04:00:00Z");
+    let mut second = first.clone();
+    second["id"] = json!(53073743991_u64);
+    second["created_at"] = json!("2027-01-01T04:00:03Z");
+    second["updated_at"] = json!("2027-01-01T04:10:00Z");
+    second["conclusion"] = json!("failure");
+    recording.follow_ups().push(second);
+    let receipt = recording.done();
+    assert_eq!(receipt["conclusion"], "inconclusive", "{receipt:#}");
+    assert_eq!(receipt["unattributed"][0]["run_id"], 53073743991_u64);
+    assert_eq!(receipt["unmatched"], json!([]));
+}
+
 #[test]
 fn the_failures_of_a_busy_repository_do_not_keep_a_commit_from_passing() {
     let mut recording = Recording::new("success");
@@ -459,11 +480,10 @@ fn a_follow_up_workflow_counts_when_its_name_has_the_commit() {
     let commit = recording.commit();
     let jobs = json!({"total_count":1,"jobs":[{"id":9,"run_id":53073743990_u64,"name":"e2e",
         "conclusion":"failure","head_sha":"e02bdb9c22f16341d9fae64587ff121d6d746f86","steps":[]}]});
-    let responses = recording.data["responses"].as_object_mut().unwrap();
-    responses.insert(
-        "repos/example/devdesk/actions/runs/53073743990/attempts/2/jobs?per_page=100&page=1".into(),
-        jobs,
-    );
+    recording.answer("runs/53073743990/attempts/2/jobs?per_page=100&page=1", jobs);
+    // It was run again, so the times of its first attempt are read as well.
+    let first = recording.e2e().clone();
+    recording.answer("runs/53073743990/attempts/1", first);
     for run in recording.follow_ups() {
         if run["id"] == 53073743990_u64 {
             run["display_title"] = json!(format!("e2e {commit}"));

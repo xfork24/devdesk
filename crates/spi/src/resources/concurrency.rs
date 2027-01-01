@@ -1,7 +1,7 @@
 //! Storage-independent, resource-level optimistic commit contracts.
 use devdesk_domain::{Result, err};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -107,12 +107,21 @@ impl ReadSet {
             .map(|v| (v.resource.clone(), v.revision))
             .collect::<BTreeMap<_, _>>();
         for version in versions {
-            if let Some(previous) = original.insert(version.resource, version.revision)
-                && previous != version.revision
+            let ResourceVersion { resource, revision } = version;
+            if let Some(previous) = original.insert(resource.clone(), revision)
+                && previous != revision
             {
+                // The storage says the same of a row that moved before the commit: nothing was
+                // written, and whoever decides on the current facts may read them again.
                 return Err(err(
                     "revision_conflict",
                     "准备期间关联资源已变化，请保留原请求并重新载入",
+                )
+                .technical_not_applied()
+                .with_context(
+                    "verify_read_set",
+                    json!({"resource":resource,"expected_revision":previous,
+                        "actual_revision":revision}),
                 ));
             }
         }
@@ -203,7 +212,6 @@ pub struct CommitOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
 
     #[test]
     fn missing_write_guard_and_duplicate_assertions_are_rejected() {
@@ -227,6 +235,23 @@ mod tests {
         assert_eq!(
             prepared.validate().unwrap_err().code,
             "precondition_required"
+        );
+    }
+
+    #[test]
+    fn a_row_that_moved_between_two_reads_is_named_like_one_that_moved_before_the_commit() {
+        let at = |revision| ResourceVersion {
+            resource: ResourceKey::new("step", "one"),
+            revision,
+        };
+        let read = ReadSet::new(vec![at(1)]).unwrap();
+        assert!(read.merge([at(1)]).is_ok());
+        let moved = read.merge([at(2)]).unwrap_err();
+        assert!(moved.retryable_conflict(), "{moved:?}");
+        assert_eq!(moved.context[0].operation, "verify_read_set");
+        assert_eq!(
+            moved.context[0].details,
+            json!({"resource":{"kind":"step","id":"one"},"expected_revision":1,"actual_revision":2})
         );
     }
 

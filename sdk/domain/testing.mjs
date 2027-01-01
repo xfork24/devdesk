@@ -271,7 +271,7 @@ function awaitingProblems(progress) {
     ...(["requester", "reviewer", "team"].includes(awaiting.from) ? [] : ["from 取 requester、reviewer 或 team"]),
     ...(text(awaiting.question) ? [] : ["question 写明问题"]),
     ...(["request", "team"].includes(awaiting.answer_at) ? [] : ["answer_at 取 request 或 team"]),
-    ...(awaiting.answer_at === "request" || text(awaiting.where) ? [] : ["where 写明答复位置"]),
+    ...(text(awaiting.where) || (awaiting.answer_at === "request" && !("where" in awaiting)) ? [] : ["where 写明答复位置"]),
   ];
 }
 

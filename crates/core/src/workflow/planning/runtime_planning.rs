@@ -34,6 +34,7 @@ fn only_runtime_differs(before: &Value, after: &Value) -> bool {
         if let Some(fields) = data.as_object_mut() {
             fields.remove("role_runtime_bindings");
             fields.remove("role_agent_bindings");
+            fields.remove(crate::runtime_decisions::SAVED_BY);
         }
         data
     };

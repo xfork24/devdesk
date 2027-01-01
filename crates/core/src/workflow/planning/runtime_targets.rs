@@ -35,7 +35,7 @@ pub(crate) struct SavedRuntime {
 
 /// The entry a configuration has for a role: the exact revision, or the newest revision of
 /// the same role when the project moved on after the run was frozen.
-fn saved_key<'a>(configuration: &'a Value, role: &str) -> Option<&'a str> {
+pub(crate) fn saved_key<'a>(configuration: &'a Value, role: &str) -> Option<&'a str> {
     let keys = || {
         ["role_agent_bindings", "role_runtime_bindings"]
             .into_iter()

@@ -1,6 +1,7 @@
 //! Bounded control queries and readiness use actual selected workflow facts.
 //! Display eligibility is advisory; every command repeats authoritative CAS.
 use crate::{
+    concurrency::ResourceSnapshot,
     platform_facts::{one, restored},
     workflow_commits::{WorkflowCommit, WorkflowHeaderFacts},
     workflow_facts::FactSelection,
@@ -15,6 +16,46 @@ pub(crate) const STOPPED_BY_PERSON: &str = "stopped_by_person";
 /// A step that may have made the delivered work: it writes files, or its children do.
 fn writes_work(step: &StepDefinition) -> bool {
     !step.access.writable_paths.is_empty() || matches!(step.executor, StepExecutor::Workflow { .. })
+}
+
+/// What the manager asked a person about this step as it stands now. A request about an
+/// earlier plan, control decision or attempt asks for nothing any more.
+pub(crate) fn asked_person<'a>(
+    decisions: &'a ResourceSnapshot,
+    root: &WorkflowHeaderFacts,
+    resources: &WorkflowResources,
+) -> Option<&'a Value> {
+    decisions
+        .value
+        .as_ref()
+        .and_then(Value::as_array)?
+        .iter()
+        .map(|row| &row["data"])
+        .find(|data| {
+            let asked = &data["request"]["arguments"];
+            data["actor"]["kind"] == "controller"
+                && matches!(data["status"].as_str(), Some("pending" | "approved"))
+                && data["request"]["operation"] == "workflow.step.input"
+                && data["plan_revision_id"] == root.instance.active_plan_revision_id
+                && asked["control_version"] == root.instance.control_version
+                && asked["expected_step_revision"] == resources.step.revision
+        })
+        .map(|data| &data["request"])
+}
+
+/// What is left for the person in charge once the automatic retries have ended: whether their
+/// own retry would be taken, or only an earlier step can change the outcome.
+fn what_a_person_can_do(resources: &WorkflowResources, step: &StepDefinition) -> &'static str {
+    let refused = crate::step_sessions::guard_tool_retry(resources, step, true).err();
+    match refused.as_ref().map(|error| error.code.as_str()) {
+        Some("operation_already_applied") => {
+            "操作已经生效，不能重试。负责人核对回执后，退回产生输入的步骤重做，或修改计划"
+        }
+        Some(_) => {
+            "参数不变，重试仍会被拒。负责人核对失败原因后，退回产生输入的步骤重做，或修改计划"
+        }
+        None => "负责人核对失败原因后重试本步骤，或退回产生输入的步骤重做",
+    }
 }
 
 impl Engine {
@@ -95,20 +136,10 @@ impl Engine {
             retry.code.as_str(),
             "retry_budget" | "execution_wall_timeout"
         );
-        // Whether a person's own retry would be taken, whatever ended the automatic ones.
-        let refused = crate::step_sessions::guard_tool_retry(resources, step, true)
-            .err()
-            .map(|error| error.code);
         Ok(Some(json!({
             "status":if exhausted {"exhausted"} else {"external_blocked"},
             "kind":"ended_step","operation":null,"human_required":true,"reason":retry.reason,
-            "guidance":match refused.as_deref() {
-                Some("operation_already_applied") =>
-                    "操作已经生效，不能重试。负责人核对回执后，退回产生输入的步骤重做，或修改计划",
-                Some(_) =>
-                    "参数不变，重试仍会被拒。负责人核对失败原因后，退回产生输入的步骤重做，或修改计划",
-                None => "负责人核对失败原因后重试本步骤，或退回产生输入的步骤重做",
-            }
+            "guidance":what_a_person_can_do(resources, step),
         })))
     }
     pub(crate) fn native_step_readiness(
@@ -505,7 +536,8 @@ impl Engine {
                 "remaining":step.budget.retry_limit.saturating_sub(retry_count),
                 "human_required":defect.is_none() && (exhausted || (external_reason.is_some() && (external_block_reason.is_none() || block_needs_human))),
                 "reason":defect.map(|failure| failure.message.as_str()).or(external_reason),
-                "guidance":defect.map(|_| "应在生成缺陷产物的上游步骤调用 workflow.step.rework。用该步骤当前 execution_id 和 expected_step_revision，reason 写明反例和修复要求。不能用失败检查本身的执行编号。不要预演已接纳评审，不传 decision_ref、rework、preview_hash。").or_else(|| block.and_then(|block| block["guidance"].as_str())),
+                "guidance":defect.map(|_| "应在生成缺陷产物的上游步骤调用 workflow.step.rework。用该步骤当前 execution_id 和 expected_step_revision，reason 写明反例和修复要求。不能用失败检查本身的执行编号。不要预演已接纳评审，不传 decision_ref、rework、preview_hash。").or_else(|| block.and_then(|block| block["guidance"].as_str()))
+                    .or_else(|| (external_reason.is_none() && exhausted).then(|| what_a_person_can_do(resources, step))),
                 "upstream_writers":defect.map(|_| {
                     let doc=&root.instance.plan.document;
                     let ancestors=doc.ancestors(step);
@@ -627,9 +659,13 @@ impl Engine {
         {
             let exhausted = e.sequence >= step.budget.max_turns;
             result["recovery"] = json!({"status":if exhausted {"exhausted"} else {"needs_manager"},
-                "kind":"platform_material","operation":"workflow.outputs.read",
-                "continue_operation":(!exhausted).then_some("workflow.step.input"),
-                "human_required":exhausted,"reason":"调度 Agent 需定位并转交已存在的平台材料"});
+            "kind":"platform_material","operation":"workflow.outputs.read",
+            "continue_operation":(!exhausted).then_some("workflow.step.input"),
+            "human_required":exhausted,"reason":if exhausted {
+                "岗位还缺一份平台已有的材料，本步骤的对话次数已用完，由人答复后继续"
+            } else {
+                "调度 Agent 需定位并转交已存在的平台材料"
+            }});
         }
         if e.status == StepExecutionStatus::WaitingInput
             && result["recovery"].is_null()
@@ -637,23 +673,7 @@ impl Engine {
         {
             let decisions = one(self.store.as_ref(), "workflow_step_decisions", &e.id)?;
             selected.witness([version(&decisions)])?;
-            let reviewed = decisions
-                .value
-                .as_ref()
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .any(|row| {
-                    let data = &row["data"];
-                    data["actor"]["kind"] == "controller"
-                        && matches!(data["status"].as_str(), Some("pending" | "approved"))
-                        && data["request"]["operation"] == "workflow.step.input"
-                        && data["plan_revision_id"] == root.instance.active_plan_revision_id
-                        && data["request"]["arguments"]["control_version"]
-                            == root.instance.control_version
-                        && data["request"]["arguments"]["expected_step_revision"]
-                            == resources.step.revision
-                });
+            let reviewed = asked_person(&decisions, root, resources).is_some();
             result["human_input_requested"] = json!(reviewed);
             if !reviewed {
                 result["recovery"] = json!({"kind":"input_review","status":"needs_manager",

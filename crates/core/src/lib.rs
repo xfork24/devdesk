@@ -226,6 +226,8 @@ mod appended_repair;
 mod carried_decisions;
 #[path = "workflow/planning/runtime_adoption.rs"]
 mod runtime_adoption;
+#[path = "workflow/planning/runtime_decisions.rs"]
+mod runtime_decisions;
 #[path = "workflow/planning/runtime_members.rs"]
 mod runtime_members;
 #[path = "workflow/planning/runtime_planning.rs"]
@@ -814,7 +816,12 @@ impl Engine {
             return Ok(result);
         }
         if let Some(result) = self.configured_workflow_command(method, c, s, authority)? {
-            return Ok(result);
+            let signed = c
+                .target
+                .as_deref()
+                .filter(|_| method == "project.configuration.update")
+                .and_then(|project| crate::runtime_decisions::sign_saved(s, project, actor));
+            return Ok(signed.unwrap_or(result));
         }
 
         if let Some(target) = &c.target

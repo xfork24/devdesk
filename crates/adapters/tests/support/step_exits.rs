@@ -140,6 +140,11 @@ fn cells(executor: &str) -> Vec<Cell> {
                 all.push(cell(status, None));
             }
         }
+        // It asked for something the platform already holds, not for a person's answer.
+        if executor == "agent" {
+            let wanted = ("platform_material_needed", "technical", "not_applied");
+            all.push(cell("waiting_input", Some(wanted)));
+        }
         // It fails as any other agent does.
         let codes = if executor == "signed" { &[] } else { CODES };
         for code in codes {
@@ -755,8 +760,13 @@ fn every_offered_call_is_accepted() {
                         .as_ref()
                         .map(|(_, kind, effect)| (kind == "technical", effect));
                     if !seen.insert(format!(
-                        "{} {class:?} {} {:?} {} {}",
-                        cell.status, cell.spent, cell.domain, entry["kind"], entry["why"]
+                        "{} {class:?} {} {} {:?} {} {}",
+                        cell.status,
+                        cell.spent,
+                        cell.earlier,
+                        cell.domain,
+                        entry["kind"],
+                        entry["why"]
                     )) {
                         continue;
                     }
@@ -836,6 +846,8 @@ const PEOPLE: &[&str] = &[
     // It took effect, so it is not done twice.
     "failed：操作已生效，不会重复执行",
     "cancelled：操作已生效，不会重复执行",
+    // It may not take another turn, so only a person's answer continues it.
+    "waiting_input：岗位还缺一份平台已有的材料，本步骤的对话次数已用完，由人答复后继续",
     // A silent run stops here: nobody is asked for the signature.
     "waiting_confirmation：平台不能为「fresh」形成验收意见，需要人决定",
     "waiting_confirmation：平台不能为「spent」形成验收意见，需要人决定",
@@ -1103,6 +1115,17 @@ fn exits_without_manager(mode: &str, handoff: bool) {
             match outcome {
                 Ok(exit) if closed && exit == "人 workflow.step.retry" => {
                     found.push((cell.clone(), "页面上不能点击重试".into()));
+                }
+                // Going back further is an exit only for somebody who is told to do so. What the
+                // domain waits for outside the run is its own exit, and the reason names it.
+                Ok(exit)
+                    if exit == "人 workflow.step.rework"
+                        && cell.domain != Some(HELD)
+                        && !recovery["guidance"]
+                            .as_str()
+                            .is_some_and(|guidance| guidance.contains("退回")) =>
+                {
+                    found.push((cell.clone(), "只能退回上游，却没有写明".into()));
                 }
                 Err(problem) => found.push((cell.clone(), problem.clone())),
                 Ok(exit) if handoff && !reserved && exit.starts_with('人') => {

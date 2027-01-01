@@ -134,7 +134,12 @@ impl StepScene<'_> {
                     "retry",
                     "workflow.step.retry",
                     &resources,
-                    "技术失败，未产生业务结果",
+                    match execution.failure.as_ref().map(|failure| failure.kind) {
+                        Some(ExecutionFailureKind::Business) => {
+                            "上次的结果没有被接受，原因见步骤的 failure。重试会带上这个原因重新产生结果"
+                        }
+                        _ => "技术失败，未产生业务结果",
+                    },
                     json!({"reason":REPAIR_REASON}),
                 )],
                 &ready,

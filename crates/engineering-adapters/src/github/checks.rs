@@ -392,13 +392,28 @@ impl DeliveryClient<'_> {
             .partition(|run| title(run).contains(sha));
         let mut moments = self.moments(repo, runs)?;
         moments.extend(self.moments(repo, &own)?);
-        let (mut unattributed, mut unmatched): (Vec<_>, Vec<_>) = other
+        let recorded = moments.clone();
+        let mut unmatched: Vec<_> = other
             .into_iter()
             .filter(|run| !names_a_commit(&title(run)) && run["conclusion"] != "skipped")
-            .partition(|run| gap(run, &moments) <= SETTLE);
+            .collect();
+        let mut unattributed: Vec<Value> = vec![];
+        // One of these can start the next one when it ends.
+        loop {
+            let (near, far): (Vec<_>, Vec<_>) = unmatched
+                .into_iter()
+                .partition(|run| gap(run, &moments) <= SETTLE);
+            unmatched = far;
+            if near.is_empty() {
+                break;
+            }
+            let ends = near.iter().filter(|run| run["status"] == "completed");
+            moments = ends.filter_map(|run| time(&run["updated_at"])).collect();
+            unattributed.extend(near);
+        }
         unattributed.sort_by_key(|run| rank(&run["conclusion"]));
         unmatched.retain(open);
-        unmatched.sort_by_key(|run| gap(run, &moments));
+        unmatched.sort_by_key(|run| gap(run, &recorded));
         Ok(FollowUps {
             own,
             unattributed,

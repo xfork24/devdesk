@@ -119,7 +119,7 @@ pub(super) fn unchanged_inputs(
         if policy.personal().is_some() {
             roles.extend(state.resolve_agent(policy.skill_agent())?.role_ref);
         }
-        let mut inputs = selection.data.clone();
+        let mut inputs = crate::runtime_decisions::selected(&selection.data);
         roles.extend(inputs["orchestrator_role_ref"].as_str().map(str::to_owned));
         for key in ["role_agent_bindings", "role_runtime_bindings"] {
             if let Some(bindings) = inputs.get_mut(key).and_then(Value::as_object_mut) {
@@ -222,7 +222,7 @@ pub(super) fn prepare(
     let state = &catalog.state;
     let current = current(state, project)?;
     let original = &current.data;
-    let mut expected = original.clone();
+    let mut expected = crate::runtime_decisions::selected(original);
     let selected = resolve(state, current)?;
     let mut before = selected.as_ref().map(|s| s.snapshot.clone());
     let mut after = before.clone();
@@ -571,7 +571,8 @@ impl Engine {
             .first()
             .ok_or_else(|| err("storage", "项目回退缺少回执"))?;
         require(
-            configuration_hash(&selection["data"]) == plan.preview["selection_digest"],
+            configuration_hash(&crate::runtime_decisions::selected(&selection["data"]))
+                == plan.preview["selection_digest"],
             "回退超出预演范围",
         )?;
         if let Some(skill) = &next.skill {
