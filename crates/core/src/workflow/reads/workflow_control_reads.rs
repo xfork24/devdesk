@@ -235,7 +235,7 @@ mod tests {
             let result = reread(|| {
                 reads += 1;
                 match left.next() {
-                    Some(code) => Err(err(*code, "moved")),
+                    Some(code) => Err(err(code, "moved")),
                     None => Ok(reads),
                 }
             });

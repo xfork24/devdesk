@@ -64,6 +64,7 @@ fn v2_offer_requires_the_signed_scope_and_the_right_operation() {
         .as_str()
         .unwrap();
     assert!(instructions.contains("每个 Task 必须有独立可验证的产品增量"));
+    assert!(instructions.contains("研发环境没有可另行调用的 Host"));
     assert!(instructions.contains("AGENTS.md") && instructions.contains("tests/package.test.mjs"));
     assert!(!instructions.contains("docs/design/reference/"));
     let facts: Value = serde_json::from_str(instructions.lines().last().unwrap()).unwrap();
