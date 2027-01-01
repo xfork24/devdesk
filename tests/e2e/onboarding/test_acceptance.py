@@ -126,7 +126,7 @@ class Cases(Isolated):
             bound = operate.bindings(name, shipped, "dsh")
             self.assertEqual(bound.keys(), shipped.keys())
             for role, agent in bound.items():
-                if agent not in records:
+                if agent not in records or role not in operate.newest(shipped):
                     continue
                 before, after = (records[records[item]["capability_ref"]] for item in (shipped[role], agent))
                 self.assertIn("harness-dsh-", after["harness_ref"])
@@ -139,7 +139,7 @@ class Cases(Isolated):
             shipped = operate.package(name, "catalog/defaults.json")["role_agent_bindings"]
             records = operate.defaults.catalog(name)
             for role, agent in operate.bindings(name, shipped, "pi", "glm-5-3-flash").items():
-                if agent in records:
+                if agent in records and role in operate.newest(shipped):
                     self.assertTrue(records[records[agent]["capability_ref"]]["model_ref"].startswith("builtin-model-glm-5-3-flash:"), role)
             with self.assertRaisesRegex(SystemExit, "no-such-model"):
                 operate.bindings(name, shipped, "pi", "no-such-model")

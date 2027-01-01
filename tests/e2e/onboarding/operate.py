@@ -68,10 +68,19 @@ def twin(records, role, agent, harness="", model=""):
     return max(found, key=lambda name: (int(name.rsplit(":", 1)[1]), name))
 
 
+def newest(roles):
+    """The newest revision of each role. Older ones only serve workflows that an earlier package started."""
+    found = {}
+    for role in roles:
+        name, revision = role.rsplit(":", 1)
+        found[name] = max(found.get(name, 0), int(revision))
+    return {f"{name}:{revision}" for name, revision in found.items()}
+
+
 def bindings(package_name, shipped, harness="", model=""):
     """The factory role bindings, or the same roles on one Harness and one model."""
-    records = defaults.catalog(package_name)
-    return {role: twin(records, role, agent, harness, model) if (harness or model) and agent in records else agent
+    records, current = defaults.catalog(package_name), newest(shipped)
+    return {role: twin(records, role, agent, harness, model) if (harness or model) and role in current and agent in records else agent
             for role, agent in shipped.items()}
 
 
