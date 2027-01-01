@@ -120,7 +120,7 @@
 - 仓库：`equipment-inspection6`、`equipment-inspection7`（私有）。
 - `devdesk-project-2`：PR 11 至 19，全部已合并到测试分支。
 - `devdesk`：PR 32 至 40。其中 32 至 36、38、40 已合并到研发流程自己的分支，不是 `main`；它们的内容经核对后已进入 `main`。37 只用来跑 CI，已关闭，不合入。39 是已取消的 R-03 研发流程留下的任务 PR，仍然打开，内容已由 `main` 上的修复取代。
-- 验收用的远端分支已删除 5 个：`acceptance/ci-20270101-e2e`、`acceptance/e2e-candidate-1` 至 `-3`、`acceptance/r04-final`。还保留 6 个：`acceptance/ci-20270101`、`-rust`、`e2e-probe`、`e2e-probe-main`、`rsi-20261231`、`rsi-process-20261231`。研发流程建立的 `devdesk/*` 分支保留，没有改动。
+- 验收用的远端分支 `acceptance/*` 共 11 个，已全部删除。研发流程建立的 `devdesk/*` 分支保留，没有改动。
 
 ## 七、推送和远端 CI
 
@@ -134,7 +134,7 @@
 | `quality-pilots` | `feab0ec6b` | 通过。`ae1d3ee7b` 上的一次在推送时还没有跑完 |
 | `rust`（Ubuntu） | `ae1d3ee7b` | 失败 1 项：用例还按旧的项目库版本断言（Q208），已修复 |
 | `rust`（macOS） | `ae1d3ee7b` | 推送时还没有跑完 |
-| `e2e`（验收分支上提前运行） | `b7ed41e86` | 浏览器 6 组中 5 组通过，1 组推送时还没有跑完；原生作业失败，原因是没有准备 Rust 沙箱（Q207），已修复 |
+| `e2e`（验收分支上提前运行） | `b7ed41e86` | 浏览器 6 组全部通过，其中 1 组在推送后才跑完；原生作业失败，原因是没有准备 Rust 沙箱（Q207），已修复 |
 
 `main` 上显示成功的几次 `e2e` 只做了前置检查，验收作业被跳过，不能算通过。
 
