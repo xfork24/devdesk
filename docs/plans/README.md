@@ -7,8 +7,8 @@
 | 计划 | 报告与证据 | 状态与范围 |
 |---|---|---|
 | [平台场景自动试装](trial-scenarios/PLAN.md) | [契约与规则](../design/service-package-acceptance.md#平台场景) | 2026-12-31 已实施。隔离试装在公开用例之后自动运行取消、故障、访问和文件类型场景，研发检查点与委托方 build 共用结论，不再由操作员代测 |
-| [端到端流程可靠性改进](flow-reliability/PLAN.md) | [进度](flow-reliability/PLAN.md#进度) | 2027-01-01 执行中。根治流程停住、评审多轮退回和证据靠人搬运，四组并行，合入后做真实流程证明 |
-| [main 全量功能验收](main-full-acceptance/PLAN.md) | [用例台账](main-full-acceptance/LEDGER.md) | 2026-12-30 待批准。在 `main` 上无人值守地验收 L0、L1、领域接入与四种调度方式、RSI、生产集群和两端性能，完成后推送并跟进远端 CI |
+| [端到端流程可靠性改进](flow-reliability/PLAN.md) | [进度](flow-reliability/PLAN.md#进度) | 2027-01-01 四组都已合入 `main`，“同岗位的 Agent 接替”没有实现。真实流程证明按用户决定没有执行 |
+| [main 全量功能验收](main-full-acceptance/PLAN.md) | [验收报告](main-full-acceptance/REPORT.md)、[用例台账](main-full-acceptance/LEDGER.md) | 2027-01-01 结束。L0、L1 和分布式达到要求，领域接入和 RSI 部分达到，性能测试和全新流程按用户决定没有执行 |
 | [Claude Code Harness 与新模型接入](claude-code-harness/PLAN.md) | [实施步骤与验收](claude-code-harness/PLAN.md#四实施步骤) | 2026-12-29 已实施，基本功能已用真实模型验收，[结果与未验证项](claude-code-harness/PLAN.md#七实施结果)。新增 `claude_code` Harness 与网页登录，每个角色可选 Opus 5.6、Sonnet 5.6、Fable 5.2，思考深度均为 High。另为 ZCode 增加 GLM 5.4、MCode 增加 MiniMax M4、OpenCode 增加两者，默认绑定不变 |
 | [DevDesk 四轮改进计划](devdesk-improvement-1228/PLAN.md) | [发现明细](devdesk-improvement-1228/FINDINGS.md) · [评审依据](devdesk-improvement-1228/BASELINE.md) · [决策与进度](devdesk-improvement-1228/EXECUTION.md) | 2026-12-29 四轮实现已提交，[49 条处置](devdesk-improvement-1228/DISPOSITION.md)转 main 综合验收 |
 | [RSI 产品化改进](rsi-productization/PLAN.md) | [实施记录](rsi-productization/EXECUTION.md) · [三类正式包验收方案](rsi-productization/ACCEPTANCE.md) | 2026-12-27 独立工作树部分实施，正式验收尚未开始。直接使用正式软件开发包，仅保留人工审批，覆盖平台发布与 Host 重启、流程修订、Agent 技能热升级及用后反馈 |

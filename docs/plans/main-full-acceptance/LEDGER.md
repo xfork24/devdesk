@@ -211,6 +211,16 @@
 | W-07 | 1 | W-01 至 W-05 | 有没有长时间不调度 | 用户 2027-01-01 决定不做全量测试和性能测试，没有执行 | `2961138d1` | 2027-01-01 | 未验证 | 无 |  |
 | V-06 | 1 | V-04、V-05 | **步骤之间有没有长时间空等** | 对 4492 的历史流程运行 step_gaps.py，统计没有原因说明的等待。现有记录都早于修复，修复后没有新的完整流程 | `2961138d1` | 2027-01-01 | 未验证 | /Users/hengliu/devdesk-acceptance/20261230/mainverify/gaps：接入 14 处、研发 16 处超过 60 秒的等待没有原因；均为 12-30、12-31 的流程 |  |
 | AC-14 | 1 | W-01 至 W-05 | \| W-04 \| 加节点能否提高吞吐（集群方案 AC-14） \| `runtime_throughput.py`，1、2、4 个节点，每节点 1 和 4 个并发位，轻量步骤和 500 毫秒步骤，每组 1 轮 \| | 用户 2027-01-01 决定不做全量测试和性能测试，没有执行 | `2961138d1` | 2027-01-01 | 未验证 | 无 |  |
+| Z-02 | 1 | 全部 | 逐项确认问题表中的缺陷都已修复，每条都有“先失败后通过”的用例或现场证明。不再为复验重做一次完整接入（2026-12-30 用户要求）。报告如实写明：最终版本没有从零重跑过全自动接入，O-01 途中修过代码 | 逐项核对问题表：208 项中 199 项已修复、6 项不是缺陷或设计如此、3 项未解决（Q8、Q9、Q11）。约 15 项修复只有用例证明，Q206 只有代码检查，逐条写在“真实运行复核”一列 | `852bbc87a` | 2027-01-01 | 通过 | 本文件“问题”一节 |  |
+| Z-03 | 1 | 全部 | 回头处理“未解决”和已补授权的用例 | 三台 Linux 主机没有提供，AH-16、AH-17、AT-26 不能执行；4493 没有登录 Codex，R-10b 不能执行。其余未解决项都要靠已取消的性能测试和全新 RSI | `852bbc87a` | 2027-01-01 | 未验证 | 无 |  |
+| Z-05 | 1 | 全部 | 停止本次启动的 Host 和容器，清除登录副本，在证据目录中搜索密钥 | 删除双机测试留下的登录副本、私钥和数据副本；停掉遗留的试装 Host；删除已退出的测试容器 21 个和临时目录 1205 个。用真实密钥值搜索仓库、证据目录和 data-acceptance，没有命中。4492、4493 按用户要求换成新版本后继续运行，没有停 | `852bbc87a` | 2027-01-01 | 通过 | 搜索输出为空 |  |
+| Z-07 | 1 | 全部 | 推送前核对：`git fetch` 后确认远端没有新提交，有则合并并重跑受影响的用例；检查待推送的提交里没有密钥和样例数据。然后执行 `git push origin main`，不强制推送 | 推送前 origin/main 没有新提交，差异中没有密钥和样例数据。`git push origin main`，ae1d3ee7b..852bbc87a，没有强制推送 | `852bbc87a` | 2027-01-01 | 通过 | origin/main 为 852bbc87a |  |
+| Z-08 | 1 | 全部 | 跟进这次推送触发的全部工作流（`rust`、`web`、`runtime`、`e2e`、`domain-release` 等），每个作业在台账占一行 | 用户 2027-01-01 决定推送后不再跟进远端 CI。推送时各工作流的状态见 REPORT.md 第七节 | `852bbc87a` | 2027-01-01 | 未验证 | 无 |  |
+| Z-09 | 1 | 全部 | CI 失败时先读日志，在本地或同版本的 Linux 容器里复现，修复并证明后再推送，直到最新提交的作业全部通过 | 推送前已知的两处失败已修复（Q207、Q208）。按用户决定不再跟进后续结果 | `852bbc87a` | 2027-01-01 | 未验证 | 无 |  |
+| Z-10 | 1 | 全部 | 把最终提交号和 CI 结果补进 `REPORT.md`，提交并推送 | 提交号、推送前的 CI 状态和没有跟进的部分写入 REPORT.md | `852bbc87a` | 2027-01-01 | 通过 | REPORT.md 第七节 |  |
+| Z-06 | 1 | 全部 | 写 `REPORT.md`，更新计划索引和已过时的文档，提交到本地 `main` | 写 REPORT.md，更新计划索引，提交到 main | `852bbc87a` | 2027-01-01 | 通过 | docs/plans/main-full-acceptance/REPORT.md |  |
+| Z-01 | 1 | 全部 | 以最终提交重新构建并跑一次全量门禁；另外只重跑被后续提交影响、且还没有复验过的用例。已通过且不受影响的步骤不重复（2026-12-30 用户要求） | 按用户决定只跑受影响的测试，没有跑全量门禁：core 473、configured_workflows 205、orchestration 345、workflows 13、Docker 验收 35 项，均通过；adapters 库 472、domain 121、Host workspace 110 在 ae1d3ee7b 上通过 | `852bbc87a` | 2027-01-01 | 通过 | $E/mainverify/reread1、native、workflows.log |  |
+| Z-04 | 1 | 全部 | `acceptance_ledger.py check` 确认每个用例都有结论 | `acceptance_ledger.py check` 没有缺结论的用例 | `852bbc87a` | 2027-01-01 | 通过 | 本台账 |  |
 
 ## 问题
 
@@ -427,8 +437,8 @@ Q1 至 Q11 的事实见[计划第四节](PLAN.md#四已经发现的疑点)。
 | Q204 | 子流程结束后，父流程最多多等 1 秒才继续。驱动和求值按游标翻页，一次只看后半段，没有改动就判为空闲 | `b425c1f60` | 判断“没有可做的事”之前绕完一圈；命令被拒的步骤不再拖住同一流程的其他步骤，持久的拒绝只记一次。用例 `a_finished_child_workflow_wakes_its_parent`、`a_pass_with_time_left_looks_at_every_run_once_from_any_offset`、`a_refused_step_does_not_hold_back_the_others_and_is_noted_once`。一个项目内同类待办超过 16 条，或一轮求值超过 25 毫秒时，仍分多次看完，最多多等 1 秒 | 同 Q203 |
 | Q205 | 读取流程状态时要分两次读步骤，中间步骤恰好推进，就报 `revision_conflict 原步骤在准备期间已变化`。远端 `e2e` 的原生作业因此失败。`b3ce28d22`、`e6ba89e7d` 增加第二次读取时引入 | `e937e78c6` | 遇到可重试的版本冲突时从头重读，最多 5 次。用例 `a_read_starts_over_when_a_step_moved_and_reports_anything_else`。同一份试装数据回放：旧 Host 114 轮失败 4 轮，新 Host 94 轮没有失败 | 远端 `e2e` |
 | Q206 | 隔离环境试装失败时，步骤只写“受阻”，看不到原因和位置 | `e937e78c6` | 步骤理由写明错误内容和位置。只有代码检查，没有单独的用例 | 查 Q205 时发现 |
-| Q207 | Docker 验收脚本 `native_acceptance.py --prepare` 只构建 Codex 和 DSH 镜像，四个需要 Rust 沙箱的用例必然失败 | `54d140ea0` | 脚本按最新的 Rust 沙箱定义构建镜像，并预先准备离线依赖。本机真实 Docker 里，`a_crate_of_this_repository_gets_red_green_and_regression_receipts` 由失败变为通过，其余用例见 `mainverify/native` | 远端 `e2e` 的原生作业 |
-| Q208 | 项目库升到 v67 后，用例 `current_databases_exclude_retired_permission_storage_and_conversion_indexes` 仍按 v66 断言，`ae1d3ee7b` 的远端 `rust`（Ubuntu）失败 | `15ca95e78` | 断言改为 v67，只改用例。用 `sql/project/schema.sql` 直接建库，该用例的其余断言也成立 | 远端 `rust` |
+| Q207 | Docker 验收脚本 `native_acceptance.py --prepare` 只构建 Codex 和 DSH 镜像，四个需要 Rust 沙箱的用例必然失败 | `54d140ea0` | 脚本按最新的 Rust 沙箱定义构建镜像，并预先准备离线依赖。本机真实 Docker 里，`a_crate_of_this_repository_gets_red_green_and_regression_receipts` 由失败变为通过，整套 Docker 验收 35 项全部通过 | 远端 `e2e` 的原生作业 |
+| Q208 | 项目库升到 v67 后，用例 `current_databases_exclude_retired_permission_storage_and_conversion_indexes` 仍按 v66 断言，`ae1d3ee7b` 的远端 `rust`（Ubuntu）失败 | `15ca95e78` | 断言改为 v67，只改用例。同一用例在修复前失败，修复后通过 | 远端 `rust` |
 
 ### 不是缺陷或设计如此
 
