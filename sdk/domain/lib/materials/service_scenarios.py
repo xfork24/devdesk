@@ -22,7 +22,7 @@ from service_trial import Patience, ServiceClient, refused_code, stall_seconds, 
 TITLES = {
     "repeat": "同一输入再次办理",
     "cancel_before_write": "业务写入前取消",
-    "cancel_before_delivery": "写入后、交付前取消",
+    "cancel_before_delivery": "交付前取消",
     "cancel_while_waiting": "待确认时取消",
     "file_not_stored": "交付文件无法保存",
     "recognition_unavailable": "识别引擎没有应答",
@@ -440,6 +440,8 @@ def cancel_before_delivery(bench, record):
     desk, before, held, after = cancelled_at(bench, record, "delivery")
     record.check("取消没有改变已生效的业务写入", after == held, revisions(after), PLATFORM)
     if held == before:
+        # Nothing was written yet: the service writes nothing, or writes with the completion itself.
+        # Then the next request may not find a gap.
         next_as_signed(bench, desk, record)
         return
     # The write stands, as after a first request that was delivered.

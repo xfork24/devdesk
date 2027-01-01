@@ -84,7 +84,7 @@ H1、H2、H3 要求独立授权人签署。申请人和该申请的复核人不�
 4. `GET /service/feed` 带三项范围，可选 `cursor`（默认 0）和 `wait`（秒，上限 30）。返回 `{items, next_cursor}`：范围内调用方可见的全部请求的事件，按写入顺序，共用一个全局游标，一页最多 128 条。游标会越过调用方看不到的事件，所以整页不可见也不会卡住。带 `wait` 时，有事件即返回，否则到时返回空页和原游标。游标超过当前末尾返回 `invalid_params`。等待中的请求全局最多 64 个。开发 Host 收到 `X-DevDesk-Feed-Version: 2` 时另返回与 `items` 对齐的 `item_cursors`。逐条处理后保存各自位置，整页处理完才能提交页尾。兼容旧服务时用页首位置重读未完成页，按 `request_id` 与 `seq` 防重。
 5. `service.respond` 传 `request_id`、`interaction_id`、待办的 `revision`、`command_id`、`action` 和符合 `interaction.schema` 的 `answer`。待办允许 `attachments` 时，原申请人可附自己上传的 `files` 编号数组。送审还必须传 `sha256`。过期或已关闭的待办、错误版本或错误摘要均不得生效。选择退回要重新审阅新版。服务可为待办声明 `ttl_seconds`，到期后以新的 `interaction_id` 和修订重新发出；签署角色的待办不会到期。`quorum` 声明审批所需的不同主体数量，只用于 `approver`。
 6. `service.files` 以 `request_id` 及可选分页返回 `input`、`intermediate`、`final`。请求开始取消后不再提供 `intermediate`：快照和列表都不含它，下载返回拒绝，项目内的记录仍保留。使用 `GET /service/file`，传同一范围、请求、`file_id`、`revision`，核对响应 ETag 与文件 SHA-256。下载后另调 `service.acknowledge`，传请求、文件、修订、摘要及命令键。签收不代替审批。
-7. `service.cancel` 只需请求编号和命令键，可附 `reason`。所有未终结请求均可申请取消，包括因错误停住的请求，终态是 `cancelled`，停住的原因保留在 `error`。先存入 `cancelling`、关闭待办，再核对在途的子进程、工作流和已发生费用。终态为 `cancelled`、`completed` 或 `failed`。终态后取消只返回已有结论。
+7. `service.cancel` 只需请求编号和命令键，可附 `reason`。所有未终结请求均可申请取消，包括因错误停住的请求，终态是 `cancelled`，停住的原因保留在 `error`。先存入 `cancelling`、关闭待办，再核对在途的子进程、工作流和已发生费用。终态为 `cancelled`、`completed` 或 `failed`。终态后取消只返回已有结论。[随办结写入](#写入和办结一起生效)已到提交点的请求可能仍以 `completed` 结束。
 
 ## 领域实现和恢复
 
@@ -114,6 +114,24 @@ Worker 的 `state` 只属于一个请求，进程回收后内存也会丢失。�
 ```
 
 读取时返回效果 `{"kind":"business","operation":"sequence_get","key":"2026-10-27"}`，下一步的 `receipt` 为 `{key, revision, data}`，没有记录时 `revision` 为 0、`data` 为 null。写入时返回 `{"kind":"business","operation":"sequence_put","key":"2026-10-27","expected_revision":<读到的 revision>,"data":{...}}`，回执给出新的 `revision`。修订不符时写入被拒。需要在当前请求内重算时，写入效果带上 `on_conflict: "receipt"`，此时版本冲突返回 `{key, conflict:true}`，处理器应重新读取并在有限次数内重算。权限拒绝和状态未知等错误仍由 Host 处理。对象按领域、服务和 `key` 区分，不同服务互不可见。`operations` 只能调用 `requires.rpc` 中声明的平台能力，签署契约、SDK 构建和安装都按这一条检查。
+
+#### 写入和办结一起生效
+
+编号、台账这类交付了才算数的状态，不必单独写一步，可以随 `complete` 提交：
+
+```json
+{"kind": "complete", "files": ["<file_id>"], "result": {"number": 13},
+ "state": [{"operation": "sequence_put", "key": "2026-10-27", "expected_revision": 12, "data": {"last": 13}}],
+ "on_conflict": "receipt"}
+```
+
+- 每项只有 `operation`、`key`、`data`、`expected_revision` 四个字段，授权与单独的 `state_put` 相同：`operation` 须是契约声明、目标为 `domain.entity.put` 的 `state_put` 操作。未声明时以 `undeclared_operation` 失败，写法不对以 `domain_service_protocol` 失败，两种都没有写入。可以有多项，同一个 `key` 只能出现一次。没有 `state` 或为空数组时就是普通办结。
+- 全部写入、交付文件、`result` 和 `completed` 一起生效，或者一样都不生效。需要告诉调用方的值（如编号）写进 `result`。
+- 任何一项的修订已变化时，什么都没有写，请求也没有办结。写了 `on_conflict: "receipt"` 时，处理器下一步收到 `{conflict: true, conflicts: [{operation, key}]}`，重新读取、换号后再次办结。没有写时请求以 `revision_conflict` 失败，与单独的 `state_put` 相同。
+- 先到的取消生效，什么都不写。提交点之后到的取消来不及。开发 Host 的账本与项目库是两个文件，写入进行期间快照保持 `running`，此时收到的取消先登记，`pending` 为 `completing`：写入生效就办结，写入没有生效（冲突或被拒）就按登记的取消结束。
+- 不能和 `publish_key` 一起使用。契约有 `execution_v1` 时，`effects` 须同时声明 `business`。集群的内部服务返回 `nested_effect_denied`，受托处理的请求返回 `delegate_effect_denied`。
+
+单独一步的 `state_put` 仍然可用，它在取消之前生效，不随取消撤回。
 
 请求账本位于数据集的 `core/domain-services.sqlite3`。账本升级到版本 5 时清除已撤销 Webhook 登记中的密钥，打开更高版本时拒绝写入。清理服务请求会永久保留其提交键摘要，不能把同一键用于新请求。事件、决定、重放索引、交付版本和请求状态使用同一事务。材料及原工作流签署仍由项目库保存。备份或回退必须连同领域注册表、项目库和文件一起处理。在途请求使用受理时的服务处理器，原包不可取时报告阻塞。先停新单并排空或核清副作用，再切换运行版本。
 

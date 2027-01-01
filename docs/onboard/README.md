@@ -33,7 +33,7 @@
 |---|---|
 | 接收输入，返回结果或文件 | 服务契约与处理器 |
 | 等待提交人或复核人答复 | `interactive` 模式与 `interactions` |
-| 按编号保存数据 | `state_get`、`state_put` |
+| 按编号保存数据 | `state_get`、`state_put`，[随办结写入](runtime-handlers.md#写入和办结一起生效) |
 | 识别图片、写表格 | 契约的 `materials` 与 `ocr`，见 [OCR](../sdk/ocr.md) |
 | 调用其他服务 | `dependencies` |
 | 扣款、库存等外部操作 | `transactions`，见[业务事务](../runtime/transactions.md) |

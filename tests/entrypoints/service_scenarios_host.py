@@ -55,6 +55,17 @@ function process({ input, files, mode, state, receipt }) {
 export const handlers = { "slip-desk.daily.process": process };
 """
 
+# The same service, but the number is taken with the completion itself.
+TOGETHER = [
+    ('return save({ ...state, step: "done", file: receipt.output.file_id });',
+     'return finish({ ...state, step: "taken", file: receipt.output.file_id });\n'
+     '  if (state.step === "taken" && receipt.conflict) return load(state);'),
+    ('function process(', """const finish = (state) => ({ state, effect: { kind: "complete", files: [state.file],
+  result: { sequence: state.number, rows: state.names.map((name) => ({ name })), report: state.file }, on_conflict: "receipt",
+  state: [{ operation: "save", key: state.day, expected_revision: state.revision, data: { last: state.number } }] } });
+function process("""),
+]
+
 # What is wrong with the package, the change that makes it so, and the scenario that must find it.
 WRONG = {
     "takes the number before the workbook exists": ([
@@ -147,15 +158,17 @@ def trial(host, handler, tools):
     return {row["id"]: row for row in result["scenarios"]}
 
 
-def sound(rows):
+def sound(rows, gap=True):
+    """`gap`: the number is written in a step of its own, so a request cancelled after it keeps it."""
     assert {r["status"] for r in rows.values()} == {"passed"}, {n: r["reason"] for n, r in rows.items() if r["status"] != "passed"}
     values = lambda name, moment: [e["data"]["last"] for e in rows[name]["state"][moment]]
     numbers = lambda name: [(r["role"], r["status"], r["result"].get("sequence")) for r in rows[name]["requests"]]
     assert numbers("repeat") == [("first", "completed", 1), ("second", "completed", 2)], numbers("repeat")
     assert numbers("cancel_before_write") == [("cancelled", "cancelled", None), ("next", "completed", 1)]
     assert (values("cancel_before_write", "after"), values("cancel_before_write", "after_next")) == ([], [1])
-    assert numbers("cancel_before_delivery") == [("cancelled", "cancelled", None), ("next", "completed", 2)]
-    assert values("cancel_before_delivery", "after") == [1], "the number stays taken"
+    assert numbers("cancel_before_delivery") == [("cancelled", "cancelled", None), ("next", "completed", 2 if gap else 1)]
+    assert values("cancel_before_delivery", "after") == ([1] if gap else []), "the number stays taken only once written"
+    assert values("cancel_before_delivery", "after_next") == [2 if gap else 1]
     assert any("不能下载" in c["check"] for c in rows["cancel_before_delivery"]["checks"]), "a workbook had been made"
     away = rows["file_not_stored"]["requests"]
     assert (away[0]["error"]["code"], away[1]["status"], away[2]["result"]["sequence"]) == ("storage", "cancelled", 1), away
@@ -169,7 +182,7 @@ def sound(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--host", type=Path, required=True)
-    parser.add_argument("--only", help="part of the name of one wrong package, or `sound`")
+    parser.add_argument("--only", help="part of the name of one wrong package, `sound` or `together`")
     parser.add_argument("--keep", type=Path, help="write the record of the sound package to this file")
     args = parser.parse_args()
     host = args.host.resolve()
@@ -184,6 +197,9 @@ def main():
                 args.keep.write_text(json.dumps(list(rows.values()), ensure_ascii=False, indent=2))
             sound(rows)
             print("PASS 正确的包：", "、".join(rows), flush=True)
+        if args.only in (None, "together"):
+            sound(trial(host, changed(TOGETHER), tools), gap=False)
+            print("PASS 编号随办结一起写入的包：任何时候取消都不留空号", flush=True)
         for name, (edits, found) in WRONG.items():
             if args.only and args.only not in name:
                 continue

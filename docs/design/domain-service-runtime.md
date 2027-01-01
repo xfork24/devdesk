@@ -49,6 +49,7 @@ flowchart TB
 | [`service_runtime/continuation.rs`](../../crates/core/src/service_runtime/continuation.rs) | `reduce`：核对执行范围，应用一个效果，推进步号，写出检查点 |
 | [`service_runtime/decision.rs`](../../crates/core/src/service_runtime/decision.rs) | 把结果和错误归类为继续、等待、退避、停止、补偿或结案。检查点格式与语义标识 `devdesk.service/1` |
 | [`service_runtime/transition.rs`](../../crates/core/src/service_runtime/transition.rs) | 请求怎样停住、停止和结束：取消、期限、丢失租约、失去许可、委托失败。`blocked`、`cancelling`、`cancelled`、`failed` 只在这里写入 |
+| [`service_runtime/completion.rs`](../../crates/core/src/service_runtime/completion.rs) | 随办结一起提交的业务写入：核对写法与授权，给出办结和冲突的回执，规定提交点之后的取消和期限怎样处理 |
 | [`service_runtime/deadline.rs`](../../crates/core/src/service_runtime/deadline.rs) | 判断请求是否超期（等待人工响应的时长不计入期限） |
 | [`service_runtime/capability.rs`](../../crates/core/src/service_runtime/capability.rs) | 从服务契约算出能力清单，与目标环境的授权逐项比对 |
 | [`service_runtime/provider.rs`](../../crates/core/src/service_runtime/provider.rs) | 在授权范围内选择 OCR、模型等候选 |
@@ -58,6 +59,11 @@ flowchart TB
 开发 Host 的 [runner](../../crates/host/src/services/runner.rs)、集群的 [worker](../../crates/host/src/cluster/worker.rs) 和[嵌套调用](../../crates/host/src/cluster/nested.rs)都调用同一个 `reduce`。取得事实、验证执行权和原子提交由宿主负责，因此存储和并发模型可以不同。宿主把发生的事交给内核，按返回的动作保存、释放和安排唤醒，不自行决定状态。[state_tests.rs](../../crates/host/src/cluster/state_tests.rs) 检查两个宿主的源码。
 
 取消在两种环境中都先进入 `cancelling`，外部没有未结清的内容时随即成为 `cancelled`。
+
+`complete.state` 列出的业务写入与办结一起生效，两种环境的做法不同：
+
+- **集群**把业务对象、文件标记、结果和 `completed` 写在工作进程的同一个 PostgreSQL 提交里，提交时核对租约和请求状态。先提交的取消使这次提交不成立。
+- **开发 Host** 的账本和项目库是两个 SQLite 文件，按先记意图的方式分三步：账本核对办结条件并记下提交点，项目库用由请求和步号算出的命令号在一个事务里写入全部对象，账本办结。在任何两步之间中断，恢复后都先按命令号查项目库，已写入就办结，没有写入就继续提交。提交点之后的取消只登记，写入确定没有生效时才执行，所以不会出现“编号已写、请求却已取消”或“已交付、编号却没有写”。
 
 ### 一个步骤怎样执行
 
