@@ -5,11 +5,14 @@ import statistics
 import time
 
 from domain_runtime import until
+from runtime_pictures import picture
 from runtime_scenes import main, scene
 
 DRIFT = "SELECT coalesce(json_agg(d),'[]') FROM runtime_drift d"
 TALLY = "SELECT bytes||','||lease_losses FROM runtime_tally"
 SMALL = 300
+# What one upload of a scene takes.
+FILE = len(picture(bytes(64)))
 FACTOR = 100
 SAMPLES = 40
 # Finished requests like the ones the service has finished itself, with all that belongs to them.
@@ -33,11 +36,11 @@ def balanced(pool):
 def counted(args):
     """Files and lost leases are counted with the change itself, and released files free their
     place."""
-    limits = {"service": {"bytes": 100, "running": 8}}
+    limits = {"service": {"bytes": FILE * 3 // 2, "running": 8}}
     with scene(args, limits=limits, retry_limit=5) as pool:
         pool.start("control")
         pool.upload()
-        assert pool.sql(TALLY) == "64,0"
+        assert pool.sql(TALLY) == f"{FILE},0"
         try:
             pool.upload()
         except AssertionError as error:
@@ -51,12 +54,12 @@ def counted(args):
         )
         until(lambda: pool.sql(TALLY) == "0,0", 20)
         pool.upload()
-        assert pool.sql(TALLY) == "64,0"
+        assert pool.sql(TALLY) == f"{FILE},0"
         balanced(pool)
         # The check finds a counter that is wrong.
         assert pool.migrate("--check")["drift"] == []
         pool.sql("UPDATE runtime_tally SET bytes=bytes+1")
-        assert json.loads(pool.sql(DRIFT))[0]["counted_bytes"] == 65
+        assert json.loads(pool.sql(DRIFT))[0]["counted_bytes"] == FILE + 1
         pool.sql("UPDATE runtime_tally SET bytes=bytes-1")
 
 
