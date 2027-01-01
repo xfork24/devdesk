@@ -422,7 +422,6 @@ impl CommandTests {
         result["recipe"] = json!(recipe);
         result["permissions"] = json!(recipe.permissions());
         result["counts"] = counts;
-        result["report"] = json!(log);
         result["report_sha256"] = json!(format!("{:x}", Sha256::digest(log.as_bytes())));
         result["writer_revoked"] = json!(true);
         Ok(result)
