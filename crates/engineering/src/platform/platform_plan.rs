@@ -726,7 +726,7 @@ impl Eng<'_> {
                                 && test_base.is_none()
                             {
                                 let mut reads = ReadSet::default();
-                                let baseline = self.repeated_red_baseline(
+                                let baseline = self.red_baseline(
                                     resources,
                                     subject,
                                     &recipe.files,

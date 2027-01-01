@@ -126,7 +126,11 @@ pub struct ReceiptAssessment {
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum RecoveryAdvice {
+    /// The checks pass where they have to fail.
     MissingCoverage,
+    /// The checks pass on the previous candidate. They were not tried on the version the work
+    /// started from.
+    MetByPrevious,
     Environment,
     Assertion,
     ExpectedFailure,

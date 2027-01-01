@@ -12,6 +12,7 @@ mod retry_drafts;
 mod same_cause;
 mod supplements;
 
+pub use check_recovery::REPEAT_ON_START;
 pub(crate) use provider_waits::{
     CONTROLLER_RESTART, CONTROLLER_WAIT, hold_controller, release_controller,
 };

@@ -151,7 +151,7 @@ def definitions():
                "software-development.capability-test-method-improvement-gpt-6-3-astra-codex"),
               key=lambda row: row["revision"])
     bindings = {name: deepcopy(cap[name]) for name in ("harness_ref", "model_ref", "tools", "spec_refs", "skills")}
-    bindings["skills"] = [SKILL if value == "software-development.skill-test-design:7" else value for value in bindings["skills"]]
+    bindings["skills"] = [SKILL if value == "software-development.skill-test-design:8" else value for value in bindings["skills"]]
     recipe = {"runner": {"type": "string"}, "files": {"type": "array", "items": {"type": "string"}}, "timeout_seconds": {"type": "integer"}}
     verdict = {"passed": {"type": "boolean"}}
     data = {"schema_version": 6, "stages": [{"key": "verify", "name": "Frozen test method evaluation"}],
@@ -170,7 +170,7 @@ def definitions():
                   {"case": src("$input", "probe", "/case"), "oracle": src("design", pointer="/oracle")}, NS + ".recipe-output:1", ("design",)),
         tool_step("test", "Run the independent actual assertion", "engineering-tool-tests-run:3",
                   {"workspace": src("workspace"), "recipe": src("recipe"), "expect_assertion_failure": literal(False)},
-                  "software-development.delivery-independent-test-report:4", ("workspace", "recipe")),
+                  "software-development.delivery-independent-test-report:5", ("workspace", "recipe")),
         tool_step("enforce", "Check the independently observed result", NS + ".verdict:1",
                   {"test": src("test"), "strict": src("$input", "probe", "/strict")}, NS + ".verdict-output:1", ("test",)),
     ]}

@@ -1,4 +1,5 @@
 //! Read-only evidence for the advisory step already declared by a delivery plan.
+use crate::ports::TestBaselineKind;
 use crate::{
     platform_delivery::DeliveryAction, platform_plan::EngineeringPlatformAction, runtime_support::*,
 };
@@ -19,6 +20,16 @@ fn workspace_source<'a>(steps: &'a [StepDefinition], key: &str) -> Option<&'a st
         Some(InputBinding::Source { source }) => Some(&source.step),
         _ => None,
     }
+}
+
+/// The recipe of a test step that is expected to fail (`red`) or to pass.
+fn test_recipe(step: &StepDefinition, red: bool) -> Option<&InputBinding> {
+    let StepExecutor::Tool { arguments, .. } = &step.executor else {
+        return None;
+    };
+    let expects_failure = matches!(arguments.get("expect_assertion_failure"),
+        Some(InputBinding::Constant { value }) if *value == true);
+    arguments.get("recipe").filter(|_| expects_failure == red)
 }
 
 /// Follow the checkpoints behind a test run to the step that opened the workspace.
@@ -114,11 +125,79 @@ impl Eng<'_> {
         Ok((output, call))
     }
 
-    /// The revision this task started from, when an independent Red repeats on
-    /// a workspace that already went through earlier checkpoints. Its source
-    /// may contain the implementation, so the tests must meet the old code
-    /// instead. A first Red runs directly on its own checkpoint.
-    pub(crate) fn repeated_red_baseline(
+    /// The previous candidate of this task: the newest one that passed the sealed tests Red
+    /// shares its recipe with, which is the one a review can have rejected. None while no
+    /// candidate of this run ever passed them.
+    fn reviewed_candidate(
+        &self,
+        resources: &WorkflowResources,
+        reads: &mut ReadSet,
+    ) -> Result<Option<String>> {
+        let instance = &resources.instance;
+        let steps = &instance.plan.document.steps;
+        let recipe = steps
+            .iter()
+            .find(|step| step.key == resources.execution.step)
+            .and_then(|step| test_recipe(step, true));
+        let Some(green) = steps.iter().find(|step| {
+            recipe.is_some()
+                && test_recipe(step, false) == recipe
+                && matches!(&step.executor, StepExecutor::Tool { tool_ref, .. }
+                    if instance.plan.definitions.get(tool_ref)
+                        .is_some_and(|tool| tool.data["qualified_name"] == "tests.run"))
+        }) else {
+            return Ok(None);
+        };
+        let mut earlier = instance
+            .steps
+            .iter()
+            .find(|execution| execution.step == green.key)
+            .and_then(|execution| execution.previous_execution_id.clone());
+        while let Some(id) = earlier {
+            let selected = one(self.store.as_ref(), "workflow_history_source", &id)?;
+            *reads = reads.merge([version(&selected)])?;
+            // A rebuilt child workflow links its steps to those of the run it replaces. It
+            // starts from the version that run delivered, so its own start already is the
+            // previous candidate.
+            if selected.value.is_none() {
+                return Ok(None);
+            }
+            let row = restored(self.0, &selected)?;
+            let execution: StepExecution = row.decode()?;
+            if execution.workflow_instance_id != resources.record.id {
+                return Ok(None);
+            }
+            require(
+                row.r#type == "workflow_execution_history"
+                    && execution.id == id
+                    && execution.step == green.key,
+                "上一轮 Green 的执行历史与本流程不符",
+            )?;
+            if execution.status == StepExecutionStatus::Completed
+                && let Some(output) = execution.outputs.get("result")
+            {
+                let (output, _) = self.evidence_platform_output(
+                    instance,
+                    &resources.record.id,
+                    output,
+                    "tests.run",
+                    reads,
+                )?;
+                if output.data["value"]["status"] == "succeeded" {
+                    return text(&output.data["value"], "candidate").map(Some);
+                }
+            }
+            earlier = execution.previous_execution_id;
+        }
+        Ok(None)
+    }
+
+    /// The version an independent Red has to fail on. A first Red runs on its own checkpoint,
+    /// which is the task's start with the tests added. Once a review has rejected a candidate,
+    /// that candidate shows whether the new tests find what the review found; the version the
+    /// task started from fails them anyway. Until a candidate reached a review, a repeated Red
+    /// returns to the start, because its checkpoint may already contain the implementation.
+    pub(crate) fn red_baseline(
         &self,
         resources: &WorkflowResources,
         subject: &Value,
@@ -171,7 +250,13 @@ impl Eng<'_> {
         )?;
         let revision = text(start, "revision")?;
         if revision == previous {
-            return Ok(None);
+            return Ok(Some(crate::ports::TestBaseline {
+                kind: TestBaselineKind::TaskStart,
+                revision,
+                sealed: true,
+                passes_on: None,
+                interfaces: vec![],
+            }));
         }
         // The checkpoint of these very tests declares the interfaces they call.
         let checkpoint = workspace_source(&plan.document.steps, &resources.execution.step)
@@ -189,8 +274,20 @@ impl Eng<'_> {
             "Red 的测试检查点与封存输出不符",
         )?;
         let interfaces = &call.data["request"]["arguments"]["interfaces"];
+        let on_start = resources
+            .execution
+            .rework
+            .as_ref()
+            .is_some_and(|rework| rework.assessment["kind"] == devdesk_core::REPEAT_ON_START);
+        let (kind, revision, passes_on) = match self.reviewed_candidate(resources, reads)? {
+            Some(candidate) if !on_start => (TestBaselineKind::PreviousCandidate, candidate, None),
+            reviewed => (TestBaselineKind::TaskStart, revision, reviewed),
+        };
         Ok(Some(crate::ports::TestBaseline {
+            kind,
             revision,
+            sealed: false,
+            passes_on,
             interfaces: if interfaces.is_null() {
                 vec![]
             } else {

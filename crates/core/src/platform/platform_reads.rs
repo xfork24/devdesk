@@ -251,19 +251,10 @@ impl Engine {
             .chain(arguments.into_iter().flat_map(|a| a.values()))
         {
             let delivery = match binding {
-                InputBinding::Source { source } if source.step == "$input" => instance
-                    .plan
-                    .document
-                    .inputs
-                    .get(&source.port)
-                    .map(|p| p.delivery_ref.clone()),
                 InputBinding::Source { source } => instance
                     .plan
                     .document
-                    .steps
-                    .iter()
-                    .find(|s| s.key == source.step)
-                    .and_then(|s| s.outputs.get(&source.port))
+                    .bound_port(source)
                     .map(|p| p.delivery_ref.clone()),
                 InputBinding::Material { material_ref } => {
                     let selected = one(self.store.as_ref(), "governance", material_ref)?;
@@ -396,6 +387,15 @@ impl Engine {
                     }
                 }
                 report["domain_lint_errors"] = json!(domain_issues);
+            }
+        }
+        if step.outputs.values().any(|p| p.delivery_ref == reference) {
+            let (gaps, seen) =
+                self.delivery_row_problems(instance, step, execution, delivery, value)?;
+            reads = reads.merge(seen.versions().iter().cloned())?;
+            if !gaps.is_empty() {
+                report["structure_valid"] = json!(false);
+                report["row_errors"] = json!(gaps);
             }
         }
         if string_object_transport {

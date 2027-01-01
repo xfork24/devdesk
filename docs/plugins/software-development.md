@@ -69,8 +69,8 @@
 | --- | --- | --- | --- |
 | `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:3`（只读发现）与 `project-test-preflight:5`（执行正式配方） |
 | `software-development.test-configuration:1` | 无 | `revision`、`source`（`repository`/`unconfigured`）、`files`、`notes`、`configuration`（`language`、`independent_runner`、`regression` 配方及 `preparation`） | 无（作为预检产物持久化） |
-| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:38`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
-| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:31`（输入 `item`），保留 `:23`、`:24` |
+| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:39`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
+| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:32`（输入 `item`），保留 `:23`、`:24` |
 
 ### Feature Request 与委托接单
 
@@ -98,7 +98,7 @@
 
 ### 岗位与默认绑定
 
-项目按岗位（Role）、Agent、Capability 三级绑定，Capability 引用 Harness、模型、工具与 Spec。新项目默认采用 `software-development.standard-engineering-delivery:38`。工作流启动时冻结本次采用的 Agent 修订和运行时。各岗位的默认 Agent 修订见 `catalog/defaults.json`。
+项目按岗位（Role）、Agent、Capability 三级绑定，Capability 引用 Harness、模型、工具与 Spec。新项目默认采用 `software-development.standard-engineering-delivery:39`。工作流启动时冻结本次采用的 Agent 修订和运行时。各岗位的默认 Agent 修订见 `catalog/defaults.json`。
 
 | 岗位（Role） | 职责 | 默认 Harness 与模型 |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ Host 受理申请时按 `scripts/check/role-coverage.json` 中的最低修订检
 
 ## 交付与仓库预检工作流
 
-默认 Standard 将 `workflow-feature-development:38` 与 `workflow-task-development:31` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
+默认 Standard 将 `workflow-feature-development:39` 与 `workflow-task-development:32` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
 
 ### 1. Feature Development（v30）
 
@@ -148,7 +148,7 @@ SDK 把 `executor.type = phase` 编译为阶段派发契约和可核对的内部
 
 | 调度阶段 | 工作内容 | 验收和门禁 |
 | --- | --- | --- |
-| `phase_tdd` 测试驱动开发 | 独立测试、封存测试、确认有效 Red、代码实现、保护测试并封存实现、同配方 Green | `review` 核对实现、差异及 Red/Green 回执 |
+| `phase_tdd` 测试驱动开发 | 独立测试、封存测试、确认有效 Red、代码实现、保护测试并封存实现、同配方 Green | `review` 按核对表核对实现、差异及 Red/Green 回执 |
 | `phase_integrate` 合入 Feature | 源分支回归、发布源、读取目标、创建 PR 与候选、执行候选回归 | `delivery_review` 独立验收两份回归与候选，通过后合入并同步 |
 
 内核检查 Red 严格先于实现、测试与实现独立、实现与评审独立、远端已合入并且本地已同步。工程授权器在合入前另核对两份测试的操作身份及候选验收证据。
@@ -174,9 +174,11 @@ Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.
    - 用例全部放在 `tests/.devdesk/<Task UUID>/` 下，只针对本 Task 新增或变更的可观察行为。缺失的新模块接口在 `interfaces` 字段声明，由平台在 `tests_snapshot` 预置。
    - 先验证测试设施，再验证业务行为。隔离本地被测服务请求与外部替身，例如拦截 `fetch` 时放行本地地址并在 `finally` 中恢复。
    - 逐条核对完整输出与退出码，不能用 `tail`、`grep` 或失败计数代替。语法错误、导入报错、环境或超时异常不算有效 Red。
+   - 先按“验收条目 × 输入类别”填核对表 `coverage`，再写用例，见[核对表](#核对表)。
 2. 封存执行（`engineering-tool-tests-run:3`）：
    - 平台先用 `engineering-tool-checkpoint:2` 封存测试文件与 `recipe`，在撤销写权限（`writer_revoked: true`）的隔离容器内分别执行 `red`（`expect_assertion_failure: true`）与 `green`（`expect_assertion_failure: false`）。
    - 实现阶段由 `implementation_snapshot` 的 `protected_paths: ["tests/.devdesk"]` 保护独立测试目录，Green 与 Red 使用同一套封存用例。
+   - Red 在首轮对任务起点执行。评审驳回后重做测试时，改对被驳回的上一版候选执行，回执的 `baseline.kind` 为 `previous_candidate`，`baseline.revision` 是该候选的提交，见[返工的失败验证](#返工的失败验证)。
    - 向主干开 Feature PR 时，`publication` 步传入 `validation_paths: ["tests/.devdesk", "evidence/.devdesk"]`，剔除流程临时验证目录。原 Feature 与 Task 分支保留完整材料。
 3. 随包报告器：
    - `runtime/node-reporter.mjs`（用于 `node_test`）：实现 `devdesk_test_report: 1` JSONL 协议。按错误链（最多 8 层 `cause`）把失败归为 `assertion`、`aggregate`（`subtestsFailed`）或 `environment`。子进程标准输出只作为 `diagnostic` 数据，不影响分类。
@@ -260,6 +262,21 @@ Feature 与 Task 工作流都声明 `operation_evidence["git.delivery"]`，关�
 
 目标仓库主干开启 GitHub 分支保护时，平台通过 `engineering-tool-delivery-open:3` 与 `engineering-tool-delivery-merge:2` 创建 PR、试合并候选并在远端合并，再同步本地工作区，仓库保护规则照常生效。
 
+### 核对表
+
+测试设计和评审报告使用同一张表：每条验收条目一行，每种输入类别一格。七种类别是正常（`normal`）、缺失（`missing`）、类型错误（`wrong_type`）、重复（`duplicate`）、错误关联（`wrong_reference`）、多余字段（`extra_field`）和单项出错对其他项的影响（`item_isolation`）。
+
+| 交付物 | 字段 | 每格写什么 |
+| --- | --- | --- |
+| 测试设计（`delivery-test-design`） | `coverage` | 验证这一格的用例 `id`，没有用例时写原因 |
+| 评审报告（`delivery-review`） | `criteria[].cells` | `checked`、`defect` 或 `not_applicable`，附依据 |
+
+- 行取自任务的验收条目。没有任务输入的评审取 PRD 中的 `AC-` 编号。返工后的报告还要包含上一轮的全部行。
+- 缺行、重复的行、缺类别都会被 `spec.lint` 和提交同时拒绝，错误里一次列出全部缺项。
+- 结论是 `not_reviewed` 的行可以不填格子，须写明缺什么、由哪一步核对。有 `defect` 的行结论必须是 `failed`。
+
+规则由交付类型的 `coverage` 声明，写法见[建模与目录](../onboard/modeling-and-catalog.md#必须列全的行)。
+
 ## 返工与验证范围
 
 ### 评审拒绝与返工策略（`rework_policies` & `review_policies`）
@@ -271,7 +288,17 @@ Feature 和 Task 工作流为每个评审门禁配置了返工策略，上限均
   - `feature_delivery`（入口 `workspace`）：额外允许定位到 `child_workflow`（将缺陷下发至具体 Task 子工作流返工）。它声明了 `repair_steps`，Task 已合入后用追加修复代替返工。
 - Task：
   - `task_implementation`（入口 `implementation`）：允许回退至 `producer_step`、`after_confirmed_checkpoint` 或 `child_workflow`。
+- Task 的两处评审在报告中用 `tests_need_change` 写明返工从哪里开始。`false` 时从 `implementation` 开始，已封存的测试和 Red 回执保持有效。`true` 时从 `tests` 开始，测试和实现各重做一次，工作区等无关步骤不重跑。主管选了另一个入口时，预演会拒绝并写明应选的步骤。
 - 返工的 Agent 先用 `workflow.outputs.read` 完整读取上一轮被拒输出与评审报告，保留已通过的部分，只做增量修复。
+
+### 返工的失败验证
+
+首轮 Red 以任务起点为基线。新用例在还没有接口的旧代码上失败，证明不了评审指出的缺陷，所以测试返工后的 Red 改以被驳回的候选为基线：
+
+- 平台沿上一次 Green 的历史取得被驳回的候选，只把新的封存测试放上去执行。回执写明 `baseline`：`{"kind": "previous_candidate", "revision": "<提交>"}`。首轮为 `{"kind": "task_start", ...}`。
+- 新用例在上一版候选上全部通过，说明评审只要求补用例、实现已经满足。这时 Red 以 `unexpected_pass` 结束，主管可以重试这一步，并在 `reason` 开头写 `repeat_on_start:` 加评审原文，改用任务起点重做一次失败验证（没有这个开头的重试会被拒绝，不会悄悄换基线），回执另写 `passes_on`，记下已经通过的那版候选。也可以把测试退回重写。
+- 子流程整体重建后，新流程的起点就是被驳回的版本，首轮 Red 直接以它为基线。
+- Green、交付验收和合入授权核对回执中的基线与冻结的计划一致。
 
 ### 已合入 Task 的增量修复
 

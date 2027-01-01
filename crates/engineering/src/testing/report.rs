@@ -5,6 +5,7 @@ use devdesk_core::handler_registry::{
 use devdesk_domain::{
     ExecutionFailureEffect, ExecutionFailureKind, Result, WorkflowFailure, require,
 };
+use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
@@ -171,7 +172,7 @@ impl Report {
             {
                 (EvaluationOutcome::Passed, "assertion_reproduced")
             }
-            Some(RecoveryAdvice::MissingCoverage)
+            Some(RecoveryAdvice::MissingCoverage | RecoveryAdvice::MetByPrevious)
                 if red_trial && !environment && r["failure_type"] == "unexpected_pass" =>
             {
                 (EvaluationOutcome::Failed, "assertion_not_reproduced")
@@ -180,7 +181,9 @@ impl Report {
                 EvaluationOutcome::InsufficientEvidence,
                 "invalid_red_receipt",
             ),
-            Some(RecoveryAdvice::MissingCoverage) if !environment => {
+            Some(RecoveryAdvice::MissingCoverage | RecoveryAdvice::MetByPrevious)
+                if !environment =>
+            {
                 (EvaluationOutcome::InsufficientEvidence, "missing_coverage")
             }
             Some(RecoveryAdvice::Environment) if environment => {
@@ -288,12 +291,16 @@ impl ReceiptVerifier for Report {
         let action = &plan["Test"];
         let workspace = &arguments["workspace"];
         let owner = &workspace["owner_id"];
+        let baseline = Option::<crate::ports::TestBaseline>::deserialize(&action["baseline"])
+            .map_err(|e| devdesk_domain::err("adapter_contract", e.to_string()))?
+            .map_or(Value::Null, |baseline| baseline.receipt());
         require(
             action["expect_assertion_failure"] == true
                 && action["origin"] == "external"
                 && action["test_base"].is_null()
                 && workspace["trial_id"].is_null()
                 && owner.as_str().is_some_and(|s| !s.is_empty())
+                && receipt["baseline"] == baseline
                 && action["code"]["source"]["owner"] == *owner
                 && workspace["changes"]["revision"] == receipt["candidate"]
                 && ["candidate", "operation_id", "environment", "recipe"]
@@ -366,7 +373,13 @@ impl ReceiptVerifier for Report {
             {
                 Some(RecoveryAdvice::ExpectedFailure)
             }
-            _ if red_without_assertion(args, receipt) => Some(RecoveryAdvice::MissingCoverage),
+            _ if red_without_assertion(args, receipt) => {
+                Some(if receipt["baseline"]["kind"] == "previous_candidate" {
+                    RecoveryAdvice::MetByPrevious
+                } else {
+                    RecoveryAdvice::MissingCoverage
+                })
+            }
             _ => None,
         }
     }

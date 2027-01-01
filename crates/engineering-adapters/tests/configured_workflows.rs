@@ -33,6 +33,10 @@ use std::sync::Mutex;
 mod manual_retry;
 #[path = "support/remote_checks.rs"]
 mod remote_checks;
+#[path = "support/review_matrix.rs"]
+mod review_matrix;
+#[path = "support/rework_from_review.rs"]
+mod rework_from_review;
 #[path = "support/staged_publication_contention.rs"]
 mod staged_publication_contention;
 #[path = "support/workspace_waits.rs"]
@@ -2770,7 +2774,7 @@ fn automatic_review_blocks_rejection_and_advances_after_rework_without_confirmat
     let recorder = Arc::new(RecordingAgent::default());
     engine.harness = recorder.clone();
     for passed in [false, true] {
-        recorder.responses.lock().unwrap().push(json!({"status":"completed","summary":"独立证据核对","outputs":{"report":{"approve":passed,"summary":"核对原始证据","checks":[{"key":"evidence","passed":passed,"evidence":"逐项核对输入中封存的原始记录"}],"criteria":[{"id":"evidence","verdict":if passed { "passed" } else { "failed" },"evidence":"逐项核对输入中封存的原始记录"}]}}}));
+        recorder.responses.lock().unwrap().push(json!({"status":"completed","summary":"独立证据核对","outputs":{"report":{"approve":passed,"summary":"核对原始证据","checks":[{"key":"evidence","passed":passed,"evidence":"逐项核对输入中封存的原始记录"}],"criteria":[{"id":"evidence","verdict":if passed { "passed" } else { "failed" },"evidence":"逐项核对输入中封存的原始记录","cells":review_matrix::cells(&review_matrix::KINDS, |_| json!({"status":"checked","evidence":"代入的输入与结果"}))}],"tests_need_change":false}}}));
     }
     let (role, agent) = research_agent(&engine);
     let spec = command(&engine, "spec.create", None, json!({"name":"证据规范","data":{"schema_version":3,"body":"检查完整证据","checks":[{"key":"evidence","name":"原始证据","instructions":"核对实际记录"}]}})).unwrap();
@@ -2905,7 +2909,21 @@ fn dynamic_spec_rejection_cannot_be_confirmed_and_rework_keeps_the_original_repo
     let mut engine = engine(dir.path());
     let recorder = Arc::new(RecordingAgent::default());
     engine.harness = recorder.clone();
-    recorder.responses.lock().unwrap().extend([json!({"status":"completed","summary":"发现问题","outputs":{"report":{"approve":false,"summary":"存在隔离问题","checks":[{"key":"privacy_isolation","passed":false,"evidence":"输入第 2 节缺少隔离"}],"criteria":[{"id":"privacy_isolation","verdict":"failed","evidence":"输入第 2 节缺少隔离"}]}}}),json!({"status":"completed","summary":"核对完成","outputs":{"report":{"approve":true,"summary":"依据齐备","checks":[{"key":"privacy_isolation","passed":true,"evidence":"输入第 2 节已明确隔离边界"}],"criteria":[{"id":"privacy_isolation","verdict":"passed","evidence":"输入第 2 节已明确隔离边界"}]}}})]);
+    let report = |approve: bool, evidence: &str| {
+        let verdict = if approve { "passed" } else { "failed" };
+        let cells = review_matrix::cells(
+            &review_matrix::KINDS,
+            |_| json!({"status":"checked","evidence":"代入的输入与结果"}),
+        );
+        json!({"status":"completed","summary":"核对完成","outputs":{"report":{
+            "approve":approve,"summary":"核对隔离","tests_need_change":false,
+            "checks":[{"key":"privacy_isolation","passed":approve,"evidence":evidence}],
+            "criteria":[{"id":"privacy_isolation","verdict":verdict,"evidence":evidence,"cells":cells}]}}})
+    };
+    recorder.responses.lock().unwrap().extend([
+        report(false, "输入第 2 节缺少隔离"),
+        report(true, "输入第 2 节已明确隔离边界"),
+    ]);
     let (role, agent) = research_agent(&engine);
     let spec=command(&engine,"spec.create",None,json!({"name":"隔离规范","data":{"schema_version":3,"body":"核对隐私边界","checks":[{"key":"privacy_isolation","name":"隐私隔离","instructions":"逐项查明隔离边界与依据"}]}})).unwrap();
     let run = launch(

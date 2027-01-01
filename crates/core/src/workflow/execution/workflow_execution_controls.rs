@@ -887,6 +887,12 @@ impl Engine {
             "workflow.step.retry" if let Some(earlier) = &earlier => {
                 self.restore_closed_rework(&mut commit, root, resources, earlier)?
             }
+            "workflow.step.retry"
+                if let Some(repeated) =
+                    self.repeat_check_on_start(&mut commit, root, resources)? =>
+            {
+                repeated
+            }
             "workflow.step.rework" if !c.payload["rework"].is_null() => {
                 self.prepare_selected_rework(&mut commit, root)?
             }

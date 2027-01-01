@@ -237,8 +237,11 @@ mod workflow_driver;
 pub use auto_plan::*;
 pub use obligations::{Obligation, ObligationWaiver, obligations};
 pub use workflow_driver::*;
+#[path = "delivery/row_coverage.rs"]
+mod row_coverage;
 #[path = "delivery/spec_checks.rs"]
 mod spec_checks;
+pub use row_coverage::*;
 pub use spec_checks::*;
 
 #[cfg(test)]

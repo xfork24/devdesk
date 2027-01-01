@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-team-manager-mcode-minimax-m4",
+  "revision": 12,
+  "name": "Team Manager · MCode · MiniMax M4",
+  "scope": "global",
+  "capability_ref": "software-development.capability-team-manager-mcode-minimax-m4:12",
+  "role_ref": "software-development.role-team-manager:3",
+  "data": {}
+}

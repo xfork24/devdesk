@@ -737,8 +737,17 @@ fn validate_delivery_plan(base: &WorkflowDefinition, plan: &WorkflowDefinition) 
                     ..policy.clone()
                 })
         };
+        let expected = ReviewPolicy {
+            rework_from: review
+                .rework_from
+                .iter()
+                .filter(|entry| plan.steps.iter().any(|step| step.key == entry.step))
+                .cloned()
+                .collect(),
+            ..review.clone()
+        };
         require(
-            plan.review_policies.get(id) == Some(review) && rework(plan) == rework(base),
+            plan.review_policies.get(id) == Some(&expected) && rework(plan) == rework(base),
             format!("交付计划缺少原评审与返工规则 {id}"),
         )?;
     }

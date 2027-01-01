@@ -1,0 +1,31 @@
+{
+  "type": "spec",
+  "identity": "software-development.spec-test-design",
+  "revision": 6,
+  "name": "Test Design Specification",
+  "scope": "global",
+  "data": {
+    "schema_version": 3,
+    "checks": [
+      {
+        "key": "check-scope-and-version",
+        "name": "范围与运行器配置",
+        "instructions": "核对独立测试设计对应当前 Task 范围与冻结的隔离测试运行器配置。",
+        "evidence_required": false
+      },
+      {
+        "key": "check-content-and-interfaces",
+        "name": "核对表覆盖与用例稳定性",
+        "instructions": "核对 coverage 覆盖当前任务的每条验收条目，七种输入类别各有用例或写明不测的原因，原因成立。用例结构简洁可靠、能在隔离环境稳定运行，不耦合内部实现细节。",
+        "evidence_required": true
+      },
+      {
+        "key": "check-evidence-provenance",
+        "name": "基线来源与阶段边界",
+        "instructions": "核对测试设计基于冻结 Task、设计与代码基线，不要求尚未进入的实现产物。",
+        "evidence_required": false
+      }
+    ],
+    "body_file": "test-design-v6.md"
+  }
+}

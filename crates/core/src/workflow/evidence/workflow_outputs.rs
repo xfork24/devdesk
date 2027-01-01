@@ -93,6 +93,13 @@ fn validate_pre_red_test_design(next: &Value) -> std::result::Result<(), String>
     Ok(())
 }
 
+/// The acceptance items the added cases may refer to. A task record keeps them in its data,
+/// a planned item at its top.
+fn frozen_acceptance(task: &Value) -> &Value {
+    task.pointer("/data/acceptance")
+        .unwrap_or(&task["acceptance"])
+}
+
 fn preserves_test_contract(
     previous: &Value,
     next: &Value,
@@ -595,8 +602,9 @@ impl Engine {
                         )));
                     }
                 } else {
-                    let coverage = (rework.assessment["kind"] == "red_coverage")
-                        .then_some(&next.inputs.get("task").unwrap_or(&Value::Null)["acceptance"]);
+                    let coverage = (rework.assessment["kind"] == "red_coverage").then(|| {
+                        frozen_acceptance(next.inputs.get("task").unwrap_or(&Value::Null))
+                    });
                     if !outputs
                         .get(port)
                         .is_some_and(|value| preserves_test_contract(previous, value, coverage))
@@ -634,6 +642,15 @@ impl Engine {
                     .get(&port.delivery_ref)
                     .ok_or_else(|| err("configuration_required", "原输出类型未冻结"))?;
                 let report = self.enforce_delivery_value(&catalog.state, delivery, value)?;
+                let (gaps, seen) =
+                    self.delivery_row_problems(&resources.instance, step, next, delivery, value)?;
+                commit.witness(seen.versions().iter().cloned())?;
+                if !gaps.is_empty() {
+                    return Err(agent_output_err(format!(
+                        "{name} 没有列全该有的行：{}",
+                        gaps.join("；")
+                    )));
+                }
                 if let Some(reader) = self.domain_reader.as_ref() {
                     reader
                         .validate_delivery_port(resources, name, value)
@@ -1012,6 +1029,15 @@ mod tests {
                 Some(&acceptance)
             ));
         }
+    }
+
+    #[test]
+    fn an_added_case_refers_to_the_items_of_the_task_record() {
+        let accepted = json!([{"id":"AC-1"}]);
+        let record = json!({"id":"task","data":{"acceptance":accepted}});
+        assert_eq!(super::frozen_acceptance(&record), &accepted);
+        let planned = json!({"key":"task","acceptance":accepted});
+        assert_eq!(super::frozen_acceptance(&planned), &accepted);
     }
 
     #[test]

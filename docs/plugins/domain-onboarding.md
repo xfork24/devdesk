@@ -2,7 +2,7 @@
 
 领域接入包把一项业务做成可运行的领域服务包：访谈和建模、业务方签署、委托研发、隔离试装、上线和首单交接。L2 负责规则、流程和签署，L3 是自带的接入工作台。
 
-源码在 [`plugins/domain-onboarding`](../../plugins/domain-onboarding/README.md)。版本、服务和扩展以 [`domain.json`](../../plugins/domain-onboarding/domain.json) 为准，默认绑定以 [`catalog/defaults.json`](../../plugins/domain-onboarding/catalog/defaults.json) 为准。编写本页时包版本为 0.5.46，新接入使用 Standard 36、事项类型 `domain-onboarding.onboarding:11` 与工作流 `domain-onboarding.onboarding:30`，由接入主管通过 `agent-auto` 组织。已冻结的申请继续使用原修订。
+源码在 [`plugins/domain-onboarding`](../../plugins/domain-onboarding/README.md)。版本、服务和扩展以 [`domain.json`](../../plugins/domain-onboarding/domain.json) 为准，默认绑定以 [`catalog/defaults.json`](../../plugins/domain-onboarding/catalog/defaults.json) 为准。编写本页时包版本为 0.5.47，新接入使用 Standard 37、事项类型 `domain-onboarding.onboarding:11` 与工作流 `domain-onboarding.onboarding:31`，由接入主管通过 `agent-auto` 组织。已冻结的申请继续使用原修订。
 
 本包声明了 `engineering.git/1`，用来准备开发仓库，所以只由开发 Host 执行，见[内置领域插件总览](README.md#运行位置)。
 
@@ -15,7 +15,7 @@
 | `prepare_repository` | 工程师 | 按申请中的选择新建或复用仓库，返回实际回执 |
 | `interview` | 分析师 | 核实原件、正反例与未决事项 |
 | `outline` | 架构师 | 领域包设计草案 |
-| `review` | 独立评审 | 核对草案的六个主题，各给出通过、未通过或未评审 |
+| `review` | 独立评审 | 核对草案的六个主题，各给出通过、未通过或未评审。`coverage` 按 `blueprint.items` 逐条、按七种输入类别填满核对表，返工后重填整张表 |
 | `definition`（H1） | 业务方签署 | 冻结本版定义。未通过时退回设计 |
 | `implement` | 工程师 | 直接提交 SDK 配方，或委托软件项目开发 |
 | `verify_delivery` | 独立评审 | 核查实现与回报，不合格时退回 `implement` |

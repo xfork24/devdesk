@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-team-manager-claude-code-fable-5-2-high",
+  "revision": 12,
+  "name": "Team Manager · Claude Code · Claude Fable 5.2 High",
+  "scope": "global",
+  "role_ref": "software-development.role-team-manager:3",
+  "capability_ref": "software-development.capability-team-manager-claude-code-fable-5-2-high:12",
+  "data": {}
+}

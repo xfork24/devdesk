@@ -11,6 +11,9 @@ pub struct DeliveryTypeDefinition {
     pub content_schema: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub producer: Option<DeliveryProducer>,
+    /// Rows the content has to list, checked against the inputs of the step that delivers it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coverage: Vec<RowCoverage>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -28,6 +31,7 @@ impl DeliveryTypeDefinition {
                 "平台产出必须声明来源工具",
             )?;
         }
+        self.coverage.iter().try_for_each(RowCoverage::validate)?;
         if let Some(schema) = &self.content_schema {
             require(
                 schema.is_object() || schema.is_boolean(),
@@ -130,6 +134,7 @@ mod tests {
             format: format.into(),
             content_schema: None,
             producer: None,
+            coverage: vec![],
         }
     }
 

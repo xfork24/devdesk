@@ -309,6 +309,17 @@ impl WorkflowDefinition {
                             policy.rework_policy.clone()
                         },
                         allow_human_approval: false,
+                        rework_from: policy
+                            .rework_from
+                            .iter()
+                            .filter_map(|entry| Some((names.get(&entry.step)?, &entry.when)))
+                            .map(|(step, when)| {
+                                Ok(ReworkEntry {
+                                    step: step.clone(),
+                                    when: copied(when, names)?,
+                                })
+                            })
+                            .collect::<Result<_>>()?,
                     },
                 );
             }
@@ -456,6 +467,47 @@ mod tests {
             judge.inputs["repair_2_made"],
             whole("repair_2_make", "result")
         );
+    }
+
+    /// `judge` may send the work back to `entry` when its report says so.
+    fn judged_from(policy: &str, entry: &str) -> WorkflowDefinition {
+        let mut workflow = document();
+        let review = workflow.review_policies.get_mut(policy).unwrap();
+        review.rework_from = vec![ReworkEntry {
+            step: entry.into(),
+            when: review.rejected_when.clone(),
+        }];
+        workflow
+    }
+
+    #[test]
+    fn a_report_can_only_name_an_earlier_step_that_writes_something() {
+        judged_from("judge", "plan").validate().unwrap();
+        judged_from("judge", "make").validate().unwrap();
+        for (entry, why) in [
+            ("read", "工具只重复原来的结果"),
+            ("judge", "评审不返工自己"),
+            ("gone", "没有这个步骤"),
+        ] {
+            let error = judged_from("judge", entry).validate().unwrap_err();
+            assert!(error.message.contains(entry), "{why}：{error}");
+        }
+    }
+
+    #[test]
+    fn a_copied_review_names_the_copied_steps() {
+        let mut after = judged_from("check", "plan");
+        after
+            .append_repair("delivery", &json!({"assessment":"缺口一"}))
+            .unwrap();
+        after.validate().unwrap();
+        let entry = &after.review_policies["repair_1_check"].rework_from[0];
+        assert_eq!(entry.step, "repair_1_plan");
+        assert_eq!(
+            entry.when,
+            after.review_policies["repair_1_check"].rejected_when
+        );
+        assert_eq!(after.review_policies["check"].rework_from[0].step, "plan");
     }
 
     #[test]

@@ -392,6 +392,49 @@ ZIP 只含 `manifest.json`、链接后的处理器、`configurations/` 和 `ui/`
 }
 ```
 
+评审报告能说明从哪一步改起时，在评审策略里加 `rework_from`。平台依次核对，取第一条成立的步骤，都不成立时用返工策略的 `entry_step`。步骤必须在评审的依赖链中，并且由 Agent 或子流程产出内容：
+
+```json
+{
+  "rework_from": [
+    {
+      "step": "tests",
+      "when": {
+        "op": "equals",
+        "source": { "step": "review", "port": "result", "pointer": "/tests_need_change" },
+        "value": true
+      }
+    }
+  ]
+}
+```
+
+### 必须列全的行
+
+交付物里有一张逐条核对的表时，在 `delivery_type` 的 `data.coverage` 中声明哪些行必须出现。自检（`spec.lint`）和提交按产出步骤实际收到的输入核对，缺行或编号重复时一起拒绝：
+
+```json
+{
+  "coverage": [
+    {
+      "rows": "/criteria/*/id",
+      "covers": [
+        { "from": "input", "delivery": "intake-register.request", "path": "/items/*/id" },
+        { "from": "previous" }
+      ]
+    }
+  ]
+}
+```
+
+| `from` | 取哪些编号 |
+|---|---|
+| `input` | 步骤输入中这种交付类型的编号。`delivery` 不带修订号，用 `path` 取字段，或用 `prefix` 从正文取 `AC-1` 这样的编号。步骤没有这种输入时改用 `otherwise` |
+| `value` | 同一份交付里的另一处，例如用例表要包含核对表引用的每个用例 |
+| `previous` | 上一轮返工前，本步骤提交的同一份交付 |
+
+每行内部的必填项（例如各种输入类别）用 `content_schema` 约束。
+
 关键工具步骤和流程完成前的门禁用 `operation_evidence`，见[运行时处理器](runtime-handlers.md)。依赖 `engineering.tests/1` 的包可在输入端口声明 `"provided_by": "engineering.tests/1"`，由 Host 按扩展配置填充。完整例子见[软件开发包](../plugins/software-development.md)。
 
 ## 自检

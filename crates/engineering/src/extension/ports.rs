@@ -9,7 +9,7 @@ use crate::testing::{VerificationDiscovery, VerificationRecipe};
 use devdesk_core::{Engine, ports::ExecutionAdapters};
 use devdesk_domain::{Error, ExecutionInstance, Id, Origin, Result, err};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::Arc;
 
 /// Base contract for repository revisions, candidate construction and idempotent target advancement.
@@ -239,17 +239,45 @@ pub struct TestReporter {
     pub content: String,
 }
 
+/// Which version an independent Red has to fail on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestBaselineKind {
+    /// The source the task started from.
+    TaskStart,
+    /// The candidate of the round before, which the review has judged.
+    PreviousCandidate,
+}
+
 /// Run the candidate's independent tests on this revision's source instead of
 /// the candidate's own. A Red that repeats after the implementation is in the
 /// workspace would otherwise pass without ever meeting the old code.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TestBaseline {
+    pub kind: TestBaselineKind,
     pub revision: String,
+    /// The candidate is this revision with the tests added, so it runs as sealed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sealed: bool,
+    /// The same tests already passed on this earlier candidate.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passes_on: Option<String>,
     /// Declared interfaces the old source lacks get the same placeholders as
     /// at the first checkpoint, so that the tests reach their assertions.
     #[serde(default)]
     pub interfaces: Vec<crate::TestInterface>,
+}
+
+impl TestBaseline {
+    /// What the receipt says about the version the tests ran on.
+    pub fn receipt(&self) -> Value {
+        let mut receipt = json!({"kind":self.kind,"revision":self.revision});
+        if let Some(candidate) = &self.passes_on {
+            receipt["passes_on"] = json!(candidate);
+        }
+        receipt
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

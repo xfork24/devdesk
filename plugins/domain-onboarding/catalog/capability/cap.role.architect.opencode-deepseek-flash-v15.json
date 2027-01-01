@@ -1,0 +1,32 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.architect.opencode-deepseek-flash",
+  "revision": 15,
+  "scope": "global",
+  "name": "Domain Architecture Capability · OpenCode · DeepSeek Flash",
+  "role_refs": [
+    "domain-onboarding.role.architect:1"
+  ],
+  "model_ref": "builtin-model-deepseek-flash:1",
+  "harness_ref": "builtin-harness-opencode-managed:2",
+  "skills": [
+    "domain-onboarding.skill.architect:19"
+  ],
+  "tools": [
+    "builtin-tool-material-process:7",
+    "builtin-tool-workflow-outputs-read:4",
+    "builtin-tool-spec-lint:4"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  },
+  "spec_refs": [
+    "domain-onboarding.spec.onboarding_outline:8"
+  ]
+}
