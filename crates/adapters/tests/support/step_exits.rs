@@ -524,12 +524,13 @@ fn person_class(view: &Value, step: &Value, cell: &Cell) -> Option<String> {
     Some(format!("{earlier}{}：{missing}", cell.status))
 }
 
+type Prepare = fn(&Engine, &str);
 /// The matrix as the manager sees it. Returns the gaps, one line per state, and one state for
 /// each kind of wait that only a person ends.
 fn gaps(
     bench: &Bench,
     executor: &str,
-    prepare: fn(&Engine, &str),
+    prepare: Prepare,
 ) -> (Vec<(Cell, String)>, BTreeMap<String, Cell>) {
     let (_copy, e) = bench.copy();
     prepare(&e, &bench.root);
@@ -587,10 +588,7 @@ fn filled(entry: &Value, step: &Value, root: &str, source: &str) -> Value {
             }
             _ => json!(format!("穷举用例的处理说明。{hint}")),
         };
-        let pointer = format!(
-            "/{}",
-            path.replace('.', "/").replace('[', "/").replace(']', "")
-        );
+        let pointer = format!("/{}", path.replace(['.', '['], "/").replace(']', ""));
         let (parent, key) = pointer.rsplit_once('/').unwrap();
         arguments.pointer_mut(parent).unwrap()[key] = value;
     }
@@ -846,7 +844,7 @@ const PEOPLE: &[&str] = &[
 fn exits_under_a_manager(executor: &str) {
     let bench = Bench::new(executor);
     let mut all = String::new();
-    let runs: [(&str, fn(&Engine, &str)); 3] = [
+    let runs: [(&str, Prepare); 3] = [
         ("交互流程", |_, _| ()),
         ("静默流程", silence),
         ("全自动流程", planned_by_the_manager),

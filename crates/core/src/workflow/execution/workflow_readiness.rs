@@ -668,6 +668,7 @@ impl Engine {
                 result["recovery"] = recovery;
             }
         }
+        let mut publishing = false;
         if e.status == StepExecutionStatus::NeedsReconciliation
             && pending.value.is_none()
             && !e
@@ -690,13 +691,14 @@ impl Engine {
                 result["recovery"] =
                     self.workflow_reconciliation_recovery(&mut selected, resources)?;
             }
+            publishing = publication["pending"] == true;
             result["source_publication_recovery"] = publication;
         }
         if common
             .as_ref()
             .is_none_or(|blocked| blocked.code == "execution_wall_timeout")
             && (result["recovery"].is_null() || result["recovery"]["status"] == "blocked")
-            && result["source_publication_recovery"]["pending"] != true
+            && !publishing
             && let Some(recovery) =
                 self.ended_step_recovery(&mut selected, resources, step, &actions.retry)?
         {

@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v30"`，共 15 个源分类、539 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
+`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v30"`，共 15 个源分类、541 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -19,7 +19,7 @@
 
 `tool_selections` 列出各内核行为接受的工具修订，见[内核目录说明第 4 节](README.md#4-工具定义与实现的分界)。
 
-## 2. 分类总览（15 类 / 539 条）
+## 2. 分类总览（15 类 / 541 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -37,8 +37,8 @@
 | `model_provider` | 16 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 5 | 五种 Harness 的固定模型目录，Codex 与 Claude Code 使用自身目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
-| `tool` | 91 | 7 条 `harness.native` 原生工具 + 84 条通用 `platform` 平台工具 |
-| **合计** | **539** | |
+| `tool` | 93 | 7 条 `harness.native` 原生工具 + 86 条通用 `platform` 平台工具 |
+| **合计** | **541** | |
 
 每个岗位的 Capability 都选定它所交付内容的 Spec，讨论会话只加载这一份选择，流程步骤另按步骤声明。各岗位应选的 Skill、Tool 与 Spec 写在 [`role-coverage.json`](../../scripts/check/role-coverage.json)，由 `check-defaults.sh` 检查。
 
@@ -164,9 +164,9 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，91 条）
+## 9. 工具定义（`tool`，93 条）
 
-`kernel/core/tools/` 发布 7 条 `harness.native` 占位工具和 84 条通用 `platform` 平台工具。输入参数与语义见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 7 条 `harness.native` 占位工具和 86 条通用 `platform` 平台工具。输入参数与语义见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，7 条）
 

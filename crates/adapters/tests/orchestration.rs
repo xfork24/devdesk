@@ -2226,9 +2226,9 @@ fn a_new_host_build_wakes_a_manager_waiting_at_a_failed_or_unresolved_step_once(
         }
     }
     assert_eq!(updates(), 1);
-    // The same build started again is no news.
+    // The build the manager waited under, started again, is no news.
     settle(&e);
-    e.wake_managers_for("second").unwrap();
+    e.wake_managers_for("tested-build").unwrap();
     for _ in 0..8 {
         drive_manager_cycle(&e, true, false);
     }

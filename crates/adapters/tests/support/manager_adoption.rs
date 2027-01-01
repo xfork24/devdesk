@@ -46,7 +46,7 @@ fn adopts(turn: &Turn) -> Move {
     if last["cursor"].is_number() {
         return Move::End;
     }
-    if turn.replies.len() % 2 == 0 {
+    if turn.replies.len().is_multiple_of(2) {
         return inspect(turn);
     }
     let actions = offered(turn);
