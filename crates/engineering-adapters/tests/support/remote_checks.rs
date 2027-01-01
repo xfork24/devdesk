@@ -142,7 +142,8 @@ impl Run {
                 opened.definition_id = opened.id.clone();
                 opened.refs.clear();
                 opened.data = json!({"status":"succeeded","handler":"git.delivery.open",
-                    "root_instance_id":root,"receipt":publication});
+                    "root_instance_id":root,"receipt":publication,
+                    "receipt_digest":configuration_hash(&publication)});
                 opened.content_hash = content_digest(&opened.refs, &opened.data);
                 state.governance.push(opened);
                 Ok(Value::Null)
@@ -194,7 +195,7 @@ impl Run {
 fn a_step_waits_for_remote_ci_says_why_and_continues_by_itself() {
     let run = Run::started();
     let waiting = run.step();
-    assert_eq!(waiting["status"], "running", "{}", run.call());
+    assert_eq!(waiting["execution"]["status"], "running", "{}", run.call());
     assert_eq!(waiting["publication"]["kind"], "remote_ci", "{waiting}");
     assert_eq!(
         waiting["publication"]["waiting"]["reason"],
@@ -213,7 +214,7 @@ fn a_step_waits_for_remote_ci_says_why_and_continues_by_itself() {
     *run.ci.finished_commit.lock().unwrap() = Some(CANDIDATE.into());
     drive(&run.engine, 3);
     let done = run.step();
-    assert_eq!(done["status"], "completed", "{}", run.call());
+    assert_eq!(done["execution"]["status"], "completed", "{}", run.call());
     assert!(done.get("publication").is_none_or(Value::is_null));
     assert!(run.page().get("waiting").is_none());
     assert_eq!(done["retry_count"], 0);
@@ -263,5 +264,10 @@ fn a_paused_workflow_keeps_its_wait_for_remote_ci() {
     command(&run.engine, "workflow.resume", Some(&run.root), json!({})).unwrap();
     *run.ci.finished_commit.lock().unwrap() = Some(CANDIDATE.into());
     drive(&run.engine, 4);
-    assert_eq!(run.step()["status"], "completed", "{}", run.call());
+    assert_eq!(
+        run.step()["execution"]["status"],
+        "completed",
+        "{}",
+        run.call()
+    );
 }

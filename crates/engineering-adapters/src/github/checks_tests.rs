@@ -250,7 +250,7 @@ fn a_follow_up_workflow_counts_when_its_name_has_the_commit() {
         jobs,
     );
     for run in recording.follow_ups() {
-        if run["name"] == "e2e" {
+        if run["id"] == 53073743990_u64 {
             run["display_title"] = json!(format!("e2e {commit}"));
         }
     }

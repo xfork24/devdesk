@@ -42,6 +42,17 @@ struct PlatformCall {
     guard: ResourceVersion,
     request: PlatformToolRequest,
 }
+/// Reads something outside until it has a result, and changes nothing there.
+fn only_waits(action: &PlatformAction) -> bool {
+    matches!(
+        action,
+        PlatformAction::EngineExtension {
+            read_only: true,
+            staged: true,
+            ..
+        }
+    )
+}
 impl PlatformCall {
     fn read(engine: &Engine, id: &str) -> Result<Self> {
         let selected = one(engine.store.as_ref(), "governance", id)?;
@@ -504,7 +515,9 @@ impl PlatformCall {
                 Err(error) if error.code == "revision_conflict" => error,
                 Err(error) => return Err(error),
             };
-            if effect.data["controls"] != self.controls(engine)? {
+            // What a read found while it waited does not depend on a pause. The step, its input
+            // and its plan are still checked below.
+            if !only_waits(&plan.action) && effect.data["controls"] != self.controls(engine)? {
                 let mut error = error;
                 error.message = format!(
                     "工具执行期间流程被暂停、恢复或改了计划，结果等待核对。{}",
@@ -705,14 +718,10 @@ impl PlatformCall {
                 self.resume_local_computation(engine, &effect, &plan)
             }
             Ok(()) => {
-                let active = if let PlatformAction::EngineExtension {
-                    read_only, staged, ..
-                } = &plan.action
-                {
+                let active = if matches!(&plan.action, PlatformAction::EngineExtension { .. }) {
                     let (active, suspended, _) = self.active(engine)?;
-                    // Waiting for something outside has nothing to stop. It goes on after the
-                    // pause.
-                    if suspended && *read_only && *staged {
+                    // A wait has nothing to stop. It goes on after the pause.
+                    if suspended && only_waits(&plan.action) {
                         return Ok(());
                     }
                     active
