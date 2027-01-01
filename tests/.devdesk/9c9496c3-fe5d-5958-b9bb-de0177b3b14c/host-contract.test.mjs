@@ -9,6 +9,7 @@ const signing = read(release + "lifecycle/definition_check.rs");
 const sources = read(release + "lifecycle/signed_workbook.rs");
 const lifecycle = read(release + "lifecycle.rs");
 const trial = read(release + "service_trial.rs");
+const evidence = read(release + "evidence.rs");
 const pilot = read("crates/host/src/services/release.rs");
 const uploads = read(release + "case_files.rs");
 const materials = read("crates/host/src/transport/material_processor.rs");
@@ -99,4 +100,46 @@ test("HOST-LEGACY-ATTACHMENT — only new frozen plans require legacy digest-lis
       .test(routine(uploads, "check"));
   assert.ok(!planIndependentCheck || !rejectsAnyMismatch,
     "an older plan can legitimately carry files and a different legacy list, with files taking precedence");
+});
+
+test("HOST-PRESIGN-HANDOFF — first onboarding can check authorized service output before H1", () => {
+  const resolver = routine(sources, "service_output");
+  const prepare = routine(lifecycle, "prepare");
+  // In a new project with no managed candidate, legitimate generation and
+  // replay receipts cannot satisfy an unconditional lookup of that candidate.
+  const unconditionallyRequiresManagedBuild =
+    /let build_id = witness\["build_id"\][\s\S]*?\.starts_with\("build:"\)[\s\S]*?\?;\s*let candidate = engine\s*\.store\s*\.extension_state_get\(NS, build_id\)\?\s*\.ok_or_else\([^;]+\)\?/u
+      .test(resolver);
+  const recordsBuildOnlyAfterSigning =
+    /approved\(engine, run_id, decision_tag\(true\)\)\?[\s\S]*?extension_state_put\(NS, &key,/u
+      .test(prepare);
+  assert.ok(!(unconditionallyRequiresManagedBuild && recordsBuildOnlyAfterSigning),
+    "S19 cannot complete the first authorized pre-sign handoff if it requires a managed candidate produced only after H1");
+});
+
+test("HOST-GENERATED-FIRST-WIRING — the signed digest is checked at H2 and received on first use", () => {
+  const formal = routine(pilot, "verify_first");
+  assert.match(trial, /first\["expected"\]\[field\]\["\$sha256"\] == \*sha/u,
+    "the H2 public download must agree with the pre-generated digest signed for that field");
+  assert.match(formal, /expected\["workbook_sources"\][\s\S]*?trial\["archive_sha256"\] == job\["installed_digest"\]/u,
+    "first use must stay on the candidate that passed workbook evidence checks");
+  assert.match(formal, /download\["sha256"\] == sha[\s\S]*?download\["revision"\] == file\["reference"\]\["revision"\]/u,
+    "first-use evidence is for the downloaded bytes of that final file revision");
+});
+
+test("HOST-H2-FIELD-ISOLATION — one invalid download cannot mask another field's wrong digest", () => {
+  const bind = routine(trial, "bound_workbooks");
+  const downloads = routine(evidence, "downloads");
+  const firstFiles = routine(trial, "first_files");
+  // report lacks a download fact and summary has a different digest.
+  // Both the acceptance assessment and the binding step must see both
+  // failures, in traversal order, before returning the overall rejection.
+  const fieldLoop = bind.match(/^    for \(field, source\) in [^\n]+\{\n([\s\S]*?)^    \}/mu)?.[1] ?? "";
+  const mayExitBeforeNextField =
+    /^        Rule::E4\.require\([\s\S]*?^        \)\?;/mu.test(fieldLoop)
+    || /^            _ => return Err\(/mu.test(fieldLoop);
+  const callsThisBinding =
+    /bound_workbooks\(/u.test(downloads) || /bound_workbooks\(/u.test(firstFiles);
+  assert.ok(!(mayExitBeforeNextField && callsThisBinding),
+    "H2 must report the missing download for report and the digest mismatch for summary before rejecting the candidate");
 });
