@@ -227,7 +227,23 @@ fn common_compiled_project_manifests_supply_real_test_commands() {
         ("tests/example.rs", "#[test] fn works() {}"),
         ("web/a.test.mjs", ""),
     ]);
-    assert_eq!(mixed.configuration.independent_runner, TestRunner::NodeTest);
+    assert_eq!(mixed.configuration.independent_runner, TestRunner::Mixed);
+    let script = ("package.json", r#"{"scripts":{"test":"node --test"}}"#);
+    for files in [
+        &[("Cargo.toml", "[workspace]"), script][..],
+        &[("Cargo.toml", "[workspace]"), ("tests/test_a.py", "")],
+        &[script, ("tests/test_a.py", "")],
+        &[("tests/test_a.py", ""), ("a.test.ts", "")],
+    ] {
+        let found = discover(files).configuration.independent_runner;
+        assert_eq!(found, TestRunner::Mixed, "{files:?}");
+    }
+    // A script file without tests does not make a second language.
+    let single = discover(&[script, ("tools/build.py", "")]);
+    assert_eq!(
+        single.configuration.independent_runner,
+        TestRunner::NodeTest
+    );
     let go = discover(&[
         ("go.mod", "module example.test/app"),
         ("app_test.go", "package app"),
@@ -264,6 +280,7 @@ fn software_domain_worker_matches_legacy_test_discovery() {
             ("app_test.go", "package probe"),
         ],
         &[("pytest.ini", "[pytest]")],
+        &[("Cargo.toml", "[workspace]"), ("web/a.test.mjs", "")],
         &[("tests/test_x.py", "def test_example(): pass")],
         &[(
             ".devdesk/tests.json",

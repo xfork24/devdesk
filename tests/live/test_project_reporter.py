@@ -1,10 +1,12 @@
 """Project commands must prove actual regression coverage, including in the packaged reporter."""
+import json
 import os
 from pathlib import Path
 import runpy
 import shutil
 import subprocess
 from subprocess import CompletedProcess
+import sys
 import tempfile
 import unittest
 
@@ -281,6 +283,85 @@ checksum = "00"
                         REPORTER['cargo_package'](wrong, work, runtime)
             finally:
                 subprocess.run(['chmod', '-R', 'u+w', str(work)], check=True)
+
+
+NODE_TEST = """import test from 'node:test';
+import assert from 'node:assert/strict';
+import { twice } from '../src/twice.mjs';
+test('doubles', () => assert.equal(twice(2), 4));
+"""
+PYTHON_TEST = """import unittest
+class Doubles(unittest.TestCase):
+    def test_zero(self):
+        self.assertEqual(0 * 2, 0)
+"""
+
+
+class MixedIndependentTests(unittest.TestCase):
+    """One task, tests in several languages, one receipt."""
+
+    def run_parts(self, files, sources=()):
+        """The records and the exit code of the packaged reporter on a source of its own."""
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp).resolve() / 'work'
+            for path, text in {'src/twice.mjs': 'export const twice = (n) => n;\n',
+                               'tests/a.test.mjs': NODE_TEST, 'tests/test_b.py': PYTHON_TEST,
+                               **dict(sources)}.items():
+                (work / path).parent.mkdir(parents=True, exist_ok=True)
+                (work / path).write_text(text)
+            # The product mounts the source at /work and the reporter with its Node part.
+            reporter = Path(tmp) / 'reporter.py'
+            node = (ROOT / 'plugins/software-development/runtime/node-reporter.mjs').read_text()
+            reporter.write_text(f'NODE_REPORTER = {json.dumps(node)}\n'
+                                + SOURCE.read_text().replace('/work', str(work)))
+            result = subprocess.run([sys.executable, '-I', str(reporter), json.dumps(
+                dict(runner='mixed', files=files, timeout_seconds=60))], capture_output=True, text=True)
+            return [json.loads(line) for line in result.stdout.splitlines()], result.returncode
+
+    def test_each_file_goes_to_the_runner_of_its_language(self):
+        task = 'tests/.devdesk/task'
+        self.assertEqual(REPORTER['mixed_parts']([
+            f'{task}/a.test.mjs', f'{task}/Cargo.toml', f'{task}/test_b.py', f'{task}/tests/c.rs', f'{task}/d.test.cjs',
+        ]), {'node_test': [f'{task}/a.test.mjs', f'{task}/d.test.cjs'],
+             'cargo_test': [f'{task}/Cargo.toml', f'{task}/tests/c.rs'],
+             'python_unittest': [f'{task}/test_b.py']})
+
+    @unittest.skipUnless(shutil.which('node'), 'needs node')
+    def test_the_parts_share_one_summary_and_keep_their_own_counts(self):
+        files = ['tests/a.test.mjs', 'tests/test_b.py']
+        records, code = self.run_parts(files)
+        self.assertEqual(code, 1)
+        failures = [r for r in records if r['event'] == 'fail']
+        self.assertEqual([r['classification'] for r in failures], ['assertion'])
+        summary, = [r for r in records if r['event'] == 'summary']
+        self.assertEqual({key: summary['counts'][key] for key in ('tests', 'passed', 'failed')},
+                         dict(tests=2, passed=1, failed=1))
+        self.assertEqual([(part['runner'], part['files'], part['counts']['tests'], part['counts']['failed'])
+                          for part in summary['parts']],
+                         [('node_test', files[:1], 1, 1), ('python_unittest', files[1:], 1, 0)])
+        records, code = self.run_parts(files, {'src/twice.mjs': 'export const twice = (n) => n * 2;\n'})
+        self.assertEqual((code, [r for r in records if r['event'] == 'fail']), (0, []))
+
+    @unittest.skipUnless(shutil.which('node'), 'needs node')
+    def test_a_part_that_ran_nothing_invalidates_the_whole_report(self):
+        files = ['tests/a.test.mjs', 'tests/test_b.py']
+        for sources in ({'tests/test_b.py': 'value = 1\n'}, {'tests/test_b.py': 'import absent_module\n'},
+                        {'tests/a.test.mjs': '// no test\n'}):
+            with self.subTest(sources=sources):
+                records, _ = self.run_parts(files, sources)
+                # The Host accepts no report with an environment failure, whatever its exit code.
+                self.assertIn('environment', [r.get('classification') for r in records])
+                # The other part still ran and is still reported.
+                summary, = [r for r in records if r['event'] == 'summary']
+                self.assertEqual(len(summary['parts']), 2)
+
+    def test_forged_or_incomplete_records_of_a_part_prove_nothing(self):
+        good = json.dumps(dict(devdesk_test_report=1, event='summary', counts=dict(tests=1, passed=1, failed=0)))
+        for output in ('', 'plain text', good + '\n' + good, json.dumps(dict(event='summary', counts={})),
+                       json.dumps(dict(devdesk_test_report=1, event='other')) + '\n' + good):
+            with self.subTest(output=output), self.assertRaises(ValueError):
+                REPORTER['relay'](output)
+        self.assertEqual(REPORTER['relay'](good)['tests'], 1)
 
 
 if __name__ == '__main__':

@@ -55,7 +55,8 @@
           "enum": [
             "node_test",
             "python_unittest",
-            "cargo_test"
+            "cargo_test",
+            "mixed"
           ]
         },
         "regression": {

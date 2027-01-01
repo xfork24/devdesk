@@ -30,7 +30,7 @@ devdesk_core::handler_registrations! {
 }
 pub use named_tests::named_tests;
 pub use regression::check_regression_pair;
-pub use report::parse_test_report;
+pub use report::{parse_recipe_report, parse_test_report, report_parts};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -59,6 +59,9 @@ pub enum TestRunner {
     PythonUnittest,
     /// Rust integration tests in a Cargo package of their own beside the project.
     CargoTest,
+    /// Independent tests in several languages. Each file goes to the runner of its language
+    /// and all parts share one receipt.
+    Mixed,
     Command,
 }
 /// An argv invocation in an exported, credential-free revision. Writable build
@@ -275,7 +278,7 @@ impl TestInterface {
                 .iter()
                 .map(|name| format!("def {name}(*args, **kwargs):\n    return None\n\n"))
                 .collect()),
-            TestRunner::CargoTest | TestRunner::Command => {
+            TestRunner::CargoTest | TestRunner::Mixed | TestRunner::Command => {
                 unreachable!("interface validation rejects these runners")
             }
         }
@@ -292,6 +295,10 @@ impl VerificationConfiguration {
             "独立测试需要可区分断言与环境失败的执行器",
         )?;
         if let Some(regression) = &self.regression {
+            require(
+                regression.runner != TestRunner::Mixed,
+                "项目回归不能使用 mixed，请用 command 写明项目自己的测试命令",
+            )?;
             if !regression.image.is_empty() {
                 regression.validate()?;
             }
@@ -345,8 +352,10 @@ impl VerificationRecipe {
             self.runner != TestRunner::NodeTest || self.preparation.is_empty(),
             "node_test 不支持 preparation。请清空准备步骤或改用 command 并显式指定测试入口",
         )?;
-        if self.runner == TestRunner::CargoTest {
-            self.validate_cargo_package()?;
+        for (runner, files) in self.parts() {
+            if runner == TestRunner::CargoTest {
+                validate_cargo_package(&files)?;
+            }
         }
         for command in &self.preparation {
             command.validate()?;
@@ -361,29 +370,39 @@ impl VerificationRecipe {
         Ok(())
     }
 
-    /// The runner of the package (`runtime/project-tests.py`) builds one Cargo package.
-    fn validate_cargo_package(&self) -> Result<()> {
-        let mut manifests = self
-            .files
-            .iter()
-            .filter_map(|file| file.strip_suffix("/Cargo.toml"));
-        let home = manifests.next().filter(|_| manifests.next().is_none());
-        let inside = |file: &String| {
-            home.and_then(|home| file.strip_prefix(home)?.strip_prefix('/'))
-                .map(str::to_owned)
+    /// The files of each runner. A single runner has one part. The reporter of the package
+    /// (`runtime/project-tests.py`) groups a mixed recipe by the same rule.
+    pub fn parts(&self) -> Vec<(TestRunner, Vec<String>)> {
+        if self.runner != TestRunner::Mixed {
+            return vec![(self.runner.clone(), self.files.clone())];
+        }
+        let runner = |file: &str| match file.rsplit_once('.').map(|(_, extension)| extension) {
+            Some("js" | "mjs" | "cjs" | "ts" | "mts" | "cts") => TestRunner::NodeTest,
+            Some("py") => TestRunner::PythonUnittest,
+            _ => TestRunner::CargoTest,
         };
-        require(
-            self.files.iter().all(|file| inside(file).is_some())
-                && self.files.iter().filter_map(inside).any(|file| {
-                    file.strip_prefix("tests/")
-                        .is_some_and(|name| name.ends_with(".rs") && !name.contains('/'))
-                }),
-            "cargo_test 的 files 须包含测试自己的 Cargo.toml，其余文件都在它的目录内，且 tests/ 下至少有一个 .rs 测试",
-        )
+        [
+            TestRunner::NodeTest,
+            TestRunner::CargoTest,
+            TestRunner::PythonUnittest,
+        ]
+        .into_iter()
+        .filter_map(|part| {
+            let files: Vec<_> = self
+                .files
+                .iter()
+                .filter(|file| runner(file) == part)
+                .cloned()
+                .collect();
+            (!files.is_empty()).then_some((part, files))
+        })
+        .collect()
     }
 
     fn builds_rust(&self) -> bool {
-        self.runner == TestRunner::CargoTest
+        self.parts()
+            .iter()
+            .any(|(runner, _)| *runner == TestRunner::CargoTest)
             || self
                 .command
                 .as_ref()
@@ -401,6 +420,32 @@ impl VerificationRecipe {
             ..common
         }
     }
+}
+
+/// The runner of the package (`runtime/project-tests.py`) builds one Cargo package.
+fn validate_cargo_package(files: &[String]) -> Result<()> {
+    let mut manifests = files
+        .iter()
+        .filter_map(|file| file.strip_suffix("/Cargo.toml"));
+    let home = manifests.next().filter(|_| manifests.next().is_none());
+    let inside = |file: &String| {
+        home.and_then(|home| file.strip_prefix(home)?.strip_prefix('/'))
+            .map(str::to_owned)
+    };
+    require(
+        files.iter().all(|file| inside(file).is_some())
+            && files.iter().filter_map(inside).any(|file| {
+                file.strip_prefix("tests/")
+                    .is_some_and(|name| name.ends_with(".rs") && !name.contains('/'))
+            }),
+        "Rust 用例的 files 须包含测试自己的 Cargo.toml，其余文件都在它的目录内，且 tests/ 下至少有一个 .rs 测试。mixed 中只有 JavaScript、TypeScript 和 Python 文件可以在这个包之外",
+    )
+}
+
+/// The reporter of a mixed recipe: the project reporter, which also runs the Node part and
+/// needs its reporter for it. Both stay one read-only file with one digest.
+pub fn mixed_reporter(project: &str, node: &str) -> String {
+    format!("NODE_REPORTER = {}\n{project}", serde_json::json!(node))
 }
 
 #[cfg(test)]
@@ -490,6 +535,70 @@ mod tests {
         };
         let error = interface.validate().unwrap_err();
         assert!(error.message.contains("Rust"), "{}", error.message);
+    }
+
+    #[test]
+    fn a_mixed_recipe_gives_each_file_to_the_runner_of_its_language() {
+        let task = "tests/.devdesk/task";
+        let mixed = |files: &[&str]| {
+            recipe(json!({"runner":"mixed","timeout_seconds":1800,
+                "files":files.iter().map(|file| format!("{task}/{file}")).collect::<Vec<_>>(),
+                "image":format!("sha256:{}","a".repeat(64))}))
+        };
+        let all = mixed(&["a.test.mjs", "Cargo.toml", "tests/value.rs", "test_b.py"]);
+        all.validate().unwrap();
+        let own = |files: &[&str]| {
+            files
+                .iter()
+                .map(|f| format!("{task}/{f}"))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            all.parts(),
+            [
+                (TestRunner::NodeTest, own(&["a.test.mjs"])),
+                (
+                    TestRunner::CargoTest,
+                    own(&["Cargo.toml", "tests/value.rs"])
+                ),
+                (TestRunner::PythonUnittest, own(&["test_b.py"])),
+            ]
+        );
+        // One language is enough, and only a Rust part gets the room of a Rust build.
+        let node = mixed(&["a.test.mjs"]);
+        node.validate().unwrap();
+        let common = devdesk_domain::isolated_test_permissions().limits.memory_mb;
+        assert_eq!(node.permissions().limits.memory_mb, common);
+        assert!(all.permissions().limits.memory_mb > common);
+        // The Rust part keeps the rule of its own runner.
+        for wrong in [
+            &["a.test.mjs", "tests/value.rs"][..],
+            &["a.test.mjs", "notes.txt"],
+        ] {
+            let error = mixed(wrong).validate().unwrap_err();
+            assert!(error.message.contains("Cargo.toml"), "{}", error.message);
+        }
+        let configured = |runner: &str, regression: serde_json::Value| {
+            serde_json::from_value::<VerificationConfiguration>(
+                json!({"language":"Rust, JavaScript","independent_runner":runner,"regression":regression}),
+            )
+            .unwrap()
+            .validate()
+        };
+        configured("mixed", serde_json::Value::Null).unwrap();
+        // A project regression names its own command. Only independent tests are grouped by file.
+        let error = configured(
+            "node_test",
+            json!({"runner":"mixed","files":["a.test.mjs"],"timeout_seconds":60}),
+        )
+        .unwrap_err();
+        assert!(error.message.contains("项目回归"), "{}", error.message);
+        let interface = TestInterface {
+            path: "src/a.mjs".into(),
+            runner: TestRunner::Mixed,
+            exports: vec!["evaluate".into()],
+        };
+        assert!(interface.validate().is_err());
     }
 
     #[test]

@@ -87,8 +87,57 @@ impl CliGit {
             false
         };
         detect(&manifests, &entries, rust_tests, &mut result)?;
+        if !manifests.contains_key(".devdesk/tests.json")
+            && test_languages(&manifests, &entries) > 1
+        {
+            result.configuration.independent_runner = TestRunner::Mixed;
+        }
         Ok(result)
     }
+}
+
+fn npm_test(package: &Value) -> bool {
+    package["scripts"]["test"]
+        .as_str()
+        .is_some_and(|script| !script.trim().is_empty() && !script.contains("no test specified"))
+}
+
+fn unittest_file(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.starts_with("test")
+        && name.ends_with(".py")
+        && (path.starts_with("tests/") || !path.contains('/'))
+}
+
+fn pytest(manifests: &BTreeMap<String, String>) -> bool {
+    let has = |path: &str, table: &str| manifests.get(path).is_some_and(|s| s.contains(table));
+    manifests.contains_key("pytest.ini")
+        || has("pyproject.toml", "[tool.pytest.ini_options]")
+        || has("setup.cfg", "[tool:pytest]")
+}
+
+/// Each language the independent tests of this repository may use. With more than one, every
+/// test file goes to the runner of its own language. The software development package applies
+/// the same rule (`discoverTests` in `runtime/worker.mjs`).
+fn test_languages(
+    manifests: &BTreeMap<String, String>,
+    entries: &BTreeMap<String, String>,
+) -> usize {
+    let node_file = |path: &String| {
+        path.rsplit_once(".test.").is_some_and(|(_, extension)| {
+            ["js", "mjs", "cjs", "ts", "mts", "cts"].contains(&extension)
+        })
+    };
+    let node = entries.keys().any(node_file)
+        || manifests
+            .get("package.json")
+            .and_then(|body| serde_json::from_str(body).ok())
+            .is_some_and(|package| npm_test(&package));
+    let python = pytest(manifests) || entries.keys().any(|path| unittest_file(path));
+    [node, manifests.contains_key("Cargo.toml"), python]
+        .into_iter()
+        .filter(|found| *found)
+        .count()
 }
 
 fn command(result: &mut VerificationDiscovery, file: &str, language: &str, argv: &[&str]) {
@@ -143,9 +192,7 @@ fn detect(
     if let Some(body) = manifests.get("package.json") {
         match serde_json::from_str::<Value>(body) {
             Ok(package) => {
-                if package["scripts"]["test"].as_str().is_some_and(|script| {
-                    !script.trim().is_empty() && !script.contains("no test specified")
-                }) {
+                if npm_test(&package) {
                     command(
                         result,
                         "package.json",
@@ -165,15 +212,7 @@ fn detect(
     }
     if let Some(cargo) = manifests.get("Cargo.toml") {
         result.configuration.language = "Rust".into();
-        // A project has one independent runner. Where Node tests exist already, they stay the choice.
-        let node = |path: &String| {
-            path.rsplit_once(".test.").is_some_and(|(_, extension)| {
-                ["js", "mjs", "cjs", "ts", "mts", "cts"].contains(&extension)
-            })
-        };
-        if !entries.keys().any(node) {
-            result.configuration.independent_runner = TestRunner::CargoTest;
-        }
+        result.configuration.independent_runner = TestRunner::CargoTest;
         if !rust_tests
             && !cargo.contains("[[test]]")
             && !entries
@@ -211,14 +250,7 @@ fn detect(
     if python {
         result.configuration.language = "Python 3".into();
         result.configuration.independent_runner = TestRunner::PythonUnittest;
-        let pytest = manifests.contains_key("pytest.ini")
-            || manifests
-                .get("pyproject.toml")
-                .is_some_and(|s| s.contains("[tool.pytest.ini_options]"))
-            || manifests
-                .get("setup.cfg")
-                .is_some_and(|s| s.contains("[tool:pytest]"));
-        if pytest {
+        if pytest(manifests) {
             let file = ["pytest.ini", "pyproject.toml", "setup.cfg"]
                 .into_iter()
                 .find(|p| manifests.contains_key(*p))
@@ -229,12 +261,7 @@ fn detect(
         }
         let files: Vec<_> = entries
             .keys()
-            .filter(|p| {
-                let name = p.rsplit('/').next().unwrap_or(p);
-                name.starts_with("test")
-                    && name.ends_with(".py")
-                    && (p.starts_with("tests/") || !p.contains('/'))
-            })
+            .filter(|path| unittest_file(path))
             .take(100)
             .cloned()
             .collect();

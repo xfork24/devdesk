@@ -7,7 +7,7 @@ use devdesk_engineering::{
     *,
 };
 use devdesk_engineering_adapters::{CliGit, CommandTests};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sha2::Digest;
 use std::{
     fs,
@@ -759,7 +759,6 @@ fn actual_python_regression_and_missing_command_environment_keep_real_results() 
 #[test]
 #[ignore = "requires an explicit Docker image and the local project checkout"]
 fn preflight_saved_project_recipe() {
-    use serde_json::json;
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
@@ -1062,22 +1061,16 @@ fn a_small_rust_project_gets_red_green_and_environment_receipts() {
     );
 }
 
-/// The platform tests its own Rust code with its own test tool.
-#[test]
-#[ignore = "requires DEVDESK_TEST_RUST_IMAGE, prepared crates and actual Docker daemon"]
-fn a_crate_of_this_repository_gets_red_green_and_regression_receipts() {
+/// Checks the committed state of this repository out in `repo` and returns its revision.
+fn check_out_this_repository(repo: &Path) -> String {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../..")
         .canonicalize()
         .unwrap();
     let revision = git(&checkout, &["rev-parse", "HEAD"]);
-    let root = tempfile::tempdir().unwrap();
-    let tests = CommandTests::new(root.path()).unwrap();
-    let seed = fixture(root.path(), "// unrelated", "red");
-    let repo = Path::new(&seed.code.as_ref().unwrap().workspace.path).to_owned();
     let source = checkout.to_str().unwrap();
     git(
-        &repo,
+        repo,
         &[
             "-c",
             "protocol.allow=never",
@@ -1090,7 +1083,19 @@ fn a_crate_of_this_repository_gets_red_green_and_regression_receipts() {
             &revision,
         ],
     );
-    git(&repo, &["checkout", "--detach", &revision]);
+    git(repo, &["checkout", "--detach", &revision]);
+    revision
+}
+
+/// The platform tests its own Rust code with its own test tool.
+#[test]
+#[ignore = "requires DEVDESK_TEST_RUST_IMAGE, prepared crates and actual Docker daemon"]
+fn a_crate_of_this_repository_gets_red_green_and_regression_receipts() {
+    let root = tempfile::tempdir().unwrap();
+    let tests = CommandTests::new(root.path()).unwrap();
+    let seed = fixture(root.path(), "// unrelated", "red");
+    let repo = Path::new(&seed.code.as_ref().unwrap().workspace.path).to_owned();
+    let revision = check_out_this_repository(&repo);
     let package =
         format!("{RUST_PACKAGE}devdesk-domain = {{ path = \"../../../crates/domain\" }}\n");
     let expects = |memory: u32| {
@@ -1125,4 +1130,142 @@ fn a_crate_of_this_repository_gets_red_green_and_regression_receipts() {
     let result = rust_receipt(&tests, &regression);
     assert_eq!(result["status"], "succeeded", "{result:#}");
     assert!(result["counts"]["passed"].as_u64().unwrap() > 50);
+}
+
+fn mixed_request(seed: &TestRequest, candidate: String, red: bool, files: &[&str]) -> TestRequest {
+    let mut request = rust_request(seed, candidate, red);
+    let recipe = request.recipe.as_mut().unwrap();
+    recipe.runner = TestRunner::Mixed;
+    recipe.files = files
+        .iter()
+        .map(|file| format!("tests/.devdesk/task/{file}"))
+        .collect();
+    request
+}
+
+/// `[runner, tests, failed]` of every part of a receipt.
+fn parts(receipt: &Value) -> Value {
+    let part = |part: &Value| {
+        json!([
+            part["runner"],
+            part["counts"]["tests"],
+            part["counts"]["failed"]
+        ])
+    };
+    receipt["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(part)
+        .collect()
+}
+
+#[test]
+#[ignore = "requires DEVDESK_TEST_RUST_IMAGE, the Rust sandbox, and actual Docker daemon"]
+fn tests_in_three_languages_share_one_receipt() {
+    let root = tempfile::tempdir().unwrap();
+    let tests = CommandTests::new(root.path()).unwrap();
+    let seed = fixture(root.path(), "// unrelated", "red");
+    let repo = Path::new(&seed.code.as_ref().unwrap().workspace.path).to_owned();
+    let package = format!("{RUST_PACKAGE}sample = {{ path = \"../../..\" }}\n");
+    let files = ["a.test.mjs", "Cargo.toml", "tests/behavior.rs", "test_b.py"];
+    let python = "import sys, unittest\nsys.path.insert(0, '/work')\nfrom tool import twice\nclass T(unittest.TestCase):\n    def test_value(self):\n        self.assertEqual(twice(2), 4)\n";
+    let sources = |rust: &str, python_result: &str| {
+        commit_files(
+            &repo,
+            &[
+                (
+                    "Cargo.toml",
+                    "[package]\nname = \"sample\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+                ),
+                (
+                    "src/lib.rs",
+                    &format!("pub fn twice(n: u8) -> u8 {{ {rust} }}\n"),
+                ),
+                ("value.mjs", "export const twice = (n) => n * 2;\n"),
+                (
+                    "tool.py",
+                    &format!("def twice(n):\n    return {python_result}\n"),
+                ),
+                ("tests/.devdesk/task/Cargo.toml", &package),
+                (
+                    "tests/.devdesk/task/tests/behavior.rs",
+                    "#[test]\nfn behavior() {\n    assert_eq!(sample::twice(2), 4);\n}\n",
+                ),
+                (
+                    "tests/.devdesk/task/a.test.mjs",
+                    "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport { twice } from '../../../value.mjs';\ntest('twice', () => assert.equal(twice(2), 4));\n",
+                ),
+                ("tests/.devdesk/task/test_b.py", python),
+            ],
+        )
+    };
+    let red = rust_receipt(
+        &tests,
+        &mixed_request(&seed, sources("n", "n"), true, &files),
+    );
+    assert_eq!(red["status"], "succeeded", "{red:#}");
+    assert_eq!(
+        parts(&red),
+        json!([
+            ["node_test", 1, 0],
+            ["cargo_test", 1, 1],
+            ["python_unittest", 1, 1]
+        ])
+    );
+    assert_eq!(red["counts"]["failed"], 2);
+    let fixed = sources("n * 2", "n * 2");
+    let green = rust_receipt(&tests, &mixed_request(&seed, fixed, false, &files));
+    assert_eq!(green["status"], "succeeded", "{green:#}");
+    assert_eq!(
+        green["counts"],
+        json!({"tests":3,"passed":3,"failed":0,"skipped":0,"cancelled":0,"todo":0})
+    );
+    // One part that does not compile voids the receipt, although the others ran and failed.
+    let broken = sources("missing(n)", "n");
+    let result = rust_receipt(&tests, &mixed_request(&seed, broken, true, &files));
+    assert_eq!(result["failure_type"], "environment", "{result:#}");
+}
+
+/// A task of this repository that changes JavaScript and Rust together.
+#[test]
+#[ignore = "requires DEVDESK_TEST_RUST_IMAGE, prepared crates and actual Docker daemon"]
+fn a_task_of_this_repository_tests_javascript_and_rust_together() {
+    let root = tempfile::tempdir().unwrap();
+    let tests = CommandTests::new(root.path()).unwrap();
+    let seed = fixture(root.path(), "// unrelated", "red");
+    let repo = Path::new(&seed.code.as_ref().unwrap().workspace.path).to_owned();
+    check_out_this_repository(&repo);
+    let package =
+        format!("{RUST_PACKAGE}devdesk-domain = {{ path = \"../../../crates/domain\" }}\n");
+    let files = ["branch.test.mjs", "Cargo.toml", "tests/behavior.rs"];
+    for (memory, branch, red) in [(2048, "work", true), (1024, "tasks", false)] {
+        let candidate = commit_files(
+            &repo,
+            &[
+                ("tests/.devdesk/task/Cargo.toml", &package),
+                (
+                    "tests/.devdesk/task/tests/behavior.rs",
+                    &format!(
+                        "#[test]\nfn isolated_tests_have_one_gigabyte() {{\n    assert_eq!(devdesk_domain::isolated_test_permissions().limits.memory_mb, {memory});\n}}\n"
+                    ),
+                ),
+                (
+                    "tests/.devdesk/task/branch.test.mjs",
+                    &format!(
+                        "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport {{ worktreeBranch }} from '../../../plugins/software-development/runtime/worker.mjs';\ntest('branch of a task', () => assert.equal(worktreeBranch({{ kind: 'task', owner: 'a' }}).branch, 'devdesk/{branch}/a'));\n"
+                    ),
+                ),
+            ],
+        );
+        let result = rust_receipt(&tests, &mixed_request(&seed, candidate, red, &files));
+        println!("{result:#}");
+        assert_eq!(result["status"], "succeeded", "{result:#}");
+        assert_eq!(result["expected_failure"], red);
+        let failed = u8::from(red);
+        assert_eq!(
+            parts(&result),
+            json!([["node_test", 1, failed], ["cargo_test", 1, failed]])
+        );
+    }
 }

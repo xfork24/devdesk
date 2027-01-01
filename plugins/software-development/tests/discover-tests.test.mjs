@@ -57,13 +57,24 @@ test("an empty pnpm version segment still selects pnpm", () => {
   assert.deepEqual(result.configuration.regression.command.argv, ["pnpm", "test"]);
 });
 
-test("a Rust repository is tested with Cargo unless it already has Node tests", () => {
+test("a repository with tests in several languages runs each file with its own runner", () => {
   const rust = (paths) => discoverTests(input({ "Cargo.toml": "[workspace]" }, ["tests/value.rs", ...paths]));
   const only = rust(["src/lib.rs"]);
   assert.equal(only.configuration.independent_runner, "cargo_test");
   assert.deepEqual(only.configuration.regression.command.argv, ["cargo", "test", "--workspace"]);
   assert.ok(only.notes[0].includes("engineering-sandbox-docker-rust"), only.notes[0]);
-  assert.equal(rust(["web/a.test.mjs"]).configuration.independent_runner, "node_test");
+  const script = { "package.json": JSON.stringify({ scripts: { test: "node --test" } }) };
+  for (const [files, paths] of [
+    [{ "Cargo.toml": "[workspace]" }, ["web/a.test.mjs"]],
+    [{ "Cargo.toml": "[workspace]" }, ["tests/test_a.py"]],
+    [{ "Cargo.toml": "[workspace]", ...script }, []],
+    [script, ["tests/test_a.py"]],
+    [{}, ["tests/test_a.py", "a.test.ts"]],
+  ]) {
+    assert.equal(discoverTests(input(files, paths)).configuration.independent_runner, "mixed", JSON.stringify([files, paths]));
+  }
+  // A script file without tests does not make a second language.
+  assert.equal(discoverTests(input(script, ["tools/build.py"])).configuration.independent_runner, "node_test");
 });
 
 test("a declared tests.json outranks a pnpm package.json", () => {

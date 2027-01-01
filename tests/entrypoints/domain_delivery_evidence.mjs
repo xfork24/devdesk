@@ -64,6 +64,36 @@ function deny(input) {
   assert.equal(authorizeDelivery(input).allowed, false);
 }
 
+test("independent tests in several languages count only when every part ran", () => {
+  const files = ["tests/ac.mjs", "tests/test_ac.py"];
+  const mixed = (receipt) => {
+    const counts = { tests: 1, passed: 1, failed: 0 };
+    receipt.result.recipe = { ...receipt.result.recipe, runner: "mixed", files };
+    receipt.result.parts = [
+      { runner: "node_test", files: files.slice(0, 1), counts: receipt.result.counts },
+      { runner: "python_unittest", files: files.slice(1), counts }];
+    receipt.result.counts = { tests: 2, passed: receipt.result.counts.passed + 1, failed: receipt.result.counts.failed };
+    return receipt;
+  };
+  const both = () => {
+    const input = task();
+    input.context.test_configuration.independent_runner = "mixed";
+    mixed(input.facts.red);
+    mixed(input.facts.green);
+    return input;
+  };
+  assert.deepEqual(authorizeDelivery(both()), { allowed: true });
+  for (const change of [
+    (result) => { delete result.parts; },
+    (result) => { result.parts.pop(); },
+    (result) => { result.parts[1].counts.tests = 0; },
+  ]) {
+    for (const phase of ["red", "green"]) {
+      const input = both(); change(input.facts[phase].result); deny(input);
+    }
+  }
+});
+
 test("mainline requires a current approval packet, review and synchronized children", () => {
   assert.deepEqual(authorizeDelivery(feature()), { allowed: true });
   for (const change of [

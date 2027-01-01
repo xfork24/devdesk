@@ -1,4 +1,5 @@
 """Trusted project runner. Child stdout is always encoded as diagnostic data."""
+import base64
 import contextlib
 import hashlib
 import importlib.util
@@ -246,9 +247,9 @@ def asserted(name, message, package):
     return re.match(r'(?:\w+::)*(?:debug_)?assert\w*!', row[int(column) - 1:]) is not None
 
 
-def run_cargo_tests(recipe):
+def run_cargo_tests(files):
     runtime = Path(os.environ['DEVDESK_RUNTIME_DIR'])
-    package, argv = cargo_package(recipe['files'], Path('/work'), runtime)
+    package, argv = cargo_package(files, Path('/work'), runtime)
     # Tests that do not compile on this revision say nothing about its behavior.
     if run_command({'argv': argv + ['--no-run']}).returncode:
         raise ValueError('the Rust tests do not compile on this revision')
@@ -258,12 +259,81 @@ def run_cargo_tests(recipe):
         raise ValueError('cargo test did not finish')
     for name, classification, message in failures:
         emit('fail', classification=classification, diagnostic={'message': f'{name}\n{message}'})
-    emit('summary', counts=counts)
-    return int(bool(failures))
+    return counts
+
+
+NODE_FILES = {'.js', '.mjs', '.cjs', '.ts', '.mts', '.cts'}
+
+
+def mixed_parts(files):
+    '''The files of each runner. The Host applies the same rule before it freezes the recipe.'''
+    parts = {'node_test': [], 'cargo_test': [], 'python_unittest': []}
+    for file in files:
+        suffix = Path(file).suffix
+        parts['node_test' if suffix in NODE_FILES else 'python_unittest' if suffix == '.py' else 'cargo_test'
+              ].append(file)
+    return {runner: own for runner, own in parts.items() if own}
+
+
+def relay(output):
+    '''Pass on the records another reporter printed and return the counts of its one summary.'''
+    counts = []
+    for line in output.splitlines():
+        record = json.loads(line)
+        if record.get('devdesk_test_report') != 1 or record.get('event') not in ('fail', 'diagnostic', 'summary'):
+            raise ValueError('a part of the tests printed something else than its report')
+        if record['event'] == 'summary':
+            counts.append(record['counts'])
+        else:
+            print(line, flush=True)
+    if len(counts) != 1:
+        raise ValueError('a part of the tests did not finish')
+    return counts[0]
+
+
+def run_reporter(argv):
+    result = subprocess.run(argv, cwd='/work', stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    diagnostic(result.stderr, 'test:stderr')
+    counts = relay(result.stdout)
+    if bool(result.returncode) != bool(counts['failed']):
+        raise ValueError('a part of the tests did not finish')
+    return counts
+
+
+def run_node_tests(files):
+    # The Host puts the Node reporter in front of this program. As a URL it has no file that a test could change.
+    source = base64.b64encode(NODE_REPORTER.encode()).decode()
+    return run_reporter(['node', '--test', '--test-reporter=data:text/javascript;base64,' + source,
+                         *(f'/work/{file}' for file in files)])
+
+
+def run_python_tests(files):
+    # In a process of its own: its tests must not reach the records of the other parts.
+    return run_reporter([sys.executable, '-I', __file__, json.dumps({'runner': 'python_unittest', 'files': files})])
+
+
+def run_mixed_tests(files):
+    '''Every part runs, also after another one failed. One that ran nothing spoils the whole report.'''
+    run = {'node_test': run_node_tests, 'cargo_test': run_cargo_tests, 'python_unittest': run_python_tests}
+    parts = []
+    for runner, own in mixed_parts(files).items():
+        try:
+            counts = run[runner](own)
+            if not counts['tests']:
+                raise ValueError('no test ran')
+        except Exception as error:
+            emit('fail', classification='environment', diagnostic={'message': f'{runner}: {error!r}'})
+            counts = dict(tests=0, passed=0, failed=0)
+        parts.append(dict(runner=runner, files=own, counts=counts))
+    names = ('tests', 'passed', 'failed', 'skipped', 'cancelled', 'todo')
+    counts = {name: sum(part['counts'].get(name, 0) for part in parts) for name in names}
+    emit('summary', counts=counts, parts=parts)
+    return int(any(part['counts']['failed'] or not part['counts']['tests'] for part in parts))
 
 
 def main(recipe):
-    cargo = recipe['runner'] == 'cargo_test' or (recipe.get('command') or {}).get('argv', [])[:1] == ['cargo']
+    cargo = (recipe['runner'] == 'cargo_test' or (recipe.get('command') or {}).get('argv', [])[:1] == ['cargo']
+             or recipe['runner'] == 'mixed' and 'cargo_test' in mixed_parts(recipe['files']))
     if cargo and CARGO_SOURCES.is_file():
         prepared = os.environ.get('DEVDESK_PREPARED_CACHE_DIR')
         require_crates(Path('/work'), Path(prepared) if prepared else None)
@@ -289,8 +359,12 @@ def main(recipe):
             return 1
         emit('summary', counts=counts)
         return 0
+    if recipe['runner'] == 'mixed':
+        return run_mixed_tests(recipe['files'])
     if recipe['runner'] == 'cargo_test':
-        return run_cargo_tests(recipe)
+        counts = run_cargo_tests(recipe['files'])
+        emit('summary', counts=counts)
+        return int(bool(counts['failed']))
     suite = unittest.TestSuite()
     captured = io.StringIO()
     with contextlib.redirect_stdout(captured), contextlib.redirect_stderr(captured):
