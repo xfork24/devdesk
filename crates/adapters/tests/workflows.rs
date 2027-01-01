@@ -291,7 +291,7 @@ fn current_databases_exclude_retired_permission_storage_and_conversion_indexes()
             {
                 68
             } else {
-                66
+                67
             },
         ),
     ] {
