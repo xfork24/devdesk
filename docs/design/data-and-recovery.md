@@ -94,11 +94,11 @@ L0 通过 `resource_versions` 核对并发版本。封存终态工作项时，Ho
 | 命令 | 作用 |
 |---|---|
 | `storage plan --data PATH` | 列出源路径、作用域、版本、WAL 和内容摘要。已有切换时返回待处理清单 |
-| `storage migrate --data PATH` | 迁移全局 v24、v25、项目 v64 和全局讨论 v64。已在当前版本的库可混用。当前版本的项目库若仍保存旧驱动名（`agent`、`agent_auto`），同一命令把它们改写为 `agent-workflow`、`agent-auto` |
+| `storage migrate --data PATH` | 迁移全局 v24、v25、项目 v64、v66 和全局讨论 v64、v66。已在当前版本的库可混用。当前版本的项目库若仍保存旧驱动名（`agent`、`agent_auto`），同一命令把它们改写为 `agent-workflow`、`agent-auto` |
 | `storage upgrade-global --data PATH` | 单独升级全局 v24 或 v25，保留安装登记、配置、凭据引用与领域包登记 |
 | `storage rollback --data PATH` | 在切换回执持久化前恢复仍处于切换中的全部原库 |
 
-Host 启动时核对每个项目库和全局讨论库。发现 v64 项目库，或当前版本的库仍保存旧驱动名时，Host 以 `storage_conversion_required` 拒绝启动，消息写明要执行的完整命令，数据保持原样。
+Host 启动时核对每个项目库和全局讨论库。发现 v64 或 v66 项目库，或当前版本的库仍保存旧驱动名时，Host 以 `storage_conversion_required` 拒绝启动，消息写明要执行的完整命令，数据保持原样。
 
 先停机，确认外部领域存储已挂载，且项目路径和归属登记保持原样。命令先取得 Core 数据集锁，再按规范绝对路径的顺序取得各项目锁。外部项目的候选文件写在原目录，替换在同一文件系统内原子完成。旧模型不兼容、项目锁已占用、归属不清楚或正文缺失时，命令给出失败原因。
 
