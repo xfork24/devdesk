@@ -262,7 +262,14 @@ impl RuntimeQueueStore for SqliteStore {
         &self,
         clock: &ExecutionClockAnchor,
     ) -> Result<devdesk_core::read_models::SchedulingHints> {
-        scheduling_read::hints_at(&self.connection, clock, self.connection.step_facts())
+        // Observed before the read: a commit during it is seen the next time.
+        let work = self.changes.work();
+        scheduling_read::hints_at(
+            &self.connection,
+            clock,
+            self.connection.step_facts(),
+            Some((self.connection.segments(), work)),
+        )
     }
 }
 

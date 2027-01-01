@@ -253,6 +253,7 @@ struct PoolInner {
     feature_cache_sweep: Mutex<Option<Instant>>,
     feature_readers: Mutex<Vec<(ReaderIdentity, ManagedConnection)>>,
     step_facts: crate::step_facts::StepFactsMemo,
+    segments: crate::scheduling_read::SegmentMemo,
     readers: Lane,
     submitters: Lane,
 }
@@ -274,6 +275,9 @@ impl ConnectionPool {
     }
     pub fn step_facts(&self) -> &crate::step_facts::StepFactsMemo {
         &self.0.step_facts
+    }
+    pub fn segments(&self) -> &crate::scheduling_read::SegmentMemo {
+        &self.0.segments
     }
     /// Initialization and schema validation finish before the pool is published.
     pub fn new(path: &Path, initial: ManagedConnection) -> Result<Self> {
@@ -322,6 +326,7 @@ impl ConnectionPool {
             feature_cache_sweep: Mutex::new(None),
             feature_readers: Default::default(),
             step_facts: Default::default(),
+            segments: Default::default(),
             readers: Lane::new(readers),
             submitters: Lane::new(if read_only {
                 0

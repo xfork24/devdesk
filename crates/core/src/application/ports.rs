@@ -959,6 +959,11 @@ pub trait ResourceCommitStore: Send + Sync {
     fn hint_generation(&self) -> Option<u64> {
         self.scheduling_generation()
     }
+    /// The same for the stages that only act on a workflow, its steps and its manager. It stays
+    /// while an Agent talks or a call it made is carried out.
+    fn work_generation(&self) -> Option<u64> {
+        self.hint_generation()
+    }
     fn scheduling_generation(&self) -> Option<u64> {
         None
     }

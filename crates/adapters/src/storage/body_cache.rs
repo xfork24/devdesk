@@ -1,8 +1,8 @@
 //! Bodies this process has already checked against their digest.
 //!
 //! Scheduling reads the same step bodies after every commit. A body is named by its digest and
-//! its file never changes, so reading and hashing it once is enough for as long as the file on
-//! disk is still the one that was checked.
+//! its file never changes, so reading, hashing and parsing it once is enough for as long as the
+//! file on disk is still the one that was checked.
 use super::*;
 use std::{
     collections::HashMap,
@@ -12,8 +12,10 @@ use std::{
 };
 
 /// Shared by all projects of the process. It only bounds memory; a miss reads the file again.
-const KEPT_BYTES: usize = 64 * 1024 * 1024;
-const KEPT_BODY: usize = KEPT_BYTES / 2;
+/// The open workflows of one large change held 62 MB. Less than all of them keeps nothing: each
+/// pass reads them in the same order and drops the next one it needs.
+const KEPT_BYTES: usize = 128 * 1024 * 1024;
+const KEPT_BODY: usize = KEPT_BYTES / 4;
 
 /// What tells the checked file from one that was replaced or changed since.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -25,16 +27,46 @@ struct Stamp {
     changed: (i64, i64),
 }
 
+/// Text is kept as it was read, a JSON body only as the value it stands for.
+#[derive(Clone)]
+enum Content {
+    Text(Arc<[u8]>),
+    Json(Arc<Value>),
+}
+impl Content {
+    fn size(&self) -> usize {
+        match self {
+            Self::Text(bytes) => bytes.len(),
+            Self::Json(value) => held(value),
+        }
+    }
+}
+
+/// About what a value takes in memory: a body of many small fields takes far more than its text.
+fn held(value: &Value) -> usize {
+    size_of::<Value>()
+        + match value {
+            Value::String(text) => text.len(),
+            Value::Array(items) => items.iter().map(held).sum(),
+            Value::Object(fields) => fields
+                .iter()
+                .map(|(name, field)| 2 * size_of::<String>() + name.len() + held(field))
+                .sum(),
+            _ => 0,
+        }
+}
+
 struct Body {
     stamp: Stamp,
-    bytes: Arc<[u8]>,
+    content: Content,
+    size: usize,
     used: u64,
 }
 
 #[derive(Default)]
 struct Bodies {
     held: HashMap<(PathBuf, String), Body>,
-    bytes: usize,
+    size: usize,
     clock: u64,
 }
 
@@ -59,42 +91,91 @@ pub(super) fn checked(
     sha256: &str,
     load: impl FnOnce() -> Result<Option<Vec<u8>>>,
 ) -> Result<Option<Vec<u8>>> {
+    once(
+        source,
+        sha256,
+        load,
+        |content| match content {
+            Content::Text(bytes) => Some(Some(bytes.to_vec())),
+            Content::Json(_) => None,
+        },
+        |bytes| {
+            let bytes = bytes.as_ref().filter(|bytes| bytes.len() <= KEPT_BODY)?;
+            Some(Content::Text(bytes.as_slice().into()))
+        },
+    )
+}
+
+/// The same for a body that is JSON, which `load` also parses. Readers share the value.
+pub(super) fn decoded(
+    source: &Path,
+    sha256: &str,
+    load: impl FnOnce() -> Result<Value>,
+) -> Result<Arc<Value>> {
+    once(
+        source,
+        sha256,
+        || load().map(Arc::new),
+        |content| match content {
+            Content::Json(value) => Some(value),
+            Content::Text(_) => None,
+        },
+        |value| Some(Content::Json(value.clone())),
+    )
+}
+
+fn once<T>(
+    source: &Path,
+    sha256: &str,
+    load: impl FnOnce() -> Result<T>,
+    open: impl FnOnce(Content) -> Option<T>,
+    keep: impl FnOnce(&T) -> Option<Content>,
+) -> Result<T> {
     // Taken before the read: a file replaced during it no longer matches on the next one.
     let Some(stamp) = stamp(source) else {
         return load();
     };
     let bodies = BODIES.get_or_init(Default::default);
     let key = (source.to_owned(), sha256.to_owned());
-    let held = bodies.lock().map_err(storage)?.find(&key, stamp);
-    if let Some(bytes) = held {
-        return Ok(Some(bytes.to_vec()));
+    let found = bodies.lock().map_err(storage)?.find(&key, stamp);
+    if let Some(body) = found.and_then(open) {
+        return Ok(body);
     }
-    let bytes = load()?;
-    if let Some(bytes) = bytes.as_ref().filter(|bytes| bytes.len() <= KEPT_BODY) {
-        bodies
-            .lock()
-            .map_err(storage)?
-            .keep(key, stamp, bytes.as_slice().into());
+    let body = load()?;
+    if let Some(content) = keep(&body) {
+        let size = content.size();
+        if size <= KEPT_BODY {
+            bodies
+                .lock()
+                .map_err(storage)?
+                .keep(key, stamp, content, size);
+        }
     }
-    Ok(bytes)
+    Ok(body)
 }
 
 impl Bodies {
-    fn find(&mut self, key: &(PathBuf, String), stamp: Stamp) -> Option<Arc<[u8]>> {
+    fn find(&mut self, key: &(PathBuf, String), stamp: Stamp) -> Option<Content> {
         self.clock += 1;
         let clock = self.clock;
         let body = self.held.get_mut(key).filter(|body| body.stamp == stamp)?;
         body.used = clock;
-        Some(body.bytes.clone())
+        Some(body.content.clone())
     }
 
-    fn keep(&mut self, key: (PathBuf, String), stamp: Stamp, bytes: Arc<[u8]>) {
-        self.bytes += bytes.len();
+    fn keep(&mut self, key: (PathBuf, String), stamp: Stamp, content: Content, size: usize) {
+        self.size += size;
         let used = self.clock;
-        if let Some(replaced) = self.held.insert(key, Body { stamp, bytes, used }) {
-            self.bytes -= replaced.bytes.len();
+        let body = Body {
+            stamp,
+            content,
+            size,
+            used,
+        };
+        if let Some(replaced) = self.held.insert(key, body) {
+            self.size -= replaced.size;
         }
-        while self.bytes > KEPT_BYTES {
+        while self.size > KEPT_BYTES {
             let Some(oldest) = self
                 .held
                 .iter()
@@ -104,7 +185,7 @@ impl Bodies {
                 break;
             };
             if let Some(dropped) = self.held.remove(&oldest) {
-                self.bytes -= dropped.bytes.len();
+                self.size -= dropped.size;
             }
         }
     }
@@ -155,6 +236,14 @@ mod tests {
         assert_eq!(loads.get(), 1);
     }
 
+    /// Every field costs memory of its own, so the text alone would not bound it.
+    #[test]
+    fn a_body_of_many_small_fields_counts_as_what_it_takes_in_memory() {
+        let value = json!(vec![json!({"a": 1}); 1_000]);
+        let text = value.to_string().len();
+        assert!(held(&value) > 5 * text, "{} for {text}", held(&value));
+    }
+
     #[test]
     fn a_body_that_fails_its_check_is_not_kept() {
         let dir = tempfile::tempdir().unwrap();
@@ -175,14 +264,16 @@ mod tests {
         let key = |n: usize| (PathBuf::from(n.to_string()), "sha".to_owned());
         let mut bodies = Bodies::default();
         let most = KEPT_BYTES / KEPT_BODY;
+        let body = Content::Json(json!("x".repeat(KEPT_BODY - size_of::<Value>())).into());
+        assert_eq!(body.size(), KEPT_BODY);
         for n in 0..most {
-            bodies.keep(key(n), stamp, vec![0; KEPT_BODY].into());
+            bodies.keep(key(n), stamp, body.clone(), body.size());
             bodies.find(&key(n), stamp).unwrap();
         }
         bodies.find(&key(0), stamp).unwrap();
-        bodies.keep(key(most), stamp, vec![0; KEPT_BODY].into());
+        bodies.keep(key(most), stamp, body.clone(), body.size());
         assert!(bodies.find(&key(0), stamp).is_some());
         assert!(bodies.find(&key(1), stamp).is_none());
-        assert_eq!(bodies.bytes, KEPT_BYTES);
+        assert_eq!(bodies.size, KEPT_BYTES);
     }
 }

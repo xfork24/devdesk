@@ -1014,6 +1014,149 @@ fn material_edits_wake_readers_only_and_step_replays_do_not_wake_twice() {
     assert_eq!(store.scheduling_generation(), Some(before + 1));
 }
 
+/// What an Agent says changes no step, no turn and no writer. Its commits still wake the
+/// scheduler, which polls the Agent again, but nothing that was already judged is due again.
+#[test]
+fn what_an_agent_says_or_asks_does_not_make_the_work_of_its_project_due_again() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let temp = tempfile::tempdir().unwrap();
+    let store = fixture(temp.path(), PROJECT);
+    Connection::open(store.root.join("project.sqlite3"))
+        .unwrap()
+        .execute_batch(
+            "PRAGMA foreign_keys=OFF; INSERT INTO turns(id,project_id,session_id,client_message_id,
+             input,input_digest,status,consumed,revision,cancel_requested)
+             VALUES('turn','project','session','message','','digest','running',0,1,0)",
+        )
+        .unwrap();
+    let woken = Arc::new([AtomicUsize::new(0), AtomicUsize::new(0)]);
+    let make = |n: usize| -> Arc<dyn Fn() + Send + Sync> {
+        let woken = woken.clone();
+        Arc::new(move || {
+            woken[n].fetch_add(1, Ordering::Relaxed);
+        })
+    };
+    let (read, schedule) = (make(0), make(1));
+    store.subscribe_changes(Arc::downgrade(&read));
+    store.subscribe_scheduler(Arc::downgrade(&schedule));
+    let holding = |kind: &str, n: u64, data: Value| {
+        let id = format!("{kind}:{n}");
+        let record = ConfigurationRecord {
+            id: id.clone(),
+            r#type: kind.into(),
+            definition_id: "turn".into(),
+            scope: Scope::project(PROJECT),
+            name: kind.into(),
+            version: 1,
+            revision: 1,
+            created_at: 1,
+            supersedes: None,
+            immutable: false,
+            refs: References::new(),
+            content_hash: content_digest(&References::new(), &data),
+            data,
+        };
+        (ResourceKey::new("governance", id), record.to_storage())
+    };
+    let record = |kind: &str| holding(kind, 1, json!({"project_id":PROJECT,"status":"prepared"}));
+    let message = |id: &str| {
+        (
+            ResourceKey::new("conversation_event", id),
+            json!({"id":id,"session_id":"session","turn_id":"turn","sequence":0,
+                "deduplication_key":id,"kind":"assistant","content":"读到这里","mode":"full","time":5}),
+        )
+    };
+    let together = |cmd: &str, rows: Vec<(ResourceKey, Value)>| PreparedChangeSet {
+        command_id: cmd.into(),
+        fingerprint: cmd.into(),
+        read_set: ReadSet::new(
+            rows.iter()
+                .map(|(resource, _)| ResourceVersion {
+                    resource: resource.clone(),
+                    revision: 0,
+                })
+                .collect(),
+        )
+        .unwrap(),
+        changes: rows
+            .into_iter()
+            .map(|(resource, value)| ResourceChange { resource, value })
+            .collect(),
+        time: 5,
+        result: json!({}),
+    };
+    let before = store.scheduling_generation().unwrap();
+    for (n, rows) in [
+        vec![
+            record("provider_poll_observation"),
+            record("provider_poll_pending"),
+        ],
+        vec![record("provider_observation_batch"), message("first")],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let said = store
+            .submit_changes(&together(&format!("said-{n}"), rows))
+            .unwrap();
+        assert!(said.applied);
+        assert_eq!(store.scheduling_generation(), Some(before), "commit {n}");
+        for (who, count) in ["readers", "the scheduler"].iter().zip(woken.iter()) {
+            assert_eq!(count.load(Ordering::Relaxed), n + 1, "{who}, commit {n}");
+        }
+    }
+    // The records of a call an Agent makes are for the stages that carry it out.
+    let work = store.work_generation().unwrap();
+    let call = |n: u64, status: &str, caller: Value| {
+        holding(
+            "platform_call",
+            n,
+            json!({"status":status,"request":{"caller":caller}}),
+        )
+    };
+    let agent = json!({"session_id":"session"});
+    let asked = [
+        vec![message("second"), record("provider_tool_intent")],
+        vec![
+            record("agent_platform_request"),
+            holding(
+                "workflow_intent",
+                1,
+                json!({"method":"workflow.tool.execute","status":"prepared","provider_request_id":"r"}),
+            ),
+        ],
+        vec![call(1, "running", agent.clone()), record("command_context")],
+        vec![record("platform_effect_observation")],
+    ];
+    let calls = asked.len() as u64;
+    for (n, rows) in asked.into_iter().enumerate() {
+        store
+            .submit_changes(&together(&format!("asked-{n}"), rows))
+            .unwrap();
+        assert_eq!(store.hint_generation(), Some(before + n as u64 + 1));
+        assert_eq!(store.work_generation(), Some(work), "commit {n}");
+    }
+    // The end of a call may end a step, and a step can itself be a call.
+    for (n, rows) in [
+        vec![call(2, "succeeded", agent)],
+        vec![call(3, "running", Value::Null)],
+        vec![holding(
+            "workflow_intent",
+            2,
+            json!({"method":"workflow.tool.execute","status":"completed"}),
+        )],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        store
+            .submit_changes(&together(&format!("worked-{n}"), rows))
+            .unwrap();
+        assert_eq!(store.work_generation(), Some(work + n as u64 + 1));
+    }
+    assert_eq!(store.hint_generation(), Some(before + calls + 3));
+}
+
 #[test]
 fn pending_control_acceptance_only_needs_raw_facts_for_a_tool_receipt() {
     let temp = tempfile::tempdir().unwrap();

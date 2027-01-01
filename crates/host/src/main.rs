@@ -1735,6 +1735,9 @@ mod active_frontend_performance;
 #[path = "diagnostics/loading_performance.rs"]
 mod loading_performance;
 #[cfg(all(test, feature = "builtin-engineering"))]
+#[path = "diagnostics/scheduling_cost.rs"]
+mod scheduling_cost;
+#[cfg(all(test, feature = "builtin-engineering"))]
 #[path = "diagnostics/workflow_snapshot.rs"]
 mod workflow_snapshot;
 

@@ -36,12 +36,15 @@ impl Entry {
             || (self.result.hints.pending && self.observed.elapsed() >= self.recheck())
     }
     /// Stages that act on committed facts become due with the generation or a deadline, and
-    /// this is only their fallback, the same second as in `Background::stage_due`. The others
-    /// poll something outside the database. A page of drivers is one part of several, and the
-    /// next one follows without a commit.
+    /// this is only their fallback, the same second as in `Background::stage_due`. A running
+    /// conversation is polled on every tick whether or not the hints are read again. The other
+    /// stages poll something outside the database. A page of drivers is one part of several,
+    /// and the next one follows without a commit.
     fn recheck(&self) -> Duration {
         let hints = &self.result.hints;
-        let committed = hints.stages.iter().all(scheduler::waits_for_a_commit);
+        let committed = hints.stages.iter().all(|stage| {
+            scheduler::waits_for_a_commit(stage) || *stage == SchedulingStage::Conversations
+        });
         Duration::from_millis(if committed && self.result.drivers.is_empty() {
             1000
         } else {
@@ -122,8 +125,9 @@ pub(super) struct Ready {
     pending: Mutex<std::collections::VecDeque<String>>,
 }
 
+/// What a stage that waits for a commit compares. Messages and calls in progress do not move it.
 pub(super) fn revision(e: &Engine) -> Result<u64> {
-    match e.store.scheduling_generation() {
+    match e.store.work_generation() {
         Some(value) => Ok(value),
         None => e.store.scheduling_revision(),
     }
@@ -205,8 +209,9 @@ impl Ready {
         Ok(result)
     }
 
-    /// None queues a refresh. Never reuse a count while a conversation
-    /// worker could have turned a reservation into a running writer.
+    /// None queues a refresh. A worker that turned a reservation into a running writer has
+    /// committed that, so the count is only reused while nothing was committed. After a
+    /// commit a project with conversations is read at once.
     pub fn candidates(
         &self,
         project: &str,
@@ -234,21 +239,20 @@ impl Ready {
                     (dirty, e.result.clone(), e.deferred)
                 })
         };
-        if let Some((dirty, mut cached, was_deferred)) = previous
-            && cached.hints.running_conversations == 0
-            && !cached
-                .hints
-                .stages
-                .contains(&SchedulingStage::Conversations)
-        {
+        if let Some((dirty, mut cached, was_deferred)) = previous {
             if !dirty {
                 performance::record("scheduler.cache_hit", 0.);
                 cached.hints = engine.buffered_hints(cached.hints)?;
                 return Ok(Some(cached));
             }
+            let talking = cached.hints.running_conversations > 0
+                || cached
+                    .hints
+                    .stages
+                    .contains(&SchedulingStage::Conversations);
             // Do not keep deferring under a continuous stream of commits.
             // A refresh invalidated before its first use gets a direct retry.
-            if defer && !was_deferred {
+            if defer && !was_deferred && !talking {
                 performance::record("scheduler.queued_refresh", 0.);
                 return Ok(None);
             }
@@ -457,7 +461,7 @@ mod tests {
     /// The driver of a run that waits for a person keeps its project pending for days.
     #[test]
     fn a_project_that_waits_for_a_commit_is_not_read_again_on_every_tick() {
-        use SchedulingStage::{Conversations, Drivers, Workflows};
+        use SchedulingStage::{Conversations, Drivers, Tools, Workflows};
         let entry = |stages: &[SchedulingStage], age: u64| Entry {
             engine: Weak::new(),
             generation: 1,
@@ -480,7 +484,10 @@ mod tests {
         assert!(entry(&[Drivers], 200).due(2, 300), "a commit");
         assert!(entry(&[Drivers], 200).due(1, 500), "a deadline");
         assert!(entry(&[Drivers], 1_000).due(1, 300), "the fallback");
-        assert!(entry(&[Drivers, Conversations], 200).due(1, 300));
+        // A running Agent is polled on every tick. That reads the provider, not the hints.
+        assert!(!entry(&[Drivers, Conversations], 200).due(1, 300));
+        assert!(entry(&[Conversations], 200).due(2, 300), "a commit");
+        assert!(entry(&[Drivers, Tools], 200).due(1, 300));
         let mut paged = entry(&[Drivers], 200);
         paged.result.drivers.push("driver".into());
         assert!(paged.due(1, 300));
@@ -525,6 +532,16 @@ mod tests {
         let fresh = ready.candidates(a, ea, true).unwrap().unwrap();
         assert!(fresh.hints.stages.contains(&SchedulingStage::Conversations));
         assert!(!ready.entries.lock().unwrap()[a].deferred);
+        // Nothing was committed since, so neither the work nor the writers can have changed.
+        let trace = performance::Trace::start();
+        let same = ready.candidates(a, ea, true).unwrap().unwrap();
+        assert!(same.hints.stages.contains(&SchedulingStage::Conversations));
+        assert!(trace.finish()["spans"]["scheduler.refresh"].is_null());
+        // A commit is read at once: a count of writers is never used after one.
+        crate::test_runtime::queue_conversation(ea, a);
+        let trace = performance::Trace::start();
+        ready.candidates(a, ea, true).unwrap().unwrap();
+        assert!(!trace.finish()["spans"]["scheduler.refresh"].is_null());
         {
             let mut entries = ready.entries.lock().unwrap();
             let entry = entries.get_mut(b).unwrap();

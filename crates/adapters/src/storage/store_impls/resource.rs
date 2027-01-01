@@ -1,5 +1,50 @@
 use super::*;
 
+/// What a change is to the scheduler. The order is that of `max`.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Weight {
+    /// A message of an Agent, or a record of its way from the provider.
+    Said,
+    /// A record of a call that an Agent makes and that has not ended.
+    Call,
+    /// Anything else. Unknown types belong here.
+    Work,
+}
+
+fn weight(change: &concurrency::ResourceChange) -> Weight {
+    if change.resource.kind == "conversation_event" {
+        return Weight::Said;
+    }
+    if change.resource.kind != "governance" {
+        return Weight::Work;
+    }
+    let data = &change.value["data"];
+    match change.value["type"].as_str().unwrap_or_default() {
+        "provider_poll_observation" | "provider_poll_pending" | "provider_observation_batch" => {
+            Weight::Said
+        }
+        "agent_platform_request"
+        | "command_context"
+        | "platform_call_preparation"
+        | "platform_effect_intent"
+        | "platform_effect_observation"
+        | "platform_reply_intent"
+        | "platform_reply_work"
+        | "platform_tool_reply"
+        | "provider_tool_intent"
+        | "workflow_intent_observation" => Weight::Call,
+        // A step can itself be a tool. Its intent and its call have no Agent behind them.
+        "workflow_intent" if data["provider_request_id"].is_string() => Weight::Call,
+        "platform_call"
+            if data["request"]["caller"].is_object()
+                && matches!(data["status"].as_str(), Some("prepared" | "running")) =>
+        {
+            Weight::Call
+        }
+        _ => Weight::Work,
+    }
+}
+
 impl ResourceCommitStore for SqliteStore {
     fn replay_commit(
         &self,
@@ -101,7 +146,11 @@ impl ResourceCommitStore for SqliteStore {
             {
                 self.changes.notify_readers();
             } else {
-                self.changes.notify();
+                match changes.changes.iter().map(weight).max() {
+                    Some(Weight::Said) => self.changes.notify_progress(),
+                    Some(Weight::Call) => self.changes.notify_call(),
+                    Some(Weight::Work) | None => self.changes.notify(),
+                }
             }
         }
         let (receipt, changed) = outcome?;
@@ -128,6 +177,9 @@ impl ResourceCommitStore for SqliteStore {
     }
     fn hint_generation(&self) -> Option<u64> {
         Some(self.changes.generation())
+    }
+    fn work_generation(&self) -> Option<u64> {
+        Some(self.changes.work())
     }
     fn scheduling_generation(&self) -> Option<u64> {
         self.connection.owners().map(|_| self.changes.generation())

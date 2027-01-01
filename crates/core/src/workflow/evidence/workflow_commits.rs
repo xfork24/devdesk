@@ -4,7 +4,7 @@ use crate::{
     concurrency::*,
     governance::{record, update_record},
     material_commands::stable_object_id,
-    platform_facts::{one, restored},
+    platform_facts::one,
     workflow_resources::{WorkflowResources, version},
     *,
 };
@@ -48,6 +48,37 @@ impl HeaderMemo {
     }
 }
 
+/// Whether a stored header is the instance without its steps. Nothing is copied: the steps carry
+/// all of their input.
+pub(crate) fn is_header_of(header: &Value, instance: &Value) -> bool {
+    let (Some(header), Some(instance)) = (header.as_object(), instance.as_object()) else {
+        return false;
+    };
+    header.len() + usize::from(instance.contains_key("steps")) == instance.len()
+        && header
+            .iter()
+            .all(|(key, value)| key != "steps" && instance.get(key) == Some(value))
+}
+
+/// The instance a stored row stands for, taken from the memo while the row is the same.
+pub(crate) fn decoded(store: &dyn ProjectStore, raw: &Value) -> Result<Decoded> {
+    let catalog = store.configuration_snapshot()?;
+    if let Some(kept) = catalog.headers.get(raw) {
+        return Ok(kept);
+    }
+    let _span = store.observe_query("workflow.header_decode");
+    let record: ConfigurationRecord = serde_json::from_value(store.restore_runtime_record(raw)?)
+        .map_err(|e| err("storage", e.to_string()))?;
+    let instance = <ConfiguredWorkflowInstance as serde::Deserialize>::deserialize(&record.data)
+        .map_err(|e| err("invalid_configuration", format!("{}: {e}", record.id)))?;
+    let decoded = (Arc::new(record), Arc::new(instance));
+    // Definitions come from the catalog that decoded the row, not from an earlier one.
+    if Arc::ptr_eq(&catalog, &store.configuration_snapshot()?) {
+        catalog.headers.keep(raw, &decoded);
+    }
+    Ok(decoded)
+}
+
 pub struct WorkflowHeaderFacts {
     pub record: Arc<ConfigurationRecord>,
     pub instance: Arc<ConfiguredWorkflowInstance>,
@@ -69,35 +100,14 @@ impl WorkflowHeaderFacts {
             .value
             .as_ref()
             .ok_or_else(|| err("not_found", "原流程缺失"))?;
-        // Compare the persisted header without copying the entire steps array.
-        let body = raw["data"]
-            .as_object()
-            .ok_or_else(|| err("storage", "流程头结构无效"))?;
         require(
             rows[1]
                 .value
                 .as_ref()
-                .and_then(Value::as_object)
-                .is_some_and(|header| {
-                    header.len() + usize::from(body.contains_key("steps")) == body.len()
-                        && header
-                            .iter()
-                            .all(|(key, value)| key != "steps" && body.get(key) == Some(value))
-                }),
+                .is_some_and(|header| is_header_of(header, &raw["data"])),
             "流程头与实际实例不属于同一快照",
         )?;
-        let catalog = engine.store.configuration_snapshot()?;
-        let (record, instance) = match catalog.headers.get(raw) {
-            Some(kept) => kept,
-            None => {
-                let decoded = Self::decode(engine, &rows[0])?;
-                // Definitions come from the catalog that decoded the row, not from an earlier one.
-                if Arc::ptr_eq(&catalog, &engine.store.configuration_snapshot()?) {
-                    catalog.headers.keep(raw, &decoded);
-                }
-                decoded
-            }
-        };
+        let (record, instance) = decoded(engine.store.as_ref(), raw)?;
         require(
             record.r#type == "workflow_instance"
                 && record.scope.project_id() == engine.store.project_id().as_deref(),
@@ -108,14 +118,6 @@ impl WorkflowHeaderFacts {
             instance,
             header: rows[1].clone(),
         })
-    }
-    fn decode(engine: &Engine, row: &ResourceSnapshot) -> Result<Decoded> {
-        let _span = engine.store.observe_query("workflow.header_decode");
-        let record = restored(engine, row)?;
-        let instance =
-            <ConfiguredWorkflowInstance as serde::Deserialize>::deserialize(&record.data)
-                .map_err(|e| err("invalid_configuration", format!("{}: {e}", record.id)))?;
-        Ok((Arc::new(record), Arc::new(instance)))
     }
     pub fn guard_request(&self, c: &Command, step: Option<&ResourceSnapshot>) -> Result<()> {
         let expected = c
