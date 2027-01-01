@@ -155,6 +155,7 @@
 | [src/security/credentials_macos.rs](../../../crates/adapters/src/security/credentials_macos.rs) | [凭据与权限后端](credentials-and-permissions.md)、[macOS Host 签名与钥匙串](signing-and-keychain.md) |
 | [src/security/permission_profiles.rs](../../../crates/adapters/src/security/permission_profiles.rs) | [凭据与权限后端](credentials-and-permissions.md) |
 | [src/security/permissions.rs](../../../crates/adapters/src/security/permissions.rs) | [凭据与权限后端](credentials-and-permissions.md) |
+| [src/storage/body_cache.rs](../../../crates/adapters/src/storage/body_cache.rs) | Bodies this process has already checked against their digest. |
 | [src/storage/connection_pool/budget.rs](../../../crates/adapters/src/storage/connection_pool/budget.rs) | Only the head waiter can reclaim. Pop under the index lock, revalidate the exact idle generation under its lane lock and close outside both. A weak pool reference never keeps a dataset or its handles alive. |
 | [src/storage/connection_pool/facts.rs](../../../crates/adapters/src/storage/connection_pool/facts.rs) | Pool-local committed facts. The dataset lock excludes other writers. Do not share entries across replacement pools, even at the same pathname. |
 | [src/storage/connection_pool/retry.rs](../../../crates/adapters/src/storage/connection_pool/retry.rs) | Bound all checkouts in one synchronous workspace read. Only the named, side-effect-free snapshot readers below may replay, once per request. |

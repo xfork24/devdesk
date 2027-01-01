@@ -92,6 +92,8 @@ pub use feature_cache::feature_read_scope;
 #[cfg(test)]
 #[path = "lifecycle/archive_plan_tests.rs"]
 mod archive_plan_tests;
+#[path = "storage/body_cache.rs"]
+mod body_cache;
 #[path = "lifecycle/feature_projection.rs"]
 mod feature_projection;
 #[path = "lifecycle/history_archive.rs"]

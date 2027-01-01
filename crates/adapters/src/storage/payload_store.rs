@@ -214,7 +214,14 @@ fn object_path(root: &Path, hash: &str, create: bool) -> Result<PathBuf> {
     Ok(path)
 }
 
+#[cfg(test)]
+thread_local! {
+    static VERIFIED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 fn verify(body: &Body, bytes: &[u8]) -> Result<()> {
+    #[cfg(test)]
+    VERIFIED.set(VERIFIED.get() + 1);
     require(
         bytes.len() == body.bytes && format!("{:x}", Sha256::digest(bytes)) == body.sha256,
         "项目正文长度或摘要不符",
@@ -335,11 +342,35 @@ fn read(conn: &Connection, body: &Body) -> Result<Vec<u8>> {
     let bytes = if let Some(feature) = feature {
         feature_cache::cached_body(&root, feature, &body.sha256, body.bytes, load)?
     } else {
-        load()?
+        body_cache::checked(
+            &body_file(conn, &root, body, artifact.as_ref())?,
+            &body.sha256,
+            load,
+        )?
     };
     let bytes = bytes.ok_or_else(|| err("storage", MISSING_BODY))?;
     require(bytes.len() == body.bytes, "项目正文长度与引用不符")?;
     Ok(bytes)
+}
+
+/// The file that holds a body now. Older bodies have moved from their own file into a pack.
+fn body_file(
+    conn: &Connection,
+    root: &Path,
+    body: &Body,
+    artifact: Option<&Artifact>,
+) -> Result<PathBuf> {
+    if let Some(artifact) = artifact {
+        return FileArtifacts::new(root.to_owned()).checked_path(&artifact.relative_path);
+    }
+    let own = object_path(root, &body.sha256, false)?;
+    if own.exists() {
+        return Ok(own);
+    }
+    match packed_entry(conn, &body.sha256)? {
+        Some((pack, ..)) => pack_path(root, &pack),
+        None => Ok(own),
+    }
 }
 
 fn pack_path(root: &Path, pack: &str) -> Result<PathBuf> {
@@ -1410,6 +1441,25 @@ mod tests {
     }
 
     #[test]
+    fn a_body_is_hashed_once_however_often_it_is_read() {
+        let directory = tempfile::tempdir().unwrap();
+        let root = directory.path().canonicalize().unwrap();
+        drop(SqliteStore::open(&root).unwrap());
+        let conn = Connection::open(root.join("project.sqlite3")).unwrap();
+        let text = "x".repeat(20_000);
+        let packed = pack_text(&root, &text).unwrap();
+        let before = VERIFIED.get();
+        for _ in 0..5 {
+            assert_eq!(unpack_text(&conn, packed.clone()).unwrap(), text);
+        }
+        assert_eq!(VERIFIED.get() - before, 1);
+
+        let hash = packed.rsplit(':').next().unwrap();
+        fs::write(object_path(&root, hash, false).unwrap(), "y".repeat(20_001)).unwrap();
+        assert!(unpack_text(&conn, packed).is_err());
+    }
+
+    #[test]
     fn a_lost_reasoning_body_degrades_to_a_placeholder_but_other_kinds_still_fail() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().canonicalize().unwrap();
@@ -1441,12 +1491,16 @@ mod tests {
             let mut value = stored.clone();
             restore_field(&conn, &mut value).map(|()| value)
         };
-        let reads = |report: &Value| report["spans"]["payload.verify"]["calls"].clone();
+        let reads = |report: &Value| report["spans"]["payload.json_decode"]["calls"].clone();
 
         let trace = performance::Trace::start();
         assert_eq!(read().unwrap(), original);
         assert_eq!(read().unwrap(), original);
-        assert_eq!(reads(&trace.finish()), 2, "outside a scope nothing is kept");
+        assert_eq!(
+            reads(&trace.finish()),
+            2,
+            "outside a scope nothing decoded is kept"
+        );
 
         let trace = performance::Trace::start();
         let scope = observation_bodies(&database);
