@@ -8,6 +8,7 @@
 
 | [continuation.rs](../../../crates/core/src/service_runtime/continuation.rs)、[transition.rs](../../../crates/core/src/service_runtime/transition.rs) | `ExecutionScope` 绑定调用不可变字段，`reduce` 应用效果推进检查点；`transition` 集中处理 `blocked`/`cancelling`/`cancelled`/`failed` 状态迁移 |
 | [decision.rs](../../../crates/core/src/service_runtime/decision.rs)、[deadline.rs](../../../crates/core/src/service_runtime/deadline.rs) | 失败裁定、检查点封存与核对、外部事实过期判断，以及扣除人工等待后的请求期限计算 |
+| [completion.rs](../../../crates/core/src/service_runtime/completion.rs) | 随办结一起提交的业务写入：写法与授权的核对、回执、提交点之后的取消。多对象的原子写入在 [entity_batches.rs](../../../crates/core/src/entity/entity_batches.rs) |
 | [replay.rs](../../../crates/core/src/service_runtime/replay.rs) | 用当前规则重算一段历史，逐个事件与记录比较（含 `family.rs`/`rules.rs`） |
 | [failure.rs](../../../crates/core/src/service_runtime/failure.rs)、[failure/codes.rs](../../../crates/core/src/service_runtime/failure/codes.rs) | 错误码分类表、重试间隔、可公开的原因，以及调用方能否重试 |
 | [handling.rs](../../../crates/core/src/service_runtime/handling.rs)、[alerts.rs](../../../crates/core/src/service_runtime/alerts.rs)、[events.rs](../../../crates/core/src/service_runtime/events.rs)、[policy.rs](../../../crates/core/src/service_runtime/policy.rs) | 停滞/阻断请求的责任方与处置记录（含 `business.rs`/`turn.rs`）、跨 Control 告警状态机、标准事件名表以及运行时现行规则 |

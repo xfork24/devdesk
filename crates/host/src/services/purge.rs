@@ -220,6 +220,8 @@ fn purge_inner(
                                 err("revision_conflict", "请求状态已变化，请刷新列表后重试")
                             })?;
                         plan["state_candidates"] = state_candidates(&domain, &r);
+                        // 随办结一起写入的状态共用一份回执。
+                        plan["state_commit"] = r["state_commit"].clone();
                     }
                     if !stopping && r["revision"] != revision {
                         return Err(err("revision_conflict", "请求状态已变化，请刷新列表后重试"));

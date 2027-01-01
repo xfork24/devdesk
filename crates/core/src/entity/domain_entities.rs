@@ -76,6 +76,13 @@ pub struct DomainRelation {
 
 type Relations = BTreeMap<String, Vec<Id>>;
 
+/// One checked write that has not been committed: what it read, its change and the new object.
+pub(crate) struct PreparedEntity {
+    pub(crate) reads: Vec<ResourceVersion>,
+    pub(crate) change: ResourceChange,
+    pub(crate) entity: Value,
+}
+
 /// A declared delegated origin belongs to a receiver-side submission. Neither
 /// an ordinary edit nor a batch mutation may introduce, replace or strip it.
 fn reject_delegated_origin(previous: Option<&Value>, data: &Value) -> Result<()> {
@@ -608,11 +615,6 @@ impl Engine {
             matches!(context.actor(), WorkflowActor::Human),
             "领域对象编辑需要人类会话",
         )?;
-        let id = command
-            .target
-            .as_deref()
-            .ok_or_else(|| err("invalid_params", "领域对象缺少 ID"))?;
-        let key = domain_entity_key(&project, id);
         let receipt_id = format!(
             "domain-entity:{}",
             configuration_hash(&(digest, &project, &command.command_id))
@@ -623,6 +625,34 @@ impl Engine {
         }
         let live = one(self.store.as_ref(), "project_live", &project)?;
         require(live.revision == 1, "历史项目只读")?;
+        let mut prepared = self.prepare_domain_entity(&project, digest, rules, command)?;
+        prepared.reads.push(version(&live));
+        self.store
+            .commit_changes(&PreparedChangeSet {
+                command_id: receipt_id,
+                fingerprint,
+                read_set: ReadSet::new(prepared.reads)?,
+                changes: vec![prepared.change],
+                result: prepared.entity,
+                time: now() as i64,
+            })
+            .map(|receipt| receipt.result)
+    }
+
+    /// Checks one write against the stored object and builds its change. Nothing is stored yet,
+    /// so a caller can commit several of them as one.
+    pub(crate) fn prepare_domain_entity(
+        &self,
+        project: &str,
+        digest: &str,
+        rules: &BTreeMap<String, DomainRelation>,
+        command: &Command,
+    ) -> Result<PreparedEntity> {
+        let id = command
+            .target
+            .as_deref()
+            .ok_or_else(|| err("invalid_params", "领域对象缺少 ID"))?;
+        let key = domain_entity_key(project, id);
         let active = one(self.store.as_ref(), "workflow_active_owner", id)?;
         require(
             active
@@ -636,7 +666,7 @@ impl Engine {
             return Err(err("revision_conflict", "领域对象修订已变化"));
         }
         let type_ref = text(&command.payload, "type_ref")?;
-        let previous = extract(&row, &project)?;
+        let previous = extract(&row, project)?;
         if command.payload["public_origin"] == true {
             require(
                 command.payload["data"]["origin"]["kind"] != "improvement",
@@ -668,14 +698,14 @@ impl Engine {
             &command.payload["data"],
         )?;
         let links = relations(command.payload.get("relations"))?;
-        let mut versions = vec![version(&row), version(&live), version(&active)];
+        let mut versions = vec![version(&row), version(&active)];
         versions.extend(
             self.material_list_versions(
                 &command.payload["material_list"],
                 &command.payload["data"],
             )?,
         );
-        versions.extend(entity_read_version(command, &project)?);
+        versions.extend(entity_read_version(command, project)?);
         let require_unstarted = command
             .payload
             .get("require_unstarted")
@@ -698,7 +728,7 @@ impl Engine {
         }
         versions.extend(relation_versions(
             self.store.as_ref(),
-            &project,
+            project,
             id,
             rules,
             &links,
@@ -735,7 +765,7 @@ impl Engine {
             entity["workflow_inputs"] = inputs.clone();
         }
         let stored = storage_record(
-            &project,
+            project,
             &key,
             digest,
             &entity,
@@ -746,19 +776,14 @@ impl Engine {
                 .cloned()
                 .unwrap_or_else(|| json!({})),
         )?;
-        self.store
-            .commit_changes(&PreparedChangeSet {
-                command_id: receipt_id,
-                fingerprint,
-                read_set: ReadSet::new(versions)?,
-                changes: vec![ResourceChange {
-                    resource: row.resource,
-                    value: stored.to_storage(),
-                }],
-                result: entity,
-                time: now() as i64,
-            })
-            .map(|receipt| receipt.result)
+        Ok(PreparedEntity {
+            reads: versions,
+            change: ResourceChange {
+                resource: row.resource,
+                value: stored.to_storage(),
+            },
+            entity,
+        })
     }
 
     pub fn delete_domain_entity(
@@ -844,7 +869,7 @@ impl Engine {
             .map(|receipt| receipt.result)
     }
 
-    fn domain_entity_project(&self) -> Result<Id> {
+    pub(crate) fn domain_entity_project(&self) -> Result<Id> {
         self.store
             .project_id()
             .ok_or_else(|| err("invalid_scope", "领域对象需要项目库"))

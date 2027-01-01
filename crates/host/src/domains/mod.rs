@@ -1,6 +1,7 @@
 //! Client-neutral domain directory, commands, and update notifications.
 use super::*;
 pub(crate) mod delegation;
+pub(crate) mod entity_write;
 mod handoff;
 pub(crate) use handoff::acceptance::normalize as schema_shape;
 pub(crate) mod l1;
@@ -1349,28 +1350,19 @@ fn dispatch_inner(
                 .as_u64()
                 .ok_or_else(|| err("invalid_params", "缺少领域对象原修订"))?;
             let data = &params["data"];
-            packages.validate_entity(
+            packages.validate_entities(
                 project,
                 epoch()?,
-                (reference, data),
-                |digest, relations, index, artifact_fields, schema| {
+                &[(reference, data)],
+                |digest, checked| {
                     packages.require_project_admission(project, true)?;
-                    let mut payload = json!({
-                        "type_ref":reference, "data":data,
-                        "relations":params.get("relations").cloned().unwrap_or_else(|| json!({})),
-                        "index": index,
-                        "artifact_fields": artifact_fields,
-                    });
-                    if let Some(lifecycle) = schema.get("x-devdesk-lifecycle") {
-                        payload["lifecycle"] = lifecycle.clone();
-                    }
-                    if let Some(field) = schema.get("x-devdesk-material-list") {
-                        payload["material_list"] = field.clone();
-                    }
-                    if schema["x-devdesk-delegated-origin"] == true {
-                        // Only the receiver's trusted hand-off path may supply this origin.
-                        payload["public_origin"] = Value::Bool(true);
-                    }
+                    let relations = params.get("relations").cloned();
+                    let mut payload = entity_write::payload(
+                        reference,
+                        data,
+                        relations.unwrap_or_else(|| json!({})),
+                        &checked[0],
+                    );
                     for field in [
                         "require_unstarted",
                         "workflow_inputs",
@@ -1383,7 +1375,7 @@ fn dispatch_inner(
                     let engine = workspace.project_engine(Some(project))?;
                     let written = engine.write_domain_entity(
                         digest,
-                        relations,
+                        checked[0].relations,
                         &Command {
                             command_id: command_id.into(),
                             target: Some(id.into()),
@@ -1392,22 +1384,7 @@ fn dispatch_inner(
                         },
                         &origin.context(Some(project.into()))?,
                     )?;
-                    if data["kind"] == "workflow.delegation.authorization"
-                        && let Some(root) = data["root"].as_str().filter(|s| !s.trim().is_empty())
-                    {
-                        delegation::emit_delegation_wakeup_event(
-                            &engine,
-                            root,
-                            &format!("authorized:{id}"),
-                            json!({
-                                "kind": "delegation.authorized",
-                                "confirmation": id,
-                                "destination": data["destination"],
-                                "environment": data["environment"],
-                                "scope": data["scope"],
-                            }),
-                        );
-                    }
+                    entity_write::announce(&engine, id, data);
                     Ok(written)
                 },
             )

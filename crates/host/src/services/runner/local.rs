@@ -97,6 +97,19 @@ impl<'a> Local<'a> {
         self.scope.check(r)?;
         workbench::execute(self.app, &self.scope.project_id, r, effect)
     }
+    /// 随办结提交的写入是否已经生效，给出当时的修订。
+    pub fn state_written(&self, command: &str, effect: &Value) -> Result<Option<Vec<u64>>> {
+        workbench::state::written(self.app, &self.scope.project_id, command, effect)
+    }
+    pub fn commit_state(
+        &self,
+        r: &Value,
+        commit: (&str, &Value),
+        writes: &[kernel::completion::Write<'_>],
+    ) -> Result<devdesk_core::EntityBatch> {
+        self.scope.check(r)?;
+        workbench::state::commit(self.app, &self.scope.project_id, r, commit, writes)
+    }
     pub fn workflow(&self, r: &mut Value, effect: &Value) -> Result<Value> {
         self.scope.check(r)?;
         if !kernel::capability::declaration(&r["contract"]).is_null() {

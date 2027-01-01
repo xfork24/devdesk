@@ -14,6 +14,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { bundleServices, mergeServices } from "./lib/layout.mjs";
+import { completionStateProblems, conflicted } from "./lib/completion-state.mjs";
 import { callProblems } from "./lib/material-operations.mjs";
 import { receiptProblems } from "./lib/material-receipts.mjs";
 
@@ -186,6 +187,7 @@ export function effectProblems(effect, contract = null, mode = "none", input = {
       need(Array.isArray(effect.files) && effect.files.every((id) => typeof id === "string"),
         "complete.files 必须是 file_id 字符串数组（材料回执的 output.file_id 或文件回执的 file_id）");
       need(effect.result !== undefined, "complete 需要 result");
+      problems.push(...completionStateProblems(effect, contract));
       break;
     case "fail":
       need(effect.message === undefined || typeof effect.message === "string", "fail.message 必须是文本");
@@ -318,7 +320,8 @@ export async function runService(service, { receipts = [], ...request }) {
   for (let index = 0; index < MAX_STEPS; index += 1) {
     const next = await stepService(service, { ...request, state, receipt, refused });
     steps.push(next);
-    if (next.error || TERMINAL.has(next.effect.kind) || !queue.length) break;
+    // 带写入的办结遇到冲突时没有办结，处理器凭回执重新计算。
+    if (next.error || !queue.length || (TERMINAL.has(next.effect.kind) && !conflicted(next.effect, queue[0]))) break;
     state = next.state ?? null;
     const previous = receipt;
     receipt = queue.shift();

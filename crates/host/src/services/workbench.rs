@@ -4,10 +4,12 @@
 //! The resolved call still passes through ordinary session admission, bridge
 //! authority, version checks, operator confirmation and command receipts.
 use super::{
-    App, DomainPackages, Error, Result, Value, denied, invalid, json, receipts, require, text,
+    App, DomainPackages, Error, Result, Value, Workspace, denied, invalid, json, receipts, require,
+    text,
 };
 use crate::{domain_sandbox, domains, workspace::RequestOrigin};
 use devdesk_core::rpc_contracts::{Access, contract};
+pub(crate) mod state;
 
 fn operation<'a>(catalog: &'a [Value], p: &Value, name: &str) -> Result<&'a Value> {
     catalog
@@ -141,30 +143,56 @@ fn uses_entry(configuration: &Value, entry: &str) -> bool {
         == Some(entry)
 }
 
+/// The package a project runs now, with the operations this request may use on it.
+struct Bound {
+    domain: String,
+    epoch: u64,
+    digest: String,
+    catalog: Vec<Value>,
+}
+
+impl Bound {
+    fn to(w: &Workspace, project: &str, request: &Value) -> Result<Self> {
+        let packages = w.domain_packages()?;
+        let (digest, epoch, catalog) = packages.service_catalog(project)?;
+        require(request["project_id"] == project, "接单版本已变化")?;
+        // Enabling another package version does not touch running requests. One that
+        // started on an earlier package keeps that package's code (`service_step`) and
+        // the operations it was accepted with. The Host still checks every write
+        // against the types and workflows that are active now.
+        let catalog = if request["digest"] == digest {
+            catalog
+        } else {
+            vec![request["contract"].clone()]
+        };
+        let (domain, active_epoch) = packages.project_binding(project)?.ok_or_else(denied)?;
+        if active_epoch != epoch {
+            return Err(denied());
+        }
+        Ok(Self {
+            domain,
+            epoch,
+            digest,
+            catalog,
+        })
+    }
+}
+
 // A handler may create a new item of its declared type and start its own
 // item's configured workflow. Neither the item identifier nor launch settings
 // come from the website. Every effect reuses a stable command on recovery.
 pub(crate) fn execute(app: &App, project: &str, request: &Value, effect: &Value) -> Result<Value> {
     let w = app.workspace()?;
     let packages = w.domain_packages()?;
-    let (digest, epoch, catalog) = packages.service_catalog(project)?;
-    require(request["project_id"] == project, "接单版本已变化")?;
-    // Enabling another package version does not touch running requests. One that
-    // started on an earlier package keeps that package's code (`service_step`) and
-    // the operations it was accepted with. The Host still checks every write
-    // against the types and workflows that are active now.
-    let catalog = if request["digest"] == digest {
-        catalog
-    } else {
-        vec![request["contract"].clone()]
-    };
+    let Bound {
+        domain,
+        epoch,
+        digest,
+        catalog,
+    } = Bound::to(&w, project, request)?;
     let name = text(effect, "operation")?;
     let op = operation(&catalog, request, name)?;
     let id = text(request, "id")?;
-    let (domain, active_epoch) = packages.project_binding(project)?.ok_or_else(denied)?;
-    if active_epoch != epoch {
-        return Err(denied());
-    }
     let pilot = matches!(op["effect"].as_str(), Some("state_get" | "state_put"))
         && super::release::state_pilot(&w, request, &domain, epoch, &digest)?;
     packages.require_project_admission(project, pilot)?;

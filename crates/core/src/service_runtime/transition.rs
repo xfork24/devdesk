@@ -61,9 +61,10 @@ pub(super) fn apply(r: &mut Value, v: &Verdict) {
     }
 }
 
-/// `None` when it has ended or is already stopping. Otherwise the question it was waiting for.
+/// `None` when it has ended, is already stopping, or has reached the commit point of its
+/// completion. Otherwise the question it was waiting for.
 fn stop(r: &mut Value, actor: &str) -> Option<Value> {
-    if terminal(r) || r["status"] == "cancelling" {
+    if terminal(r) || r["status"] == "cancelling" || completion::committing(r) {
         return None;
     }
     let question = clear_wait(r);
@@ -323,7 +324,7 @@ fn note(r: &mut Value, error: &Error, v: &Verdict, now: u64, entry: &str) {
 
 /// The time of the request is over. The question it was waiting for, as [`cancel`].
 pub fn expire(r: &mut Value) -> Option<Value> {
-    if terminal(r) || r["status"] == "cancelling" {
+    if terminal(r) || r["status"] == "cancelling" || completion::committing(r) {
         return None;
     }
     r["error"] = json!({"code":"deadline_exceeded","message":"请求期限已到"});

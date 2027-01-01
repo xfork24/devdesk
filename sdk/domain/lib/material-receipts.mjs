@@ -3,6 +3,7 @@
 // 本地测试就会报错，不会等到平台试运行才发现。Host 的测试用同一张表核对真实回执。
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
+import { conflictProblems } from "./completion-state.mjs";
 
 export const RECEIPT_SHAPES = JSON.parse(
   readFileSync(new URL("./receipt-shapes.json", import.meta.url), "utf8"),
@@ -108,6 +109,7 @@ export function receiptProblems(effect, receipt, contract = null, previous = nul
   if (effect.calls && !problems.length) problems.push(...gatheredProblems(effect, receipt));
   if (name === "state_put" && receipt?.conflict !== undefined && effect.on_conflict !== "receipt")
     problems.push('只有写操作附带 on_conflict: "receipt" 时才返回冲突回执，否则平台直接结束本步骤');
+  if (name === "complete" && !problems.length) problems.push(...conflictProblems(effect, receipt));
   if (name === "transaction" && !problems.length) problems.push(...settledProblems(effect, receipt, contract));
   if (!problems.length) return [];
   const fields = isObject(shape) ? Object.keys(shape).filter((key) => key !== "$open").join("、") : "";

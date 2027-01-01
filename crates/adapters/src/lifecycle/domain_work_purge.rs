@@ -610,6 +610,33 @@ fn preserve_references(
     Ok(())
 }
 
+// 请求办结时一起写入的对象和修订，以项目库自己的回执为准。
+fn written_together(
+    conn: &Connection,
+    project: &str,
+    command: &Value,
+) -> Result<BTreeSet<(String, u64)>> {
+    let Some(command) = command.as_str() else {
+        return Ok(BTreeSet::new());
+    };
+    let raw = conn
+        .query_row(
+            "SELECT result FROM operations WHERE id=?",
+            [devdesk_core::entity_batch_receipt(project, command)],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(storage)?;
+    let Some(raw) = raw else {
+        return Ok(BTreeSet::new());
+    };
+    let receipt = payload_store::decode_result(conn, &raw)?;
+    let entities = receipt["entities"].as_array().into_iter().flatten();
+    Ok(entities
+        .filter_map(|e| Some((e["id"].as_str()?.to_owned(), e["revision"].as_u64()?)))
+        .collect())
+}
+
 // Service state is shared by default. A per-submission key or a structured
 // attachment and an uninterrupted chain of this request's writes prove ownership.
 fn select_request_states(
@@ -644,6 +671,7 @@ fn select_request_states(
     let files: BTreeSet<_> = strings(&request["bound_files"])
         .map(str::to_owned)
         .collect();
+    let together = written_together(conn, project, &request["state_commit"])?;
     let mut check = conn
         .prepare_cached("SELECT result FROM operations WHERE id=?")
         .map_err(storage)?;
@@ -668,8 +696,11 @@ fn select_request_states(
         let keys: Vec<_> = keys.collect();
         let mut owned = true;
         for revision in 0..row.revision {
-            let mut found = false;
+            let mut found = together.contains(&(entity.to_owned(), revision + 1));
             for candidate in &keys {
+                if found {
+                    break;
+                }
                 let op = candidate["operation"].as_str().unwrap_or_default();
                 let key = candidate["key"].as_str().unwrap_or_default();
                 let command = format!("service:{id}:{op}:{key}:{revision}");
@@ -1989,9 +2020,9 @@ mod service_purge_tests {
         db.execute_batch("CREATE TABLE operations(id TEXT PRIMARY KEY,result TEXT NOT NULL)")
             .map_err(storage)?;
         let entity = uuid::Uuid::new_v4().to_string();
-        let request = json!({"id":"submitted", "bound_files":["input"],"materials":[], "shared":["input"],
+        let mut request = json!({"id":"submitted", "bound_files":["input"],"materials":[], "shared":["input"],
             "state_candidates":[{"key":"key","operation":"save","digest":"d","type_ref":"custom.record:1","entity":entity}]});
-        let owns = |data: Value| -> Result<bool> {
+        let owned = |request: &Value, data: Value| -> Result<bool> {
             let row = Governance {
                 id: "row".into(),
                 kind: "domain_entity".into(),
@@ -2000,9 +2031,10 @@ mod service_purge_tests {
                 data: json!({"payload":{"type_ref":"custom.record:1","id":entity,"data":data}}),
             };
             let mut owners = BTreeSet::new();
-            select_request_states(&db, "project", &request, &[row], &mut owners)?;
+            select_request_states(&db, "project", request, &[row], &mut owners)?;
             Ok(owners.contains(&entity))
         };
+        let owns = |data: Value| owned(&request, data);
         let write = |revision: u64, owner: &str| -> Result<()> {
             let command = format!("service:submitted:save:key:{revision}");
             let hash = devdesk_domain::configuration_hash(&("d", "project", command));
@@ -2016,6 +2048,10 @@ mod service_purge_tests {
             .map_err(storage)?;
             Ok(())
         };
+        let first = format!(
+            "domain-entity:{}",
+            devdesk_domain::configuration_hash(&("d", "project", "service:submitted:save:key:0"))
+        );
         let bound = json!({"attachments":[{"material_id":"input"}]});
         write(0, &entity)?;
         assert!(!owns(bound.clone())?);
@@ -2024,7 +2060,32 @@ mod service_purge_tests {
         write(1, &entity)?;
         assert!(!owns(json!({"counter":1,"comment":"input"}))?);
         assert!(!owns(json!({"attachments":[{"material_id":"another"}]}))?);
-        assert!(owns(bound)?);
+        assert!(owns(bound.clone())?);
+
+        // 第二次写入随办结提交：只认请求自己的那份回执，并且修订要接得上。
+        db.execute("DELETE FROM operations WHERE id<>?", [first])
+            .map_err(storage)?;
+        assert!(!owns(bound.clone())?);
+        let together = |command: &str, revision: u64| -> Result<()> {
+            let result = json!({"entities":[{"id":"other","revision":1},
+                {"id":entity,"revision":revision}]});
+            db.execute(
+                "INSERT OR REPLACE INTO operations VALUES(?,?)",
+                params![
+                    devdesk_core::entity_batch_receipt("project", command),
+                    result.to_string()
+                ],
+            )
+            .map_err(storage)?;
+            Ok(())
+        };
+        request["state_commit"] = json!("done");
+        together("foreign", 2)?;
+        assert!(!owned(&request, bound.clone())?);
+        together("done", 3)?;
+        assert!(!owned(&request, bound.clone())?);
+        together("done", 2)?;
+        assert!(owned(&request, bound)?);
         Ok(())
     }
 }
