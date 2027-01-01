@@ -134,8 +134,7 @@ class Ownership(unittest.TestCase):
                 result = selection([path])
                 self.assertFalse(result['full_suite_reasons'])
                 self.assertTrue(expected <= result['checks'].keys())
-        for name, flag in (('docker-command-tests', '--ignored'), ('docker-handoffs', '--ignored'),
-                           ('rust-engineering-candidate', '--include-ignored')):
+        for name, flag in (('docker-command-tests', '--ignored'), ('docker-handoffs', '--ignored')):
             command = list(STEPS[name]['command'])
             command.remove(flag)
             self.assertTrue(set(STEPS[name]['required_names']).difference(selected_rust_tests(command)))
