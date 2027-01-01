@@ -407,6 +407,16 @@ Q1 至 Q11 的事实见[计划第四节](PLAN.md#四已经发现的疑点)。
 | Q188 | 远端 `rust` 在两个系统上各失败 2 项，都是本轮修复带来的：流程读取自己持有的执行时到其他流程里找归属；父流程等待时的读取次数用例仍按旧行为断言 | `b6fec0d48` | 先认流程自己的步骤；正文缓存后父流程等待期间不再读取，断言改为 0 次。本机重现后修复，相关 11 项通过 | 等推送后的远端 `rust` |
 | Q189 | 远端 `e2e` 的页面比对连续失败 2 次：列表里的旧修订名称要等历史目录读完才出现，用例读早了。最初误判为偶发，重跑后同样失败 | `b6fec0d48`、`19e05fb47` | 人为延迟 3 秒可稳定重现（编号 30 毫秒出现，名称 3128 毫秒出现）；用例改为等名称出现后再比对 | 等推送后的远端 `e2e` |
 | Q190 | 主管一次发出几个并行调用时，后面的调用可能没有回复，这一轮一直停住，不报错也不恢复。登记第 4 个调用时，主管记录刚被同批的第 2 个调用更新；这次版本冲突让平台放弃整批观察，没登记的调用就丢了 | `371da267d` | 冲突不在会话、轮次和执行器上时保留这一批，下一轮重新读取后再登记，已登记的调用凭回执不重复。用例 `a_call_is_admitted_after_another_call_of_its_batch_moved_the_controller` 先失败后通过。历史数据里只有这一次 | 隔离 Host 11:36 实际发生，样本 route-current-8b9b |
+| Q191 | 主管可以自己保存项目的岗位配置，再把在途流程切到这份配置，等于不经人同意就换掉执行器和模型 | `d20734d50` | 项目配置记下由哪个主管保存；执行器和模型的选择不是由人作出时，既不给出切换动作，也拒绝提交。是否由人选定，按流程实际使用的岗位修订比较；改进的采用与回退核对预演内容时不计保存人。用例 `a_manager_that_saves_another_model_itself_cannot_move_its_run_to_it` 走真实的预演、保存、切换调用 | 2027-01-01 对 B 组的独立审查 |
+| Q192 | 人为一个流程临时换了模型，或恢复时选了“保持原模型”，主管仍会被提示切回项目配置；登记等待后，“上次切换失败”的记录也会丢；主管的 Agent 已停用时，失败的切换每秒重试，主管停住且没有人知道 | `d20734d50` | 记下人选择时看到的项目配置，此后由人改选才再给出切换；两项记录跨等待保留；不能恢复的主管停在暂停状态，写明原因并通知负责人。用例 `a_model_a_person_chose_for_this_run_is_not_replaced_by_the_manager`、`a_manager_that_can_no_longer_run_is_left_paused_with_the_reason` | 同 Q191 |
+| Q193 | 一条命令在两次读取之间遇到版本变化时直接报冲突，不像提交时那样重新读取。并行派发因此偶尔失败 | `d20734d50` | 两处冲突带相同的说明，按同一规则重读。用例 `a_row_that_moved_between_two_reads_is_named_like_one_that_moved_before_the_commit` | `main` 上 `parallel_dispatches_do_not_fail_on_versions_the_caller_never_stated` 偶发失败 |
+| Q194 | 测试设计岗位的改进找不到包内验证流程：任务流程改了测试步骤的说明，验证流程没有同步 | `a6c164567` | 新增 `workflow-test-method-evaluation:6`，与任务流程逐字一致。用例 `v06_default_standard_keeps_agent_scheduling_and_updates_task_skill_in_both_roots` 先失败后通过 | 合入 A 组后 `main` 上的用例 |
+| Q195 | 服务请求里已经答复的问题，在服务走下一步之前仍显示为待答复；主管就旧计划或旧版本提过的问题会当成当前问题显示；重试被退回的结果时，清单写成“技术失败” | `d20734d50` | 由请求自身作答的问题随待办关闭而消失；只取与当前计划、控制版本和步骤版本一致的提问；清单按失败类别说明。用例 `an_answered_question_of_the_request_is_no_longer_shown` 等 | 2027-01-01 对 B、D 组的独立审查 |
+| Q196 | 子流程整体返工时，上一次执行没有产物的步骤看不到更早一次的产物，从头再写 | `d20734d50` | 与单步返工共用一段取上一版产物的代码。用例 `child_rework_keeps_work_budget_and_replaces_only_the_selected_invocation_member` | 2027-01-01 对 A 组的独立审查 |
+| Q197 | 每次升版都把全部旧修订留在包里，两个包的目录从 1299 个文件涨到 6600 多个，安装和读取都变慢 | `a6c164567` | 删除没有任何引用的旧修订，软件开发包留 654 条，领域接入包留 578 条；守护用例防止再次积压 | 用户 2027-01-01 同意清理 |
+| Q198 | 远端 CI 由前一个工作流触发的后续工作流，只追查了一层。后续的后续还没结束时就报通过，晚到的失败会漏掉 | `d20734d50` | 逐层追查，直到没有归不到来源的工作流。用例 `a_follow_up_of_a_follow_up_leaves_the_result_open`；原用例 `a_follow_up_workflow_counts_when_its_name_has_the_commit` 的回放数据缺第一次运行，已补 | 2027-01-01 对 C 组第二次修正的独立审查 |
+| Q199 | 工具步骤的自动重试用完、原参数又会再次被拒时，人只能退回上游，界面没有写；步骤等平台材料、对话次数也用完时，提示仍写由主管转交，实际只有人能处理 | `d20734d50` | 与已停止的步骤共用一段说明，写明能否重试、要退回哪里；材料的提示改为由人答复。用例 `a_person_can_move_every_state_of_a_manual_run`、`every_state_of_an_agent_step_has_an_exit_under_a_manager` 加严后先失败 | 加严“每种卡住状态都有出路”的用例 |
+| Q200 | 用例 `a_step_stopped_while_its_workflow_is_paused_stops_to_wait_for_remote_ci` 在 `main` 上必然失败：停止步骤时把步骤编号当作流程编号 | `d20734d50` | 改正用例的调用，功能没有改动 | 合入 C 组后 `main` 上的用例 |
 
 ## 等待你提供
 
