@@ -1,5 +1,6 @@
 //! Bounded scheduler workers. This registry deduplicates coordinator stages;
 //! requests and resource commits never acquire it to read or write business data.
+use super::ready;
 use devdesk_adapters::docker::DAEMON_UNAVAILABLE;
 use devdesk_domain::{Error, Result, configuration_hash, err};
 use serde_json::{Value, json};
@@ -116,7 +117,7 @@ pub(super) struct Background {
     pub conversation_next: AtomicUsize,
     pub catalog_next: AtomicUsize,
     pub wake: Wake,
-    pub ready: super::ready::Ready,
+    pub ready: ready::Ready,
     pub runnable: AtomicBool,
     maintenance: Mutex<Option<std::time::Instant>>,
     idle_stages: Mutex<BTreeMap<String, (u64, std::time::Instant)>>,
@@ -243,8 +244,46 @@ impl Background {
             .lock()
             .map_err(|e| err("scheduler", e.to_string()))?;
         Ok(idle.get(key).is_none_or(|(observed, since)| {
-            *observed != cursor || since.elapsed() >= std::time::Duration::from_secs(1)
+            *observed != cursor || since.elapsed() >= self.ready.fallback()
         }))
+    }
+    /// The roots of a project to visit now: each of them after a commit. Without one the fallback
+    /// looks at a single root a second, the one that was judged longest ago. What a commit does
+    /// not announce is rare, so waiting roots must not each cost a visit every second.
+    pub fn roots_due(&self, project: &str, roots: Vec<String>, cursor: u64) -> Result<Vec<String>> {
+        let keys: Vec<_> = roots
+            .iter()
+            .map(|root| ready::driver_key(project, root))
+            .collect();
+        let known: std::collections::BTreeSet<_> = keys.iter().collect();
+        let workers = format!("{project}:driver:");
+        let mut idle = self
+            .idle_stages
+            .lock()
+            .map_err(|e| err("scheduler", e.to_string()))?;
+        // The workers of roots that have ended.
+        idle.retain(|key, _| !key.starts_with(&workers) || known.contains(key));
+        let judged = |key: &String| {
+            idle.get(key)
+                .filter(|(observed, _)| *observed == cursor)
+                .map(|(_, since)| *since)
+        };
+        let latest = keys.iter().filter_map(judged).max();
+        let oldest = keys.iter().filter_map(judged).min();
+        let quiet = latest.is_some_and(|at| at.elapsed() >= self.ready.fallback());
+        let mut fallback = oldest.filter(|_| quiet);
+        let due: Vec<_> = keys
+            .iter()
+            .map(|key| match judged(key) {
+                None => true,
+                since => since == fallback && fallback.take().is_some(),
+            })
+            .collect();
+        Ok(roots
+            .into_iter()
+            .zip(due)
+            .filter_map(|(root, due)| due.then_some(root))
+            .collect())
     }
     pub fn stage_finished(&self, key: String, before: u64, after: u64) -> Result<()> {
         let mut idle = self
@@ -252,14 +291,6 @@ impl Background {
             .lock()
             .map_err(|e| err("scheduler", e.to_string()))?;
         if before == after {
-            if idle.len() >= 128 && !idle.contains_key(&key) {
-                let oldest = idle
-                    .iter()
-                    .min_by_key(|(_, (_, since))| *since)
-                    .map(|(key, _)| key.clone())
-                    .unwrap();
-                idle.remove(&oldest);
-            }
             idle.insert(key, (after, std::time::Instant::now()));
         } else {
             idle.remove(&key);
@@ -501,13 +532,52 @@ mod idle_tests {
             .stage_finished("project:stage:driver".into(), 3, 4)
             .unwrap();
         assert!(background.stage_due("project:stage:driver", 4).unwrap());
-        for n in 0..130 {
+    }
+
+    #[test]
+    fn a_commit_makes_every_root_due_and_the_fallback_one_a_second() {
+        let background = Background::default();
+        let roots = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+        let all = roots(&["a", "b", "c"]);
+        let due = |cursor| background.roots_due("p", all.clone(), cursor).unwrap();
+        let judged = |root: &str, cursor| {
             background
-                .stage_finished(format!("other-{n}"), 4, 4)
+                .stage_finished(ready::driver_key("p", root), cursor, cursor)
                 .unwrap();
+        };
+        let pass = |ms| {
+            for (_, since) in background.idle_stages.lock().unwrap().values_mut() {
+                *since -= std::time::Duration::from_millis(ms);
+            }
+        };
+        assert_eq!(due(1), all, "never judged");
+        for root in ["b", "a", "c"] {
+            judged(root, 1);
+            pass(10);
         }
-        assert_eq!(background.idle_stages.lock().unwrap().len(), 128);
-        assert!(background.stage_due("project:stage:driver", 4).unwrap());
+        assert!(due(1).is_empty());
+        for expected in ["b", "a", "c", "b"] {
+            pass(1_000);
+            assert_eq!(due(1), roots(&[expected]));
+            assert_eq!(due(1), roots(&[expected]), "until it has been judged");
+            judged(expected, 1);
+            assert!(due(1).is_empty());
+        }
+        assert_eq!(due(2), all, "a commit");
+        judged("a", 2);
+        assert_eq!(due(2), roots(&["b", "c"]));
+        // A root that has ended leaves nothing behind, and other projects are not touched.
+        judged("b", 2);
+        background
+            .stage_finished(ready::driver_key("q", "a"), 2, 2)
+            .unwrap();
+        assert!(
+            background
+                .roots_due("p", roots(&["a"]), 2)
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(background.idle_stages.lock().unwrap().len(), 2);
     }
 }
 

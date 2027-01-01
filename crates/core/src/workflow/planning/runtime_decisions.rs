@@ -125,7 +125,7 @@ mod tests {
             .map(|((model, manager), version)| saved(version, model, *manager))
             .collect::<Vec<_>>();
         let state = ProjectState {
-            governance: governance.clone(),
+            governance: governance.clone().into(),
             ..Default::default()
         };
         chosen_by_a_person(&state, governance.last().unwrap(), &run(), seen)
@@ -150,7 +150,7 @@ mod tests {
             row
         };
         let state = ProjectState {
-            governance: vec![saved(1, "a"), saved(2, "b")],
+            governance: vec![saved(1, "a"), saved(2, "b")].into(),
             ..Default::default()
         };
         let chosen = |role: &str| {
@@ -168,7 +168,8 @@ mod tests {
                 saved(1, "a", false),
                 saved(2, "b", true),
                 saved(3, "b", false),
-            ],
+            ]
+            .into(),
             ..Default::default()
         };
         let rule = WorkflowActor::Coordinator {

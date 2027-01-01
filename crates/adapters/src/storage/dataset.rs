@@ -144,7 +144,7 @@ pub(super) fn open_engineering_layout(
             version,
             0 | PROJECT_SCHEMA_VERSION | resource_commits::owners::VERSION
         ),
-        "数据集协议不兼容（当前支持 v66 或新建 v68 项目库。v64 请停机运行 devdesk-host storage migrate --data PATH，v65 及更早版本请只读导出）",
+        "数据集协议不兼容（当前支持 v67 或新建 v68 项目库。v64 和 v66 请停机运行 devdesk-host storage migrate --data PATH，v65 及 v64 以前的版本请只读导出）",
     )?;
     require(
         !owners.exists() || version == resource_commits::owners::VERSION,

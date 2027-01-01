@@ -1090,7 +1090,7 @@ impl Engine {
                 let _bodies = self.store.observation_bodies();
                 let result = (|| -> Result<()> {
                     let root = WorkflowHeaderFacts::read(self, id)?;
-                    if root.record.data["status"] != status {
+                    if json!(root.instance.status) != status {
                         let _filtered = self.store.observe_query("runtime.observation.filtered");
                         return Ok(());
                     }
@@ -1142,7 +1142,6 @@ impl Engine {
                         .iter()
                         .filter(|id| *id > &after)
                         .chain(candidates.iter().filter(|id| *id <= &after))
-                        .take(16)
                         .cloned()
                         .collect::<Vec<_>>();
                     for (index, id) in ordered.iter().enumerate() {
@@ -1191,6 +1190,9 @@ impl Engine {
 type ObservationCursors =
     crate::runtime_callbacks::RuntimeCursor<std::collections::BTreeMap<String, Id>>;
 
+/// As many as `runtime_record_page_at` returns at once.
+const OBSERVED_PAGE: usize = 16;
+
 fn observe_pages(
     cursors: &ObservationCursors,
     elapsed: impl Fn() -> std::time::Duration,
@@ -1219,28 +1221,45 @@ fn observe_pages(
             break;
         }
         let key = format!("workflow-observe:{status}");
-        let mut after = cursors.lock().get(&key).cloned();
-        let mut ids = page(status, after.as_deref())?;
-        if ids.is_empty() && after.is_some() && (!visited || !exhausted()) {
-            ids = page(status, None)?;
-        }
-        for id in ids {
-            if visited && exhausted() {
-                return Ok(());
-            }
-            visited = true;
-            // A read, even a wrapped or slow one, never advances progress.
-            // Count failed attempts too, so a bad root cannot pin the queue.
-            let result = observe(status, &id);
-            {
-                let mut positions = cursors.lock();
-                if positions.get(&key) != after.as_ref() {
-                    return result;
+        let first = cursors.lock().get(&key).cloned();
+        let mut at = first.clone();
+        // Once around: the runs behind the cursor, then those before it. A pass that changes
+        // nothing is not repeated until the next commit, so time allowing it leaves none out.
+        for wrapped in [false, true] {
+            let mut after = if wrapped { None } else { first.clone() };
+            loop {
+                let ids = page(status, after.as_deref())?;
+                let more = ids.len() >= OBSERVED_PAGE;
+                after = ids.last().cloned();
+                for id in ids {
+                    if wrapped && first.as_ref().is_some_and(|first| id > *first) {
+                        break;
+                    }
+                    if visited && exhausted() {
+                        return Ok(());
+                    }
+                    visited = true;
+                    // A read, even a wrapped or slow one, never advances progress.
+                    // Count failed attempts too, so a bad root cannot pin the queue.
+                    let result = observe(status, &id);
+                    {
+                        let mut positions = cursors.lock();
+                        if positions.get(&key) != at.as_ref() {
+                            return result;
+                        }
+                        positions.insert(key.clone(), id.clone());
+                        at = Some(id);
+                    }
+                    result?;
                 }
-                positions.insert(key.clone(), id.clone());
-                after = Some(id);
+                let around = wrapped && after >= first;
+                if !more || around || visited && exhausted() {
+                    break;
+                }
             }
-            result?;
+            if first.is_none() || visited && exhausted() {
+                break;
+            }
         }
     }
     Ok(())
@@ -1306,6 +1325,37 @@ mod observation_tests {
         );
         assert!(result.is_err());
         assert_eq!(cursors.lock()["workflow-observe:running"], "bad");
+    }
+
+    /// A pass that stopped at the last run would call the stage idle with the first ones unseen.
+    #[test]
+    fn a_pass_with_time_left_looks_at_every_run_once_from_any_offset() {
+        for size in [1, 2, 4, 16, 17, 32, 40] {
+            for offset in 0..size {
+                let cursors = ObservationCursors::default();
+                cursors
+                    .lock()
+                    .insert("workflow-observe:running".into(), format!("{offset:02}"));
+                let mut seen = vec![0; size];
+                observe_pages(
+                    &cursors,
+                    Duration::default,
+                    |status, after| {
+                        Ok((0..if status == "running" { size } else { 0 })
+                            .map(|i| format!("{i:02}"))
+                            .filter(|i| i.as_str() > after.unwrap_or(""))
+                            .take(OBSERVED_PAGE)
+                            .collect())
+                    },
+                    |_, id| {
+                        seen[id.parse::<usize>().unwrap()] += 1;
+                        Ok(())
+                    },
+                )
+                .unwrap();
+                assert!(seen.iter().all(|n| *n == 1), "{size} {offset}: {seen:?}");
+            }
+        }
     }
 
     #[test]

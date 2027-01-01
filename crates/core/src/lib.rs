@@ -511,6 +511,7 @@ impl SchedulingStage {
 }
 pub struct Engine {
     pub(crate) driver_indexes: driver_index::DriverIndexes,
+    pub(crate) waiting_changes: workflow_change_commit::WaitingChanges,
     configuration_reset: std::sync::Mutex<()>,
     pub(crate) pending_journals: Arc<runtime_callbacks::PendingJournals>,
     pub(crate) effect_in_flight: Arc<in_flight::InFlight>,
@@ -585,6 +586,7 @@ impl Engine {
             configuration_reset: std::sync::Mutex::new(()),
             driver_indexes: Default::default(),
             runtime_callback_cursors: Default::default(),
+            waiting_changes: Default::default(),
             pending_journals: Default::default(),
             effect_in_flight: Default::default(),
             experience_cursor: Default::default(),
@@ -973,7 +975,7 @@ impl Engine {
                 self.tick_conversations_with_stop(allowance, should_stop)
             }
             SchedulingStage::Workflows => self.evaluate_native_workflows(),
-            SchedulingStage::PlanChanges => self.drive_workflow_changes(),
+            SchedulingStage::PlanChanges => self.drive_workflow_changes_until(should_stop),
             SchedulingStage::Segments => self.drive_workflow_segments(),
             SchedulingStage::Drivers => self.drive_rust_workflows(),
         };

@@ -8,7 +8,12 @@ use super::*;
 use devdesk_core::{Command, Engine, concurrency::*, id};
 use devdesk_domain::configuration_hash;
 
-fn command(engine: &Engine, method: &str, target: Option<&str>, payload: Value) -> Value {
+pub(crate) fn command(
+    engine: &Engine,
+    method: &str,
+    target: Option<&str>,
+    payload: Value,
+) -> Value {
     let revision = target.and_then(|target| {
         let mut keys = vec![
             ResourceKey::new("governance", target),
@@ -40,7 +45,7 @@ fn command(engine: &Engine, method: &str, target: Option<&str>, payload: Value) 
         .unwrap()
 }
 
-fn seed_feature_entity(
+pub(crate) fn seed_feature_entity(
     engine: &Engine,
     project: &str,
     digest: &str,
@@ -71,7 +76,7 @@ fn seed_feature_entity(
         .unwrap()
 }
 
-fn start_feature_workflow(engine: &Engine, feature_id: &str, digest: &str) -> Value {
+pub(crate) fn start_feature_workflow(engine: &Engine, feature_id: &str, digest: &str) -> Value {
     let binding = devdesk_core::DomainWorkflowBinding {
         digest: digest.into(),
         owner_type: "software-development.feature:1".into(),
@@ -496,7 +501,7 @@ fn scheduler_completes_two_independent_roots_once_and_drain_defers_both() {
         );
         roots.push(id.to_owned());
     }
-    let drivers = engine.rust_driver_page().unwrap();
+    let drivers = engine.rust_drivers().unwrap();
     assert_eq!(drivers.len(), 2);
     workspace.set_draining(true);
     workspace.tick_fixture(|| false).unwrap();
@@ -506,6 +511,14 @@ fn scheduler_completes_two_independent_roots_once_and_drain_defers_both() {
             .all(|k| header(k)["data"]["steps"][0]["status"] == "queued")
     );
     workspace.set_draining(false);
+    // Each root has its own worker: neither waits until the other has taken its step.
+    let trace = devdesk_adapters::performance::Trace::start();
+    workspace.tick_fixture(|| false).unwrap();
+    assert_eq!(
+        trace.finish()["counters"]["scheduler.driver_admitted"],
+        2,
+        "both roots are admitted in one pass"
+    );
     for _ in 0..32 {
         workspace.tick_fixture(|| false).unwrap();
         if roots
@@ -528,9 +541,9 @@ fn scheduler_completes_two_independent_roots_once_and_drain_defers_both() {
     }
     let cursor = engine.store.event_cursor().unwrap();
     for id in drivers {
-        engine.drive_rust_candidate(&id).unwrap();
+        engine.drive_rust_visit(&id, || Ok(true)).unwrap();
     }
     assert_eq!(engine.store.event_cursor().unwrap(), cursor);
-    assert!(engine.rust_driver_page().unwrap().is_empty());
+    assert!(engine.rust_drivers().unwrap().is_empty());
     workspace.stop_owned_runtime().unwrap();
 }

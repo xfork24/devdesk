@@ -2,9 +2,10 @@
 use crate::{
     concurrency::*,
     tool_calls::WorkflowToolAuthority,
-    workflow_commits::{decoded, is_header_of},
+    workflow_commits::{WorkflowRecord, decoded, is_header_of},
     *,
 };
+use std::collections::BTreeMap;
 
 pub fn version(row: &ResourceSnapshot) -> ResourceVersion {
     ResourceVersion {
@@ -29,8 +30,24 @@ pub fn version(row: &ResourceSnapshot) -> ResourceVersion {
         revision: row.revision,
     }
 }
+/// What tells two values of a field apart. Errors are stored and shown, and a field can hold
+/// whole documents, so those are named by their size and digest.
+fn described(value: Option<&Value>) -> Value {
+    match value {
+        None => json!("absent"),
+        Some(value) if value.is_object() || value.is_array() || value.is_string() => {
+            let text = value.to_string();
+            // A status, an identity or a time says more than its digest.
+            if text.len() <= 100 {
+                return value.clone();
+            }
+            json!({"bytes":text.len(),"digest":configuration_hash(value)})
+        }
+        Some(value) => value.clone(),
+    }
+}
 pub struct WorkflowResources {
-    pub record: Arc<ConfigurationRecord>,
+    pub record: Arc<WorkflowRecord>,
     pub instance: Arc<ConfiguredWorkflowInstance>,
     pub header: ResourceSnapshot,
     pub execution: StepExecution,
@@ -44,7 +61,7 @@ impl WorkflowResources {
             ResourceKey::new("workflow_header", instance),
             ResourceKey::new("workflow_step", json!([instance, execution]).to_string()),
         ];
-        let rows = store.read_resources(&keys)?;
+        let mut rows = store.read_resources(&keys)?;
         require(
             rows.len() == 3 && rows.iter().zip(&keys).all(|(r, k)| &r.resource == k),
             "步骤与流程头事实不完整",
@@ -67,6 +84,7 @@ impl WorkflowResources {
                     .is_some_and(|s| s.iter().any(|s| s == selected)),
             "流程头与步骤不属于同一已提交事实",
         )?;
+        let raw = rows[0].value.take().unwrap_or_default();
         let (record, instance) = decoded(store, raw)?;
         require(
             record.r#type == "workflow_instance"
@@ -132,19 +150,38 @@ impl WorkflowResources {
     /// selected native step and declared upstream witnesses are read again.
     pub fn from_header(
         store: &dyn ProjectStore,
-        record: &Arc<ConfigurationRecord>,
+        record: &Arc<WorkflowRecord>,
         instance: &Arc<ConfiguredWorkflowInstance>,
         header: &ResourceSnapshot,
         id: &str,
     ) -> Result<Self> {
+        Self::from_known(store, (record, instance, header), id, &BTreeMap::new())
+    }
+    /// `known` holds step rows that were just read; others are read here.
+    pub(crate) fn from_known(
+        store: &dyn ProjectStore,
+        (record, instance, header): (
+            &Arc<WorkflowRecord>,
+            &Arc<ConfiguredWorkflowInstance>,
+            &ResourceSnapshot,
+        ),
+        id: &str,
+        known: &BTreeMap<ResourceKey, ResourceSnapshot>,
+    ) -> Result<Self> {
+        let read = |id: &str| -> Result<ResourceSnapshot> {
+            let key = ResourceKey::new("workflow_step", json!([record.id, id]).to_string());
+            match known.get(&key) {
+                Some(row) => Ok(row.clone()),
+                None => Ok(store.read_resources(std::slice::from_ref(&key))?.remove(0)),
+            }
+        };
         let execution = instance
             .steps
             .iter()
             .find(|e| e.id == id)
             .ok_or_else(|| err("not_found", "原步骤不存在"))?
             .clone();
-        let key = ResourceKey::new("workflow_step", json!([record.id, id]).to_string());
-        let step = store.read_resources(std::slice::from_ref(&key))?.remove(0);
+        let step = read(id)?;
         let original = store.encode_runtime_value(&json!(execution))?;
         if step.value.as_ref() != Some(&original) {
             let mut changed = serde_json::Map::new();
@@ -164,7 +201,10 @@ impl WorkflowResources {
                 let expected = original.get(key);
                 let actual = step.value.as_ref().and_then(|v| v.get(key));
                 if expected != actual {
-                    changed.insert(key.clone(), json!({"expected":expected,"actual":actual}));
+                    changed.insert(
+                        key.clone(),
+                        json!({"expected":described(expected),"actual":described(actual)}),
+                    );
                 }
             }
             return Err(err("revision_conflict", "原步骤在准备期间已变化")
@@ -190,12 +230,7 @@ impl WorkflowResources {
                 if upstream.id == execution.id {
                     continue;
                 }
-                let row = store
-                    .read_resources(&[ResourceKey::new(
-                        "workflow_step",
-                        json!([record.id, upstream.id]).to_string(),
-                    )])?
-                    .remove(0);
+                let row = read(&upstream.id)?;
                 if !row
                     .value
                     .as_ref()
@@ -355,4 +390,22 @@ fn workflow_chain(
         reads = reads.merge([version(&owner)])?;
     }
     unreachable!("the ancestor walk returns at the root or fails on a cycle")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reported_difference_never_carries_the_documents_it_compares() {
+        let report = "报告".repeat(100_000);
+        let long = json!({ "report": report });
+        let described_long = described(Some(&long));
+        assert_eq!(described_long["bytes"], long.to_string().len());
+        assert!(described_long.to_string().len() < 200);
+        assert_ne!(described_long, described(Some(&json!({"report":"other"}))));
+        assert_eq!(described(Some(&json!("running"))), "running");
+        assert_eq!(described(Some(&json!(7))), 7);
+        assert_eq!(described(None), "absent");
+    }
 }

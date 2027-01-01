@@ -249,7 +249,8 @@ impl Engine {
     pub(crate) fn prepare_initial_native_driver(
         &self,
         commit: &mut WorkflowCommit<'_>,
-        root: &ConfigurationRecord,
+        root: &str,
+        scope: &Scope,
         instance: &ConfiguredWorkflowInstance,
         value: &Value,
         catalog: &ConfigurationCatalogSnapshot,
@@ -268,21 +269,21 @@ impl Engine {
         let policy = instance.plan.document.scheduling.clone();
         let mut row = record(
             "workflow_driver",
-            root.id.clone(),
-            root.scope.clone(),
+            root.to_owned(),
+            scope.clone(),
             "工作流驱动".into(),
             1,
             None,
             json!({"mode":selection.mode,"policy":policy,"epoch":1,"controller_id":controller,"expires_at":now()+policy.lease_seconds*1000,"reason":"","origin":commit.context.actor()}),
             false,
         );
-        row.id = format!("workflow-driver:{}", root.id);
+        row.id = format!("workflow-driver:{root}");
         commit.insert_record(&row)
     }
     pub(crate) fn prepare_native_root_controller(
         &self,
         commit: &mut WorkflowCommit<'_>,
-        root: &ConfigurationRecord,
+        root: &str,
         instance: &ConfiguredWorkflowInstance,
         catalog: &ConfigurationCatalogSnapshot,
     ) -> Result<Id> {
@@ -302,7 +303,7 @@ impl Engine {
                     && controller
                         .root_instance_id
                         .as_ref()
-                        .is_none_or(|id| id == &root.id),
+                        .is_none_or(|id| id == root),
                 "已有经理需要先通过原版本生命周期建立后继",
             )?;
             require(
@@ -318,7 +319,7 @@ impl Engine {
                 if let Some(request) = controller.planning.take() {
                     controller.plan_rejections.clear();
                     require(
-                        request["instance_id"] == root.id
+                        request["instance_id"] == root
                             && matches!(commit.context.actor(),WorkflowActor::Controller{controller_id,..} if controller_id==&row.id),
                         "待规划身份不匹配",
                     )?;
@@ -328,7 +329,7 @@ impl Engine {
                 if instance.plan.document_override {
                     controller.bootstrap_epoch = 0;
                 }
-                controller.root_instance_id = Some(root.id.clone());
+                controller.root_instance_id = Some(root.to_owned());
                 if let Some(seconds) = frozen_manager_turn_timeout_seconds(&catalog.state, instance)
                 {
                     controller.policy.timeout_seconds = seconds;
@@ -346,7 +347,7 @@ impl Engine {
                     .value
                     .clone()
                     .ok_or_else(|| err("not_found", "原经理租约缺失"))?;
-                value["root_instance_id"] = json!(root.id);
+                value["root_instance_id"] = json!(root);
                 commit.witness([version(&lease)])?;
                 commit.change(ResourceChange {
                     resource: lease.resource,
@@ -359,7 +360,7 @@ impl Engine {
             &catalog.state,
             &instance.project_id,
             &instance.owner_id,
-            Some((&root.id, instance)),
+            Some((root, instance)),
             false,
             &json!({}),
             self.project_orchestrator_role(&instance.project_id)?

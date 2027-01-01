@@ -171,10 +171,16 @@ impl Engine {
         let mut page = self
             .store
             .runtime_record_page_at(kind, status, after.as_deref(), &clock)?;
-        if page.ids.is_empty() && after.is_some() {
-            page = self
+        // The rows before the cursor are as likely to have changed as those behind it. A caller
+        // that finds nothing to do waits for the next commit, so it has to be given both.
+        if page.next_after.is_none()
+            && let Some(after) = &after
+        {
+            let head = self
                 .store
                 .runtime_record_page_at(kind, status, None, &clock)?;
+            page.ids
+                .extend(head.ids.into_iter().take_while(|id| id <= after));
         }
         if matches!(kind, "sealed_command_intent" | "configuration_transfer") {
             page.ids.truncate(4);

@@ -5,7 +5,7 @@ impl Engine {
     /// Import only the selected identity and exact source closure for detached discussion.
     pub fn import_discussion_agent(
         &self,
-        records: &[ConfigurationRecord],
+        records: &ConfigurationRecords,
         instance: &str,
     ) -> Result<()> {
         let selected = records
@@ -41,7 +41,7 @@ impl Engine {
 
     fn import_discussion_source(
         &self,
-        records: &[ConfigurationRecord],
+        records: &ConfigurationRecords,
         selection: &str,
         pending: Vec<Id>,
     ) -> Result<()> {
@@ -56,7 +56,7 @@ impl Engine {
 
     fn import_discussion_source_once(
         &self,
-        records: &[ConfigurationRecord],
+        records: &ConfigurationRecords,
         selection: &str,
         mut pending: Vec<Id>,
     ) -> Result<()> {

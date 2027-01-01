@@ -129,7 +129,7 @@ impl WorkflowCommit<'_> {
             let mut owner = instance.owner_id.clone();
             let mut scope = resources.record.scope.clone();
             let mut bindings = instance.role_agent_bindings.clone();
-            let mut plan = instance.plan.clone();
+            let mut plan = instance.plan.as_ref().clone();
             let mut effective = child.clone();
             let mut document = source.clone();
             if let Some(binding) = work_binding {
@@ -301,7 +301,7 @@ impl WorkflowCommit<'_> {
                 owner_id: owner.clone(),
                 workflow_ref: effective.id.clone(),
                 project_id: instance.project_id.clone(),
-                plan,
+                plan: Arc::new(plan),
                 role_agent_bindings: bindings,
                 inputs,
                 input_origins: input_origins.clone(),

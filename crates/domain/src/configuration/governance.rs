@@ -490,8 +490,7 @@ pub fn topological(nodes: &[(String, Vec<String>)]) -> Result<Vec<String>> {
 impl ProjectState {
     pub fn configuration(&self, id: &str) -> Result<&ConfigurationRecord> {
         self.governance
-            .iter()
-            .find(|r| r.id == id)
+            .get(id)
             .ok_or_else(|| err("not_found", format!("配置不存在: {id}")))
     }
     pub fn validate_governance(&self, before: &Self) -> Result<()> {

@@ -101,6 +101,9 @@ pub use artifact::*;
 #[path = "configuration/governance.rs"]
 mod governance;
 pub use governance::*;
+#[path = "configuration/records.rs"]
+mod configuration_records;
+pub use configuration_records::ConfigurationRecords;
 // Pure domain model: no I/O or adapter dependencies.
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

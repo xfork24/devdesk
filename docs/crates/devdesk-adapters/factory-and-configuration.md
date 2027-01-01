@@ -22,6 +22,7 @@
 | [catalog.rs](../../../crates/adapters/src/configuration/catalog.rs) | `GlobalStore`：获取数据集独占文件锁、校验布局标记与 `GLOBAL_SCHEMA_VERSION = 26`，管理全局配置库、全局偏好设置与项目预留目录 |
 | [configuration_backend.rs](../../../crates/adapters/src/configuration/configuration_backend.rs) | 实现 `ports::ConfigurationBackend`，提供底层源定义校验与后端能力检查 |
 | [configuration_cache.rs](../../../crates/adapters/src/configuration/configuration_cache.rs) | 版本化目录缓存，减少重复 JSON 解码。只读，不作为第二套源存储 |
+| [catalog_records.rs](../../../crates/adapters/src/configuration/catalog_records.rs) | 各项目目录快照共用逐字段完全相同的不可变记录，只按实际新增的部分计入缓存预算 |
 | [source_views.rs](../../../crates/adapters/src/configuration/source_views.rs) | 精确源修订的只读视图 |
 | [configuration_reset.rs](../../../crates/adapters/src/configuration/configuration_reset.rs) | 模板目录重置的存储提交动作，校验当前目录代次，防止旧编辑页面覆盖重置后的新目录 |
 

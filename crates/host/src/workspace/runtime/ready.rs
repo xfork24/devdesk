@@ -24,7 +24,7 @@ struct Entry {
     reconcile: bool,
 }
 impl Entry {
-    fn due(&self, generation: u64, now: u64) -> bool {
+    fn due(&self, generation: u64, now: u64, fallback: Duration) -> bool {
         self.reconcile
             || self.generation != generation
             || self
@@ -33,96 +33,71 @@ impl Entry {
                 .next_wake_ms
                 .is_some_and(|at| self.observed_wall < at && at <= now)
             || now < self.observed_wall
-            || (self.result.hints.pending && self.observed.elapsed() >= self.recheck())
+            || (self.result.hints.pending && self.observed.elapsed() >= self.recheck(fallback))
     }
     /// Stages that act on committed facts become due with the generation or a deadline, and
     /// this is only their fallback, the same second as in `Background::stage_due`. A running
     /// conversation is polled on every tick whether or not the hints are read again. The other
-    /// stages poll something outside the database. A page of drivers is one part of several,
-    /// and the next one follows without a commit.
-    fn recheck(&self) -> Duration {
+    /// stages poll something outside the database.
+    fn recheck(&self, fallback: Duration) -> Duration {
         let hints = &self.result.hints;
         let committed = hints.stages.iter().all(|stage| {
             scheduler::waits_for_a_commit(stage) || *stage == SchedulingStage::Conversations
         });
-        Duration::from_millis(if committed && self.result.drivers.is_empty() {
-            1000
+        if committed {
+            fallback
         } else {
-            75
-        })
+            Duration::from_millis(75)
+        }
     }
 }
-#[derive(Clone)]
 struct Offer {
-    ticket: u64,
     id: String,
     since: Instant,
-    follow: bool,
 }
+/// The roots of one project that wait for a worker, the longest wait first.
 #[derive(Default)]
-struct DriverQueue {
-    next: u64,
-    pending: std::collections::VecDeque<Offer>,
-    prefer_normal: bool,
-}
+struct DriverQueue(std::collections::VecDeque<Offer>);
 impl DriverQueue {
-    fn offer(&mut self, id: &str, follow: bool) {
-        if let Some(old) = self.pending.iter_mut().find(|item| item.id == id) {
-            performance::counter("scheduler.driver_duplicate", 1);
-            if follow {
-                old.follow = true;
-            }
-            return;
-        }
-        // Durable discovery will revisit overflow. Never discard older peers
-        // to make room for an optional follow-up.
-        if self.pending.len() < 128 {
-            self.next = self.next.wrapping_add(1);
-            self.pending.push_back(Offer {
-                ticket: self.next,
-                id: id.into(),
+    /// Takes over what is due now. A root that already waited keeps its place.
+    fn renew(&mut self, due: &[String]) {
+        let mut fresh: std::collections::BTreeSet<_> = due.iter().collect();
+        self.0.retain(|offer| fresh.remove(&offer.id));
+        self.0
+            .extend(due.iter().filter(|id| fresh.remove(id)).map(|id| Offer {
+                id: id.clone(),
                 since: Instant::now(),
-                follow,
-            });
-        } else {
-            performance::counter("scheduler.driver_overflow", 1);
-        }
+            }));
     }
-    fn order(&self) -> Vec<Offer> {
-        let mut items: Vec<_> = self.pending.iter().cloned().collect();
-        let now = Instant::now();
-        items.sort_by_key(|item| {
-            if now.duration_since(item.since) >= Duration::from_millis(200) {
-                0
-            } else if item.follow != self.prefer_normal {
-                1
-            } else {
-                2
-            }
-        });
-        items
-    }
-    fn admitted(&mut self, offer: &Offer) {
-        self.pending
-            .retain(|item| item.id != offer.id || item.ticket != offer.ticket);
-        self.prefer_normal = offer.follow;
-    }
-    fn follow(&mut self, id: &str) {
-        // The worker can finish before the submitting thread observes success.
-        self.pending.retain(|item| item.id != id);
-        self.offer(id, true);
+    fn admitted(&mut self, id: &str) {
+        self.0.retain(|offer| offer.id != id);
     }
 }
-type Queues = BTreeMap<String, (Weak<Engine>, Arc<Mutex<DriverQueue>>)>;
+type Queues = BTreeMap<String, (Weak<Engine>, DriverQueue)>;
+
+/// How long what a stage judged stands without a commit.
+const FALLBACK: Duration = Duration::from_secs(1);
 
 #[derive(Default)]
 pub(super) struct Ready {
+    /// A test that lifts the fallback sees only what a commit wakes.
+    #[cfg(test)]
+    pub only_commits: std::sync::atomic::AtomicBool,
     drivers: Mutex<Queues>,
     entries: Mutex<BTreeMap<String, Entry>>,
     pub deadline: AtomicU64,
     sweep: AtomicU64,
     // Ids only. The current engine set and generation always win over queued work.
     pending: Mutex<std::collections::VecDeque<String>>,
+}
+
+/// The worker of one root. Its stage is named like the others, by position.
+pub(super) fn driver_key(project: &str, driver: &str) -> String {
+    let phase = SchedulingStage::ALL
+        .iter()
+        .position(|stage| *stage == SchedulingStage::Drivers)
+        .unwrap();
+    format!("{project}:driver:{driver}:{phase}")
 }
 
 /// What a stage that waits for a commit compares. Messages and calls in progress do not move it.
@@ -133,14 +108,14 @@ pub(super) fn revision(e: &Engine) -> Result<u64> {
     }
 }
 
-fn query(project: &str, engine: &Arc<Engine>, tracked: bool) -> Result<Candidates> {
+fn query(project: &str, engine: &Arc<Engine>) -> Result<Candidates> {
     let began = Instant::now();
     let started_at_ms = crate::performance_logging().then(crate::wall_time_ms);
     let _trace = performance::Span::new("scheduler.refresh");
     let hints = engine.scheduling_hints()?;
-    let drivers = if tracked && hints.live && hints.stages.contains(&SchedulingStage::Drivers) {
+    let drivers = if hints.live && hints.stages.contains(&SchedulingStage::Drivers) {
         let _page = performance::Span::new("scheduler.driver_page");
-        engine.rust_driver_page()?
+        engine.rust_drivers()?
     } else {
         Vec::new()
     };
@@ -154,6 +129,13 @@ fn query(project: &str, engine: &Arc<Engine>, tracked: bool) -> Result<Candidate
 }
 
 impl Ready {
+    pub fn fallback(&self) -> Duration {
+        #[cfg(test)]
+        if self.only_commits.load(Ordering::Acquire) {
+            return Duration::MAX;
+        }
+        FALLBACK
+    }
     pub fn prune(&self) -> Result<()> {
         self.drivers
             .lock()
@@ -181,15 +163,11 @@ impl Ready {
 
     fn refresh(&self, project: &str, engine: &Arc<Engine>, deferred: bool) -> Result<Candidates> {
         let Some(generation) = engine.store.hint_generation() else {
-            return query(project, engine, false);
+            return query(project, engine);
         };
         // Observe BEFORE the query: a racing commit must leave this entry dirty.
         let observed_wall = crate::wall_time_ms() as u64;
-        let result = query(
-            project,
-            engine,
-            engine.store.scheduling_generation().is_some(),
-        )?;
+        let result = query(project, engine)?;
         if engine.store.confirmed_writers() != Some(result.hints.running_conversations) {
             engine.store.active_conversation_count()?;
         }
@@ -219,7 +197,7 @@ impl Ready {
         defer: bool,
     ) -> Result<Option<Candidates>> {
         let Some(generation) = engine.store.hint_generation() else {
-            return query(project, engine, false).map(Some);
+            return query(project, engine).map(Some);
         };
         let previous = {
             let mut entries = self
@@ -230,7 +208,7 @@ impl Ready {
                 .get_mut(project)
                 .filter(|e| e.engine.ptr_eq(&Arc::downgrade(engine)))
                 .map(|e| {
-                    let dirty = e.due(generation, crate::wall_time_ms() as u64)
+                    let dirty = e.due(generation, crate::wall_time_ms() as u64, self.fallback())
                         || engine.store.confirmed_writers()
                             != Some(e.result.hints.running_conversations);
                     if !dirty {
@@ -325,70 +303,45 @@ impl Workspace {
         }
         Ok(())
     }
-    /// Each selected driver owns exactly one root (idx_workflow_driver_root).
-    /// Offer one per project on a pass. An occupied root cannot hide its peers.
+    /// Each driver owns exactly one root (idx_workflow_driver_root). One root per project is
+    /// admitted on a pass; a root that is being driven does not hide the others.
     pub(super) fn offer_driver(
         self: &Arc<Self>,
         project: &str,
         engine: &Arc<Engine>,
-        page: &[String],
-        phase: usize,
+        due: &[String],
     ) -> Result<()> {
-        let generation = revision(engine)?;
-        let queue = {
-            let mut all = self
-                .background
-                .ready
-                .drivers
-                .lock()
-                .map_err(|e| err("scheduler", e.to_string()))?;
-            let weak = Arc::downgrade(engine);
-            let item = all
-                .entry(project.to_owned())
-                .or_insert_with(|| (weak.clone(), Default::default()));
-            if !item.0.ptr_eq(&weak) {
-                *item = (weak, Default::default());
-            }
-            item.1.clone()
-        };
-        let ordered = {
-            let mut q = queue.lock().map_err(|e| err("scheduler", e.to_string()))?;
-            for id in page {
-                q.offer(id, false);
-            }
-            q.order()
-        };
+        let mut queues = self
+            .background
+            .ready
+            .drivers
+            .lock()
+            .map_err(|e| err("scheduler", e.to_string()))?;
+        let weak = Arc::downgrade(engine);
+        let (owner, queue) = queues
+            .entry(project.to_owned())
+            .or_insert_with(|| (weak.clone(), Default::default()));
+        if !owner.ptr_eq(&weak) {
+            (*owner, *queue) = (weak, Default::default());
+        }
+        queue.renew(due);
         if crate::performance_logging() {
-            performance::counter("scheduler.offers", ordered.len() as u64);
-            if let Some(first) = ordered.first() {
+            performance::counter("scheduler.offers", queue.0.len() as u64);
+            if let Some(first) = queue.0.front() {
                 performance::record(
                     "scheduler.first_offer_age",
                     first.since.elapsed().as_secs_f64() * 1000.,
                 );
             }
         }
-        let mut due = false;
-        for offer in ordered {
-            let driver = &offer.id;
-            let key = format!("{project}:driver:{driver}:{phase}");
-            if !self.background.stage_due(&key, generation)? {
-                performance::scheduler_offer(&key, "idle");
-                performance::counter("scheduler.driver_idle", 1);
-                // Idle roots are rediscovered by the next page or timed sweep.
-                queue
-                    .lock()
-                    .map_err(|e| err("scheduler", e.to_string()))?
-                    .pending
-                    .retain(|item| item.ticket != offer.ticket);
-                continue;
-            }
-            due = true;
+        let mut admitted = None;
+        for offer in &queue.0 {
+            let key = driver_key(project, &offer.id);
             let e = engine.clone();
-            let id = driver.clone();
+            let id = offer.id.clone();
             let workspace = self.clone();
             let worker_key = key.clone();
             let waiting = offer.since;
-            let more = queue.clone();
             if self.background.spawn(key, project.into(), None, move || {
                 let live = || {
                     !workspace.background.stopped.load(Ordering::Acquire) && !workspace.draining()
@@ -401,34 +354,21 @@ impl Workspace {
                     waiting.elapsed().as_secs_f64() * 1000.,
                 );
                 let before = revision(&e)?;
-                let follow = e.drive_rust_visit(&id, Duration::from_millis(25), || {
+                e.drive_rust_visit(&id, || {
                     Ok(live() && e.store.project_metadata()?.execution_mode == "live")
                 })?;
                 let after = revision(&e)?;
                 workspace
                     .background
-                    .stage_finished(worker_key, before, after)?;
-                if follow && live() {
-                    more.lock()
-                        .map_err(|e| err("scheduler", e.to_string()))?
-                        .follow(&id);
-                    workspace.background.wake.notify.notify_one();
-                }
-                Ok(())
+                    .stage_finished(worker_key, before, after)
             })? {
-                queue
-                    .lock()
-                    .map_err(|e| err("scheduler", e.to_string()))?
-                    .admitted(&offer);
-                engine.advance_rust_driver_page(driver);
-                performance::counter("scheduler.driver_admitted", 1);
-                return Ok(());
+                admitted = Some(offer.id.clone());
+                break;
             }
         }
-        // A page entirely under backoff cannot hide the next page. A full
-        // registry, however, never advances the cursor past unserved work.
-        if !due && let Some(last) = page.last() {
-            engine.advance_rust_driver_page(last);
+        if let Some(id) = admitted {
+            queue.admitted(&id);
+            performance::counter("scheduler.driver_admitted", 1);
         }
         Ok(())
     }
@@ -438,24 +378,24 @@ impl Workspace {
 mod tests {
     use super::*;
     #[test]
-    fn driver_queue_preserves_failed_offers_and_alternates_continuations() {
+    fn a_root_keeps_its_place_until_it_is_admitted_or_no_longer_due() {
+        let due = |ids: &[&str]| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>();
+        let waiting = |queue: &DriverQueue| {
+            queue
+                .0
+                .iter()
+                .map(|offer| offer.id.clone())
+                .collect::<Vec<_>>()
+        };
         let mut queue = DriverQueue::default();
-        queue.offer("a", false);
-        queue.offer("a", false);
-        queue.offer("b", false);
-        queue.offer("c", true);
-        let c = queue.order()[0].clone();
-        assert_eq!(c.id, "c");
-        assert_eq!(queue.pending.len(), 3);
-        queue.follow("c");
-        queue.admitted(&c);
-        assert_eq!(queue.order()[0].id, "a");
-        assert_eq!(queue.pending.len(), 3);
-        let a = queue.order()[0].clone();
-        queue.admitted(&a);
-        assert_eq!(queue.order()[0].id, "c");
-        queue.pending.front_mut().unwrap().since = Instant::now() - Duration::from_secs(1);
-        assert_eq!(queue.order()[0].id, "b");
+        queue.renew(&due(&["b", "c"]));
+        queue.renew(&due(&["a", "b", "c"]));
+        assert_eq!(waiting(&queue), due(&["b", "c", "a"]));
+        queue.admitted("b");
+        queue.renew(&due(&["a", "b", "c"]));
+        assert_eq!(waiting(&queue), due(&["c", "a", "b"]), "others come first");
+        queue.renew(&due(&["a"]));
+        assert_eq!(waiting(&queue), due(&["a"]));
     }
 
     /// The driver of a run that waits for a person keeps its project pending for days.
@@ -480,17 +420,24 @@ mod tests {
             deferred: false,
             reconcile: false,
         };
-        assert!(!entry(&[Drivers, Workflows], 200).due(1, 300));
-        assert!(entry(&[Drivers], 200).due(2, 300), "a commit");
-        assert!(entry(&[Drivers], 200).due(1, 500), "a deadline");
-        assert!(entry(&[Drivers], 1_000).due(1, 300), "the fallback");
+        assert!(!entry(&[Drivers, Workflows], 200).due(1, 300, FALLBACK));
+        assert!(entry(&[Drivers], 200).due(2, 300, FALLBACK), "a commit");
+        assert!(entry(&[Drivers], 200).due(1, 500, FALLBACK), "a deadline");
+        assert!(
+            entry(&[Drivers], 1_000).due(1, 300, FALLBACK),
+            "the fallback"
+        );
         // A running Agent is polled on every tick. That reads the provider, not the hints.
-        assert!(!entry(&[Drivers, Conversations], 200).due(1, 300));
-        assert!(entry(&[Conversations], 200).due(2, 300), "a commit");
-        assert!(entry(&[Drivers, Tools], 200).due(1, 300));
-        let mut paged = entry(&[Drivers], 200);
-        paged.result.drivers.push("driver".into());
-        assert!(paged.due(1, 300));
+        assert!(!entry(&[Drivers, Conversations], 200).due(1, 300, FALLBACK));
+        assert!(
+            entry(&[Conversations], 200).due(2, 300, FALLBACK),
+            "a commit"
+        );
+        assert!(entry(&[Drivers, Tools], 200).due(1, 300, FALLBACK));
+        // A root that waits for a person is known. Knowing it is no reason to read again.
+        let mut waiting = entry(&[Drivers], 200);
+        waiting.result.drivers.push("driver".into());
+        assert!(!waiting.due(1, 300, FALLBACK));
     }
 
     #[test]
@@ -518,8 +465,8 @@ mod tests {
             let entry = entries.get_mut(a).unwrap();
             entry.observed_wall -= 10;
             entry.result.hints.next_wake_ms = Some(entry.observed_wall + 1);
-            assert!(entry.due(entry.generation, entry.observed_wall + 1));
-            assert!(entry.due(entry.generation, entry.observed_wall - 1));
+            assert!(entry.due(entry.generation, entry.observed_wall + 1, FALLBACK));
+            assert!(entry.due(entry.generation, entry.observed_wall - 1, FALLBACK));
         }
         assert!(ready.candidates(a, ea, true).unwrap().is_none());
         let trace = performance::Trace::start();

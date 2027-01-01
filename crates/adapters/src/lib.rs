@@ -1,5 +1,7 @@
 #[path = "configuration/catalog.rs"]
 mod catalog;
+#[path = "configuration/catalog_records.rs"]
+mod catalog_records;
 #[path = "configuration/configuration_backend.rs"]
 mod configuration_backend;
 #[path = "configuration/configuration_cache.rs"]
@@ -178,7 +180,9 @@ use devdesk_core::*;
 use devdesk_domain::*;
 pub use runtime_recipe::{compose_execution_recipe, harness_execution_recipe};
 pub use runtime_registry::configuration_digest;
-const PROJECT_SCHEMA_VERSION: u32 = 66;
+const PROJECT_SCHEMA_VERSION: u32 = 67;
+/// The first layout that indexes the sources and payloads a record refers to.
+const PROJECT_INDEX_VERSION: u32 = 66;
 use rusqlite::{
     Connection,
     types::{Value as SqlValue, ValueRef},

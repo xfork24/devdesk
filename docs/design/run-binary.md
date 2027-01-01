@@ -88,7 +88,7 @@ Host、Web Core、领域 SDK 和各领域包独立发行。从仓库根目录运
 
 | 发行制品 | 版本 / 文件名 | 合同与用途 |
 |---|---|---|
-| Core Host | `devdesk-core-host-0.6.0-<target>.tar.gz` | JSON-RPC 2.0、清单格式 2、领域协议 3；SQLite 基线全局 v26、项目 v66；支持 7 种受管 Harness。同一二进制也用于集群角色 |
+| Core Host | `devdesk-core-host-0.6.0-<target>.tar.gz` | JSON-RPC 2.0、清单格式 2、领域协议 3；SQLite 基线全局 v26、项目 v67；支持 7 种受管 Harness。同一二进制也用于集群角色 |
 | Web Core | `devdesk-core-web-0.6.0.tar.gz` | `web.react` 渲染目标、Web SDK 主版本 `1`、Web Kit `0.6`；提供共享前端运行时 `/assets/devdesk-ui.mjs` 与 `/assets/devdesk-kit.mjs` |
 | Domain SDK | `@devdesk/domain-sdk` `0.6.0` | 领域开发 CLI、JSON Schema、Host 能力快照、Worker 引导与 Web `.d.ts`（供开发端构建领域 ZIP） |
 | 软件开发领域包 | `software-development-<版本>.zip` | 清单格式 2，依赖 `engineering.git/1` 与 `engineering.tests/1`，提供 Feature、Task、独立测试与 PR 交付工作台。版本以包内 `domain.json` 为准 |
@@ -205,7 +205,7 @@ Core 数据位于 `<data>/core/`，各领域项目默认位于 `<data>/<domain-i
 ./devdesk-host storage migrate --data /path/to/data
 ```
 
-`migrate` 支持同一数据集混合全局 v24/v25/v26、项目及讨论 v64/v66。项目与讨论 v65 没有迁移路径，只能只读导出。只升级全局库时用 `storage upgrade-global`。支持范围、备份位置、回退与历史只读导出见[离线存储升级与回退](data-and-recovery.md#离线存储升级与回退)。
+`migrate` 支持同一数据集混合全局 v24/v25/v26、项目及讨论 v64/v66/v67。项目与讨论 v65 没有迁移路径，只能只读导出。只升级全局库时用 `storage upgrade-global`。支持范围、备份位置、回退与历史只读导出见[离线存储升级与回退](data-and-recovery.md#离线存储升级与回退)。
 
 ### 退出与排空
 

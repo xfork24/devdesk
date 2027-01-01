@@ -1050,16 +1050,7 @@ impl Engine {
         // Select display fields before serialization. Serializing the complete
         // compiled plan merely to replace it copies every frozen definition
         // and off-page execution on each lightweight native inspection.
-        let mut runtime = Value::Object(
-            root.record
-                .data
-                .as_object()
-                .ok_or_else(|| err("storage", "流程头不是对象"))?
-                .iter()
-                .filter(|(key, _)| !matches!(key.as_str(), "plan" | "steps"))
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect(),
-        );
+        let mut runtime = Value::Object(root.record.header_fields(self.store.as_ref())?);
         if p["view"] == "summary" {
             for item in &mut steps {
                 let execution = item["execution"].as_object_mut().unwrap();
@@ -1080,15 +1071,7 @@ impl Engine {
                 json!({"record":{"id":root.record.id,"revision":root.record.revision},"runtime":runtime,"steps":steps,"allowed_actions":allowed,"human_gates":self.controller_human_gates(&root.instance.root_instance_id)?,"page":{"offset":offset,"limit":limit,"total":total,"next_offset":if offset+limit<total{Some(offset+limit)}else{None},"document_complete":false,"summary":true},"children":detail.children,"children_page":{"offset":offset,"more":detail.children_more,"next_offset":detail.next_child_offset}}),
             );
         }
-        let mut document = Value::Object(
-            root.record.data["plan"]["document"]
-                .as_object()
-                .ok_or_else(|| err("storage", "冻结计划正文缺失"))?
-                .iter()
-                .filter(|(key, _)| key.as_str() != "steps")
-                .map(|(key, value)| (key.clone(), value.clone()))
-                .collect(),
-        );
+        let mut document = json!(root.instance.plan.document);
         document["steps"] = json!(
             root.instance
                 .plan

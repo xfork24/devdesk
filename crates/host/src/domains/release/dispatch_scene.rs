@@ -74,7 +74,7 @@ impl Scene {
                     run
                 })
                 .collect();
-            instance.plan.document.steps = steps;
+            Arc::make_mut(&mut instance.plan).document.steps = steps;
         });
     }
 

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub(super) fn prepare(
     pool: &connection_pool::ConnectionPool,
     project: bool,
-    records: &[ConfigurationRecord],
+    records: &ConfigurationRecords,
     expected_catalog: u64,
 ) -> Result<ConfigurationPublication> {
     let mut keys = vec![
@@ -169,7 +169,7 @@ pub(super) fn prepare(
 
     drop(archive);
     let _runtime = performance::Span::new("catalog.reset_runtime");
-    let mut catalog = records.to_vec();
+    let mut catalog = records.clone();
     catalog.extend(retained);
     catalog.extend(historical);
     let mut changes = json!({"records":catalog,"evidence":evidence,"dependencies":dependencies});
@@ -245,7 +245,7 @@ fn runtime_source_filter(conn: &Connection, table: &str) -> Result<String> {
 fn historical_sources(
     conn: &Connection,
     before: &ProjectState,
-    incoming: &[ConfigurationRecord],
+    incoming: &ConfigurationRecords,
     available: &BTreeSet<&str>,
 ) -> Result<Vec<ConfigurationRecord>> {
     let mut statement = conn

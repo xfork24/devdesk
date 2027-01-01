@@ -27,6 +27,7 @@ pub(super) fn waits_for_a_commit(stage: &SchedulingStage) -> bool {
             | SchedulingStage::Segments
             | SchedulingStage::Workflows
             | SchedulingStage::Controllers
+            | SchedulingStage::PlanChanges
     )
 }
 impl Workspace {
@@ -83,6 +84,11 @@ impl Workspace {
     pub fn tick_fixture(self: &Arc<Self>, should_stop: impl Fn() -> bool) -> Result<()> {
         self.tick(&should_stop)?;
         self.background.drain(should_stop)
+    }
+    #[cfg(all(test, feature = "builtin-engineering"))]
+    pub fn wake_only_by_commits(&self) {
+        let ready = &self.background.ready;
+        ready.only_commits.store(true, Ordering::Release);
     }
     pub fn scheduler_notify(&self) -> Arc<tokio::sync::Notify> {
         self.background.wake.notify.clone()
@@ -347,7 +353,7 @@ impl Workspace {
                     if let Some(at) = batch.hints.next_wake_ms.filter(|at| *at > now) {
                         deadline = Some(deadline.map_or(at, |old| old.min(at)));
                     }
-                    if engine.store.scheduling_generation().is_some() {
+                    if engine.store.hint_generation().is_some() {
                         drivers.insert(project.clone(), batch.drivers);
                     }
                     batch.hints
@@ -403,12 +409,22 @@ impl Workspace {
                         .iter()
                         .position(|item| *item == stage)
                         .unwrap();
-                    if (stage == SchedulingStage::Drivers && drivers.contains_key(&project))
-                        || !waits_for_a_commit(&stage)
-                        || self
-                            .background
-                            .stage_due(&format!("{project}:stage:{phase}"), cursor.unwrap())?
+                    let due = if stage == SchedulingStage::Drivers
+                        && let Some(roots) = drivers.get_mut(&project)
                     {
+                        *roots = self.background.roots_due(
+                            &project,
+                            std::mem::take(roots),
+                            cursor.unwrap(),
+                        )?;
+                        !roots.is_empty()
+                    } else {
+                        !waits_for_a_commit(&stage)
+                            || self
+                                .background
+                                .stage_due(&format!("{project}:stage:{phase}"), cursor.unwrap())?
+                    };
+                    if due {
                         stages.push(stage);
                     }
                 }
@@ -538,9 +554,9 @@ impl Workspace {
                     continue;
                 }
                 if stages.get(phase) == Some(&SchedulingStage::Drivers)
-                    && let Some(page) = drivers.get(project)
+                    && let Some(due) = drivers.get(project)
                 {
-                    self.offer_driver(project, engine, page, phase)?;
+                    self.offer_driver(project, engine, due)?;
                     continue;
                 }
                 let key = format!("{project}:stage:{phase}");
@@ -627,14 +643,10 @@ impl Workspace {
                 }
                 let (project, engine, ready) = &engines[start.wrapping_add(index) % engines.len()];
                 if ready.contains(&SchedulingStage::Drivers)
-                    && let Some(page) = drivers.get(project)
-                    && page.len() > 1
+                    && let Some(due) = drivers.get(project)
+                    && due.len() > 1
                 {
-                    let phase = stages
-                        .iter()
-                        .position(|s| *s == SchedulingStage::Drivers)
-                        .unwrap();
-                    self.offer_driver(project, engine, page, phase)?;
+                    self.offer_driver(project, engine, due)?;
                 }
             }
         }

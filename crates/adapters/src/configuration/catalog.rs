@@ -616,10 +616,10 @@ pub(super) fn check_engineering_baseline(path: &Path) -> Result<()> {
     let version: u32 = connection
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .map_err(storage)?;
-    if version == 64 {
+    if matches!(version, 64 | 66) {
         return Err(err(
             schema_migration::UNCONVERTED,
-            "数据集协议不兼容：项目库是 v64，当前需要 v66",
+            format!("数据集协议不兼容：项目库是 v{version}，当前需要 v{PROJECT_SCHEMA_VERSION}"),
         ));
     }
     require(
@@ -627,7 +627,7 @@ pub(super) fn check_engineering_baseline(path: &Path) -> Result<()> {
             version,
             PROJECT_SCHEMA_VERSION | resource_commits::owners::VERSION
         ),
-        "数据集协议不兼容（当前需要 v66 项目库，v65 及更早版本请只读导出）",
+        "数据集协议不兼容（当前需要 v67 项目库，v65 及 v64 以前的版本请只读导出）",
     )?;
     check_dataset_layout(&connection)?;
     schema_migration::require_converted(&connection)
@@ -817,7 +817,7 @@ impl CatalogStore for GlobalStore {
     }
     fn prepare_configuration_reset(
         &self,
-        records: &[ConfigurationRecord],
+        records: &ConfigurationRecords,
         revision: u64,
     ) -> Result<ConfigurationPublication> {
         configuration_reset::prepare(&self.connection, false, records, revision)

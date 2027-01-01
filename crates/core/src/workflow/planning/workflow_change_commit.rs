@@ -11,7 +11,7 @@ use crate::{
     workflow_start::queued_execution,
     *,
 };
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 /// A row the change was not decided on moved between the reads of this pass and its commit,
 /// like a step whose check just ended. The next pass reads it again. Only a moved row of the
 /// frozen basis means that the change was decided on something else.
@@ -32,6 +32,48 @@ fn overtaken(change: &ResourceSnapshot, error: &Error) -> bool {
             .into_iter()
             .flatten()
             .any(|version| version["resource"] == *moved)
+}
+
+/// A plan change that waits until its steps have stopped, as it was last judged.
+pub(crate) struct WaitingChange {
+    change: ConfigurationRecord,
+    /// Everything the judgement rests on. While none of it changes, neither does the judgement.
+    reads: ReadSet,
+    subtree: Vec<WorkflowResources>,
+    /// The steps with an unknown result, by their place in the subtree.
+    unknown: Vec<usize>,
+}
+impl WaitingChange {
+    fn unknown(&self) -> Vec<&WorkflowResources> {
+        self.unknown.iter().map(|at| &self.subtree[*at]).collect()
+    }
+}
+#[derive(Default)]
+pub(crate) struct WaitingChanges(std::sync::Mutex<BTreeMap<Id, Arc<WaitingChange>>>);
+impl WaitingChanges {
+    fn entries(&self) -> std::sync::MutexGuard<'_, BTreeMap<Id, Arc<WaitingChange>>> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    fn get(&self, id: &str) -> Option<Arc<WaitingChange>> {
+        self.entries().get(id).cloned()
+    }
+    fn keep(&self, waiting: WaitingChange) {
+        self.entries()
+            .insert(waiting.change.id.clone(), Arc::new(waiting));
+    }
+    fn forget(&self, id: &str) {
+        self.entries().remove(id);
+    }
+    fn retain(&self, open: &BTreeSet<Id>) {
+        self.entries().retain(|id, _| open.contains(id));
+    }
+}
+/// The change stands; the next visit goes on with it.
+fn passing(error: &Error) -> bool {
+    matches!(
+        error.code.as_str(),
+        "storage_busy" | "workflow_tool_suspended"
+    )
 }
 
 impl Engine {
@@ -364,41 +406,70 @@ impl Engine {
         commit.finish(fingerprint, json!({"id":id,"status":"prepared"}))
     }
     pub fn drive_workflow_changes(&self) -> Result<()> {
-        let began = std::time::Instant::now();
-        let mut visited = 0;
+        self.drive_workflow_changes_until(&|| false)
+    }
+    /// Visits every open change: no later commit announces one that was left out. A change that
+    /// still waits for what it waited for costs a comparison of versions.
+    pub(crate) fn drive_workflow_changes_until(
+        &self,
+        should_stop: &dyn Fn() -> bool,
+    ) -> Result<()> {
         // One change that cannot be advanced must not stop the others.
         let mut unexpected = None;
+        let mut open = BTreeSet::new();
         for status in ["prepared", "waiting_quiescence"] {
-            for selected in self.pending_runtime_records("workflow_change", status)? {
-                if visited > 0 && began.elapsed() >= std::time::Duration::from_millis(25) {
-                    return unexpected.map_or(Ok(()), Err);
+            let mut after = None;
+            loop {
+                let page =
+                    self.store
+                        .runtime_record_page("workflow_change", status, after.as_deref())?;
+                for id in page.ids {
+                    if should_stop() {
+                        return unexpected.map_or(Ok(()), Err);
+                    }
+                    if !open.insert(id.clone()) {
+                        continue;
+                    }
+                    if let Err(error) = self.advance_open_change(&id) {
+                        unexpected.get_or_insert(error);
+                    }
                 }
-                visited += 1;
-                let adoption = selected
-                    .value
-                    .as_ref()
-                    .is_some_and(|row| row["data"]["adoption"].is_object());
-                let advanced = if adoption {
-                    self.advance_runtime_adoption(&selected)
-                } else {
-                    self.advance_or_refuse_change(&selected)
-                };
-                if let Err(error) = advanced {
-                    unexpected.get_or_insert(error);
+                after = page.next_after;
+                if after.is_none() {
+                    break;
                 }
             }
         }
+        self.waiting_changes.retain(&open);
         unexpected.map_or(Ok(()), Err)
+    }
+    fn advance_open_change(&self, id: &str) -> Result<()> {
+        if let Some(waiting) = self.waiting_changes.get(id)
+            && self.store.unchanged(&waiting.reads)?
+        {
+            let _still = self.store.observe_query("plan_change.still_waiting");
+            match self.inspect_unknown_step_of_change(&waiting.change, &waiting.unknown()) {
+                Ok(()) => return Ok(()),
+                Err(error) if passing(&error) => return Ok(()),
+                // Whether this ends the change is decided on what is stored now.
+                Err(_) => self.waiting_changes.forget(id),
+            }
+        }
+        let selected = one(self.store.as_ref(), "governance", id)?;
+        let adoption = selected
+            .value
+            .as_ref()
+            .is_some_and(|row| row["data"]["adoption"].is_object());
+        if adoption {
+            self.advance_runtime_adoption(&selected)
+        } else {
+            self.advance_or_refuse_change(&selected)
+        }
     }
     fn advance_or_refuse_change(&self, selected: &ResourceSnapshot) -> Result<()> {
         let error = match self.advance_native_workflow_change(selected) {
             Ok(()) => return Ok(()),
-            Err(error)
-                if matches!(
-                    error.code.as_str(),
-                    "storage_busy" | "workflow_tool_suspended"
-                ) || overtaken(selected, &error) =>
-            {
+            Err(error) if passing(&error) || overtaken(selected, &error) => {
                 return Ok(());
             }
             Err(error) => error,
@@ -429,16 +500,12 @@ impl Engine {
         &self,
         root: &WorkflowHeaderFacts,
         preview: &NativePreview,
-    ) -> Result<Vec<WorkflowResources>> {
+    ) -> Result<(Vec<WorkflowResources>, Vec<ResourceVersion>)> {
         let mut result = vec![];
+        let mut groups = vec![];
         let mut todo = vec![];
-        for e in root
-            .instance
-            .steps
-            .iter()
-            .filter(|e| preview.affected.contains(&e.step))
-        {
-            todo.push((root.step(self, &e.id)?, 0));
+        for step in root.steps(self, |e| preview.affected.contains(&e.step))? {
+            todo.push((step, 0));
         }
         let mut seen = BTreeSet::new();
         while let Some((resources, depth)) = todo.pop() {
@@ -451,6 +518,7 @@ impl Engine {
                 "workflow_children_source",
                 &resources.execution.id,
             )?;
+            groups.push(version(&group));
             if let Some(raw) = &group.value {
                 for id in raw["data"]["children"]
                     .as_array()
@@ -466,14 +534,14 @@ impl Engine {
                             == Some(resources.execution.id.as_str()),
                         "原子流程归属不符",
                     )?;
-                    for e in &child.instance.steps {
-                        todo.push((child.step(self, &e.id)?, depth + 1));
+                    for step in child.steps(self, |_| true)? {
+                        todo.push((step, depth + 1));
                     }
                 }
             }
             result.push(resources);
         }
-        Ok(result)
+        Ok((result, groups))
     }
     /// A pending change blocks every other operation on the run, so nobody else would find out
     /// what an affected step with an unknown result did. One step at a time: each inspection
@@ -566,10 +634,10 @@ impl Engine {
         stop.coordinator_origin =
             Some(json!({"kind":"runtime_coordinator","authorization_id":change.id}));
         stop.witness([version(selected), version(&root.header)])?;
-        let subtree = self.native_change_subtree(&root, &preview)?;
+        let (subtree, groups) = self.native_change_subtree(&root, &preview)?;
         let mut waiting = false;
         let mut unknown = vec![];
-        for resources in &subtree {
+        for (at, resources) in subtree.iter().enumerate() {
             let active = stop.execution_active(resources)?;
             if active {
                 waiting = true;
@@ -590,7 +658,7 @@ impl Engine {
             {
                 waiting = true;
                 if !active {
-                    unknown.push(resources);
+                    unknown.push(at);
                 }
             }
         }
@@ -600,7 +668,9 @@ impl Engine {
                 data["status"] = json!("waiting_quiescence");
                 stop.replace_record(selected, change.clone(), data)?;
             }
-            if stop.has_changes() {
+            let changed = stop.has_changes();
+            let reads = stop.reads.clone();
+            if changed {
                 let fingerprint = configuration_hash(&(
                     "workflow-change-quiesce/v1",
                     &change.id,
@@ -612,7 +682,23 @@ impl Engine {
                     json!({"id":change.id,"status":"waiting_quiescence"}),
                 )?;
             }
-            return self.inspect_unknown_step_of_change(&change, &unknown);
+            let uncertain: Vec<_> = unknown.iter().map(|at| &subtree[*at]).collect();
+            match self.inspect_unknown_step_of_change(&change, &uncertain) {
+                Err(error) if !passing(&error) => return Err(error),
+                _ => {}
+            }
+            // What was asked to stop, how each affected step stood, and which runs it has. Steps
+            // that moved while they were read are no basis to wait on; the next pass reads again.
+            let steps = subtree.iter().flat_map(|step| step.reads.versions());
+            if !changed && let Ok(reads) = reads.merge(steps.cloned().chain(groups)) {
+                self.waiting_changes.keep(WaitingChange {
+                    change,
+                    reads,
+                    subtree,
+                    unknown,
+                });
+            }
+            return Ok(());
         }
         // All stop witnesses are kept, while the original business/source
         // versions remain unchanged throughout the wait.
@@ -698,7 +784,7 @@ impl Engine {
             }
         }
         let mut next = root.instance.as_ref().clone();
-        next.plan = preview.plan.clone();
+        next.plan = Arc::new(preview.plan.clone());
         next.workflow_ref = preview.plan.workflow_revision_id.clone();
         next.inputs = preview.inputs.clone();
         next.role_agent_bindings = preview.bindings.clone();

@@ -59,7 +59,7 @@ impl CatalogStore for SqliteStore {
     }
     fn prepare_configuration_reset(
         &self,
-        records: &[ConfigurationRecord],
+        records: &ConfigurationRecords,
         revision: u64,
     ) -> Result<ConfigurationPublication> {
         configuration_reset::prepare(&self.connection, true, records, revision)

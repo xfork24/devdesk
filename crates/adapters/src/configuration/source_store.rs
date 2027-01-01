@@ -9,10 +9,10 @@ pub(super) fn is_source(r: &ConfigurationRecord) -> bool {
             .contains(&r.r#type.as_str())
 }
 
-pub(super) fn load_records(conn: &Connection) -> Result<Vec<ConfigurationRecord>> {
+pub(super) fn load_records(conn: &Connection) -> Result<ConfigurationRecords> {
     load_records_selected(conn, "1")
 }
-pub(super) fn load_catalog_records(conn: &Connection) -> Result<Vec<ConfigurationRecord>> {
+pub(super) fn load_catalog_records(conn: &Connection) -> Result<ConfigurationRecords> {
     load_records_selected(conn, &catalog_filter())
 }
 
@@ -126,8 +126,8 @@ fn catalog_filter() -> String {
 
 pub(super) fn load_reset_records(
     conn: &Connection,
-    incoming: &[ConfigurationRecord],
-) -> Result<Vec<ConfigurationRecord>> {
+    incoming: &ConfigurationRecords,
+) -> Result<ConfigurationRecords> {
     // Reconstruction facts must remain available even when they need no rewrite.
     let facts = format!(
         "{} OR type IN ('permission_binding','permission_assignment','workflow_instance',
@@ -186,16 +186,16 @@ pub(super) fn load_reset_records(
             records.push(row);
         }
     }
-    append_source_definitions(conn, records)
+    append_source_definitions(conn, records).map(Into::into)
 }
 
-fn load_records_selected(conn: &Connection, filter: &str) -> Result<Vec<ConfigurationRecord>> {
+fn load_records_selected(conn: &Connection, filter: &str) -> Result<ConfigurationRecords> {
     let _span = performance::Span::new("source.load_records");
     let records = load_table_filtered::<Value>(conn, "governance_records", filter)?
         .into_iter()
         .map(ConfigurationRecord::from_storage)
         .collect::<Result<_>>()?;
-    append_source_definitions(conn, records)
+    append_source_definitions(conn, records).map(Into::into)
 }
 
 fn append_source_definitions(

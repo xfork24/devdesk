@@ -8,9 +8,9 @@ use crate::{
     workflow_resources::{WorkflowResources, version},
     *,
 };
+use std::collections::{BTreeMap, VecDeque};
 
 /// No permission or command is carried over from the previous decision.
-#[derive(Clone)]
 struct ControlHint {
     root: Id,
     plan: Id,
@@ -20,14 +20,13 @@ struct ControlHint {
     successor: Id,
     actions: usize,
 }
+type Live<'a> = &'a dyn Fn() -> Result<bool>;
 enum Visit<'a> {
     Batch,
-    Root,
-    Follow(
-        &'a ControlHint,
-        &'a dyn Fn() -> Result<bool>,
-        std::time::Duration,
-    ),
+    /// Looks at every open run of the root and at every step that could go on. Only then does
+    /// "nothing to do" hold until the next commit.
+    Root(Live<'a>),
+    Follow(&'a ControlHint, Live<'a>),
 }
 impl ControlHint {
     fn after(
@@ -419,7 +418,12 @@ impl Engine {
             Ok((row.id, snapshot))
         } else {
             Ok((
-                self.prepare_native_root_controller(commit, &root.record, &root.instance, catalog)?,
+                self.prepare_native_root_controller(
+                    commit,
+                    &root.record.id,
+                    &root.instance,
+                    catalog,
+                )?,
                 None,
             ))
         }
@@ -620,44 +624,29 @@ impl Engine {
         }
         Ok(item)
     }
-    /// Discovery and admission are separate. The Host retains unserved ids.
-    pub fn rust_driver_page(&self) -> Result<Vec<String>> {
-        let key = "host-rust-drivers".to_owned();
-        let after = self.runtime_callback_cursors.lock().get(&key).cloned();
-        let mut page =
-            self.store
-                .runtime_record_page("workflow_driver", "rust", after.as_deref())?;
-        if page.ids.is_empty() && after.is_some() {
-            page = self
-                .store
-                .runtime_record_page("workflow_driver", "rust", None)?;
+    /// Every root that the Host can offer to a worker. Discovery and admission are separate.
+    pub fn rust_drivers(&self) -> Result<Vec<String>> {
+        let mut ids = vec![];
+        let mut after = None;
+        loop {
+            let page =
+                self.store
+                    .runtime_record_page("workflow_driver", "rust", after.as_deref())?;
+            ids.extend(page.ids);
+            after = page.next_after;
+            if after.is_none() {
+                return Ok(ids);
+            }
         }
-        Ok(page.ids)
     }
 
-    pub fn advance_rust_driver_page(&self, id: &str) {
-        self.runtime_callback_cursors
-            .lock()
-            .insert("host-rust-drivers".into(), id.to_owned());
-    }
-
-    /// The page is a wake-up hint. Load the current driver again on the
-    /// worker, including its epoch, before any attempt to issue a command.
-    pub fn drive_rust_candidate(&self, id: &str) -> Result<()> {
-        self.drive_rust_visit(id, std::time::Duration::from_millis(25), || Ok(true))
-            .map(|_| ())
-    }
-
-    /// True asks the scheduler to offer this root again. Never owns a second
-    /// slot or a transaction across the two independent public commands.
-    pub fn drive_rust_visit(
-        &self,
-        id: &str,
-        budget: std::time::Duration,
-        live: impl Fn() -> Result<bool>,
-    ) -> Result<bool> {
+    /// Takes one root a step further. The page was a wake-up hint: the driver is loaded again,
+    /// with its epoch, before any command. Accepting a step and dispatching its only successor
+    /// are two public commands and one visit, so that the successor does not wait for a turn of
+    /// every other root in between. `live` is asked again before each of them.
+    pub fn drive_rust_visit(&self, id: &str, live: impl Fn() -> Result<bool>) -> Result<()> {
         let began = std::time::Instant::now();
-        let run = || -> Result<bool> {
+        let run = || -> Result<()> {
             let read = || one(self.store.as_ref(), "governance", id);
             let active = |r: &ResourceSnapshot| {
                 r.value
@@ -666,25 +655,21 @@ impl Engine {
             };
             let row = read()?;
             if !active(&row) || !live()? {
-                return Ok(false);
+                return Ok(());
             }
-            let Some(next) = self.drive_native_rust_driver(&row, began, Visit::Root)? else {
-                return Ok(false);
+            let Some(next) = self.drive_native_rust_driver(&row, began, Visit::Root(&live))? else {
+                return Ok(());
             };
             if !live()? {
-                return Ok(false);
-            }
-            if began.elapsed() >= budget {
-                let _span = self.store.observe_query("driver.defer_control");
-                return Ok(true);
+                return Ok(());
             }
             let fresh = read()?;
             if !active(&fresh) {
-                return Ok(false);
+                return Ok(());
             }
             let _span = self.store.observe_query("driver.follow_control");
-            self.drive_native_rust_driver(&fresh, began, Visit::Follow(&next, &live, budget))
-                .map(|pending| pending.is_some())
+            self.drive_native_rust_driver(&fresh, began, Visit::Follow(&next, &live))
+                .map(|_| ())
         };
         match run() {
             Err(e)
@@ -694,7 +679,7 @@ impl Engine {
                 ) =>
             {
                 let _span = self.store.observe_query("driver.conflict");
-                Ok(false)
+                Ok(())
             }
             result => result,
         }
@@ -837,28 +822,47 @@ impl Engine {
             .get(&key)
             .cloned()
             .unwrap_or_default();
-        let mut ids = if matches!(visit, Visit::Follow(..)) {
-            vec![root.record.id.clone()]
-        } else {
-            self.native_workflow_members(&root.record.id, &after)?
-        };
-        if ids.is_empty() && !after.is_empty() {
-            ids = self.native_workflow_members(&root.record.id, "")?;
+        let mut ids: VecDeque<Id> = match &visit {
+            Visit::Follow(..) => vec![root.record.id.clone()],
+            Visit::Root(_) => self.open_members_after(&root.record.id, &after)?,
+            Visit::Batch => {
+                let page = self.native_workflow_members(&root.record.id, &after)?;
+                if page.is_empty() && !after.is_empty() {
+                    self.native_workflow_members(&root.record.id, "")?
+                } else {
+                    page
+                }
+            }
         }
+        .into();
+        // Both kinds of short visit are followed by another one; a visit to a root is not.
+        let spent = |visited: usize| {
+            !matches!(visit, Visit::Root(_))
+                && visited > 0
+                && began.elapsed() >= std::time::Duration::from_millis(25)
+        };
+        // A step whose command was refused does not keep the others waiting.
+        let mut refused = BTreeMap::<Id, Error>::new();
         let mut actions = 0;
-        for (visited, id) in ids.into_iter().enumerate() {
-            if actions >= policy.max_actions_per_tick
-                || (visited > 0 && began.elapsed() >= std::time::Duration::from_millis(25))
+        let mut visited = 0;
+        while let Some(id) = ids.pop_front() {
+            if actions >= policy.max_actions_per_tick || spent(visited) {
+                break;
+            }
+            if let Visit::Root(live) = &visit
+                && visited > 0
+                && !live()?
             {
                 break;
             }
+            visited += 1;
             self.runtime_callback_cursors
                 .lock()
                 .insert(key.clone(), id.clone());
-            // Reuse the validated root only before the first action. Later
-            // actions, including the command itself, must read current facts.
+            // Reuse the validated root only before the first command, also a refused one:
+            // the root may have moved under it. Later ones must read current facts.
             let loaded;
-            let member = if id == root.record.id && actions == 0 {
+            let member = if id == root.record.id && actions == 0 && refused.is_empty() {
                 &root
             } else {
                 loaded = WorkflowHeaderFacts::read(self, &id)?;
@@ -890,7 +894,7 @@ impl Engine {
                     Visit::Follow(hint, ..) => {
                         e.id == hint.successor && e.status == StepExecutionStatus::Queued
                     }
-                    _ => true,
+                    _ => !refused.contains_key(&e.id),
                 })
                 .filter(|execution| match execution.status {
                     StepExecutionStatus::Queued => true,
@@ -928,7 +932,11 @@ impl Engine {
                 .iter()
                 .filter(|e| e.id > after)
                 .chain(executions.iter().filter(|e| e.id <= after))
-                .take(16)
+                .take(if matches!(visit, Visit::Root(_)) {
+                    usize::MAX
+                } else {
+                    16
+                })
                 .copied()
                 .collect::<Vec<_>>();
             if selected_steps.is_empty() {
@@ -936,7 +944,14 @@ impl Engine {
             }
             let advisory = self.store.advisory_read_scope();
             let mut chosen = None;
-            for e in selected_steps {
+            for (looked, e) in selected_steps.into_iter().enumerate() {
+                if let Visit::Root(live) = &visit
+                    && looked > 0
+                    && looked % 16 == 0
+                    && !live()?
+                {
+                    break;
+                }
                 self.runtime_callback_cursors
                     .lock()
                     .insert(step_key.clone(), e.id.clone());
@@ -1017,13 +1032,14 @@ impl Engine {
                     StepExecutionStatus::NeedsReconciliation => "driver.wait_reconciliation",
                     _ => "driver.not_ready",
                 });
-                if began.elapsed() >= std::time::Duration::from_millis(25) {
+                if spent(1) {
                     break;
                 }
             }
             if !matches!(visit, Visit::Follow(..))
                 && chosen.is_none()
                 && permits("complete")
+                && !refused.contains_key(&id)
                 && self.native_completion_ready(member)?
             {
                 chosen = Some(("workflow.complete", None));
@@ -1044,7 +1060,7 @@ impl Engine {
                         .map(|r| r.step.revision)
                         .unwrap_or(member.header.revision)
                 ))?,
-                target: Some(id),
+                target: Some(id.clone()),
                 expected_revision: Some(member.record.revision),
                 payload: json!({"plan_revision_id":member.instance.active_plan_revision_id,"control_version":member.instance.control_version,"expected_step_revision":execution.as_ref().map(|r|r.step.revision),"step":e.map(|e|&e.step),"execution_id":e.map(|e|&e.id),"input_digest":e.map(|e|&e.input_digest),"outputs":e.map(|e|&e.outputs),"reason":"Rust 驱动选择实际共同就绪集合"}),
             };
@@ -1055,47 +1071,26 @@ impl Engine {
                 },
                 Some(member.instance.project_id.clone()),
             );
-            if let Visit::Follow(hint, live, budget) = &visit {
-                if !live()? {
-                    return Ok(None);
-                }
-                if began.elapsed() >= *budget {
-                    let _span = self.store.observe_query("driver.defer_control");
-                    return Ok(Some((*hint).clone()));
-                }
+            if let Visit::Follow(_, live) = &visit
+                && !live()?
+            {
+                return Ok(None);
             }
             let _action = self.store.observe_query(method);
             if let Err(error) = self.execute_in_context(method, c, &context) {
-                let current = one(self.store.as_ref(), "governance", &row.id)?;
-                if current.revision == selected.revision {
-                    let mut data = row.data.clone();
-                    data["reason"] = json!({"code":error.code,"message":error.message});
-                    let mut reason = row.clone();
-                    update_record(&mut reason, data);
-                    self.store.commit_changes(&PreparedChangeSet {
-                        command_id: format!(
-                            "driver-reason:{}:{}:{}",
-                            row.id,
-                            current.revision,
-                            configuration_hash(&reason.data)
-                        ),
-                        fingerprint: configuration_hash(&reason.data),
-                        read_set: ReadSet::new(vec![version(&current)])?,
-                        changes: vec![ResourceChange {
-                            resource: current.resource,
-                            value: self.store.encode_runtime_record(&reason)?,
-                        }],
-                        result: json!({"id":row.id}),
-                        time: now() as i64,
-                    })?;
+                refused.insert(e.map_or_else(|| id.clone(), |e| e.id.clone()), error);
+                if !matches!(visit, Visit::Root(_)) {
+                    break;
                 }
-                break;
+                // The run again, without that step.
+                ids.push_front(id);
+                continue;
             }
             actions += 1;
             if let Visit::Follow(..) = visit {
                 return Ok(None);
             }
-            if matches!(visit, Visit::Root)
+            if matches!(visit, Visit::Root(_))
                 && method == "workflow.step.accept"
                 && actions < policy.max_actions_per_tick
                 && member.record.id == root.record.id
@@ -1108,10 +1103,65 @@ impl Engine {
                     actions,
                 )
             {
+                self.note_refusal(&selected, &row, refused)?;
                 return Ok(Some(hint));
             }
         }
+        self.note_refusal(&selected, &row, refused)?;
         Ok(None)
+    }
+
+    /// Keeps why a command of this visit was refused. Of several it is always the same one, and
+    /// it is written once: a refusal that lasts must not wake the scheduler again and again. What
+    /// a moment later can go through is written each time, which brings the root back at once.
+    fn note_refusal(
+        &self,
+        selected: &ResourceSnapshot,
+        row: &ConfigurationRecord,
+        refused: BTreeMap<Id, Error>,
+    ) -> Result<()> {
+        let Some(error) = refused.into_values().next() else {
+            return Ok(());
+        };
+        let reason = json!({"code":error.code,"message":error.message});
+        let lasting = !error.retryable_conflict();
+        let current = one(self.store.as_ref(), "governance", &row.id)?;
+        if current.revision != selected.revision || lasting && row.data["reason"] == reason {
+            return Ok(());
+        }
+        let mut data = row.data.clone();
+        data["reason"] = reason;
+        let mut next = row.clone();
+        update_record(&mut next, data);
+        let fingerprint = configuration_hash(&next.data);
+        self.store.commit_changes(&PreparedChangeSet {
+            command_id: format!(
+                "driver-reason:{}:{}:{fingerprint}",
+                row.id, current.revision
+            ),
+            fingerprint,
+            read_set: ReadSet::new(vec![version(&current)])?,
+            changes: vec![ResourceChange {
+                resource: current.resource,
+                value: self.store.encode_runtime_record(&next)?,
+            }],
+            result: json!({"id":row.id}),
+            time: now() as i64,
+        })?;
+        Ok(())
+    }
+
+    /// The open runs of a root, the one after `last` first and `last` at the end.
+    fn open_members_after(&self, root: &str, last: &str) -> Result<Vec<Id>> {
+        let members = one(self.store.as_ref(), "workflow_open_members", root)?;
+        let members = members
+            .value
+            .ok_or_else(|| err("storage", "未结束的流程成员读取缺失"))?;
+        let mut ids: Vec<Id> =
+            serde_json::from_value(members).map_err(|e| err("storage", e.to_string()))?;
+        let next = ids.partition_point(|id| id.as_str() <= last);
+        ids.rotate_left(next);
+        Ok(ids)
     }
 
     fn handoff_rust_recovery(

@@ -22,6 +22,7 @@
 | [src/configuration/configuration_graph.rs](../../../crates/domain/src/configuration/configuration_graph.rs) | Typed source edges. Free text, literal inputs and example JSON never create dependencies. |
 | [src/configuration/configuration_usages.rs](../../../crates/domain/src/configuration/configuration_usages.rs) | Read-only reverse references derived from exact source revisions. |
 | [src/configuration/governance.rs](../../../crates/domain/src/configuration/governance.rs) | Versioned configuration and executable workflow contracts. No I/O. |
+| [src/configuration/records.rs](../../../crates/domain/src/configuration/records.rs) | The configuration records of one state. Copying a state copies pointers; a record is copied when somebody changes it, so no state ever sees a change that was made to another. |
 | [src/configuration/source.rs](../../../crates/domain/src/configuration/source.rs) | Canonical source revisions and transient execution views. |
 | [src/configuration/standards.rs](../../../crates/domain/src/configuration/standards.rs) | Immutable normative source selections. Consumers and execution facts are not part of a Standard. |
 | [src/configuration/template_catalog.rs](../../../crates/domain/src/configuration/template_catalog.rs) | Directory membership is independent of immutable configuration and execution history. |

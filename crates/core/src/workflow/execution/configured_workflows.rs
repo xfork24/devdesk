@@ -954,7 +954,7 @@ impl Engine {
                         .steps
                         .iter()
                         .any(|s| s.confirmation == ConfirmationPolicy::Human),
-                    plan,
+                    plan: Arc::new(plan),
                     role_agent_bindings: BTreeMap::new(),
                     inputs: BTreeMap::new(),
                     input_origins: BTreeMap::new(),

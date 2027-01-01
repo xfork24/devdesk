@@ -1085,7 +1085,7 @@ fn installed_domain_can_resolve_an_exact_removed_factory_harness() {
         hash: String::new(),
     };
     let mut catalog = ProjectState {
-        governance: vec![harness.clone()],
+        governance: vec![harness.clone()].into(),
         ..Default::default()
     };
     assert!(validate_domain_configuration("test.", &bundle, &[], None).is_err());

@@ -159,6 +159,16 @@ impl ResourceCommitStore for SqliteStore {
             applied: changed,
         })
     }
+    fn unchanged(&self, reads: &concurrency::ReadSet) -> Result<bool> {
+        let conn = self.connection.read()?;
+        let snapshot = connection_pool::read_transaction(&conn).map_err(storage)?;
+        let result = resource_commits::verify_read_set(&snapshot, reads);
+        snapshot.commit().map_err(storage)?;
+        match result {
+            Err(error) if error.code == "revision_conflict" => Ok(false),
+            result => result.map(|()| true),
+        }
+    }
     fn observe_query(&self, stage: &'static str) -> Box<dyn ports::QueryObservation> {
         performance::observe(stage)
     }
@@ -180,9 +190,6 @@ impl ResourceCommitStore for SqliteStore {
     }
     fn work_generation(&self) -> Option<u64> {
         Some(self.changes.work())
-    }
-    fn scheduling_generation(&self) -> Option<u64> {
-        self.connection.owners().map(|_| self.changes.generation())
     }
     fn scheduling_revision(&self) -> Result<u64> {
         let Some(owners) = self.connection.owners() else {

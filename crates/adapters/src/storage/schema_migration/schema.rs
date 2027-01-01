@@ -36,7 +36,8 @@ pub(super) fn extension_assets() -> &'static [&'static str] {
 }
 
 const PROJECT_V64: &str = include_str!("../../../../../sql/project/schema-v64.sql");
-const PROJECT_V65: &str = include_str!("../../../../../sql/project/schema.sql");
+const PROJECT_V66: &str = include_str!("../../../../../sql/project/schema-v66.sql");
+const PROJECT: &str = include_str!("../../../../../sql/project/schema.sql");
 const GLOBAL_V24: &str = include_str!("../../../../../sql/global/schema-v24.sql");
 const GLOBAL_V25: &str = include_str!("../../../../../sql/global/schema-v25.sql");
 const GLOBAL_V26: &str = include_str!("../../../../../sql/global/schema.sql");
@@ -106,7 +107,20 @@ pub(super) fn check(db: &Connection, kind: Kind, source: u32) -> Result<()> {
             check_dataset_layout(db)?;
             check_source(db, &baseline(PROJECT_V64)?)
         }
-        (_, 66) => check_dataset_layout(db),
+        (_, 66) => {
+            check_dataset_layout(db)?;
+            let (old, next) = (baseline(PROJECT_V66)?, baseline(PROJECT)?);
+            let actual = objects(db)?;
+            for name in changed(&old, &next, "trigger") {
+                let key = ("trigger".to_owned(), name);
+                require(
+                    actual.get(&key) == old.get(&key),
+                    format!("旧库触发器 {} 与固定基线不匹配", key.1),
+                )?;
+            }
+            Ok(())
+        }
+        (_, PROJECT_SCHEMA_VERSION) => check_dataset_layout(db),
         _ => Err(err(
             "incompatible_dataset",
             format!(
@@ -131,6 +145,26 @@ fn changed(old: &Schema, next: &Schema, kind: &str) -> Vec<String> {
         .filter(|(key, sql)| key.0 == kind && next.get(*key) != Some(*sql))
         .map(|(key, _)| key.1.clone())
         .collect()
+}
+
+/// v67 judges a changed step with one trigger instead of four. No row changes.
+fn upgrade_v66(tx: &Connection) -> Result<()> {
+    let (old, next) = (baseline(PROJECT_V66)?, baseline(PROJECT)?);
+    for kind in ["table", "index", "view"] {
+        require(
+            changed(&old, &next, kind).is_empty() && changed(&next, &old, kind).is_empty(),
+            "项目基线表或索引已经改变，请提供明确的迁移",
+        )?;
+    }
+    for name in changed(&old, &next, "trigger") {
+        tx.execute_batch(&format!("DROP TRIGGER \"{name}\""))
+            .map_err(storage)?;
+    }
+    for name in changed(&next, &old, "trigger") {
+        tx.execute_batch(&next[&("trigger".into(), name)])
+            .map_err(storage)?;
+    }
+    Ok(())
 }
 
 pub(super) fn upgrade(db: &mut Connection, target: &Target) -> Result<()> {
@@ -160,9 +194,11 @@ pub(super) fn upgrade(db: &mut Connection, target: &Target) -> Result<()> {
                 == expected.len(),
             "全局 v26 schema 对象缺失",
         )?;
+    } else if target.version == 66 {
+        upgrade_v66(&tx)?;
     } else {
         let old = baseline(PROJECT_V64)?;
-        let next = baseline(PROJECT_V65)?;
+        let next = baseline(PROJECT)?;
         for kind in ["trigger", "index"] {
             for name in changed(&old, &next, kind) {
                 tx.execute_batch(&format!("DROP {kind} \"{name}\""))
@@ -246,7 +282,7 @@ pub(crate) fn upgrade_archived_view(db: &Connection, path: &Path) -> Result<()> 
         .map_err(storage)?;
     let db = &mut writable;
     let tx = db.transaction().map_err(storage)?;
-    let current = baseline(PROJECT_V65)?;
+    let current = baseline(PROJECT)?;
     // The archive format has no project rows and no authority to schedule
     // operations. Only expose the translated rows in its disposable view.
     for name in ["extension_operations", "extension_resources"] {

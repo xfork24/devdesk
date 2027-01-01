@@ -16,8 +16,7 @@ pub(crate) fn freeze_plan_record(
         .steps
         .iter()
         .any(|step| step.confirmation == ConfirmationPolicy::Human);
-    instance
-        .plan
+    Arc::make_mut(&mut instance.plan)
         .document
         .assign_node_ids(&instance.workflow_ref);
     // Execution amendments live in the immutable instance plan, not the source catalog.
@@ -257,7 +256,7 @@ mod freeze_tests {
             owner_id: "task".into(),
             workflow_ref: base.id.clone(),
             project_id: "project".into(),
-            plan,
+            plan: Arc::new(plan),
             role_agent_bindings: BTreeMap::new(),
             inputs: BTreeMap::new(),
             input_origins: BTreeMap::new(),

@@ -271,7 +271,7 @@ impl Engine {
     ) -> Result<ConfiguredWorkflowInstance> {
         let facts = &member.facts;
         let mut next = facts.instance.as_ref().clone();
-        next.plan = member.plan.clone();
+        next.plan = Arc::new(member.plan.clone());
         next.control_version += 1;
         for execution in &mut next.steps {
             if execution.status == StepExecutionStatus::Queued {

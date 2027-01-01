@@ -7,7 +7,7 @@
 | 文件 | 数据库 | user_version |
 |---|---|---:|
 | `global/schema.sql` | `<data>/core/global.sqlite3`，共享源配置、安装与项目索引 | 26 |
-| `project/schema.sql` | `<storage>/projects/<id>/project.sqlite3` 或全局讨论库，项目源选择、材料与执行事实 | 66 |
+| `project/schema.sql` | `<storage>/projects/<id>/project.sqlite3` 或全局讨论库，项目源选择、材料与执行事实 | 67 |
 
 数据集标记文件 `core/.devdesk-dataset` 的内容为 `devdesk-profile-runtime-v2`。空库在事务中创建当前结构；清空后仅剩标记、锁及 Finder 元数据的目录可重新初始化。Host 启动时按当前版本检查已初始化的全局库。
 
@@ -15,7 +15,8 @@
 |---|---|---|
 | 全局 v24 | v26 | `444ebea8419982735ee4ffcd4ee3b1bea3abafbf`，[源基线](global/schema-v24.sql)、[v25 迁移 SQL](global/migrate-24-to-25.sql)，再执行下一行的迁移 |
 | 全局 v25 | v26 | `91b280c12`，[源基线](global/schema-v25.sql)、[迁移 SQL](global/migrate-25-to-26.sql) |
-| 项目与全局讨论 v64 | v66 | `b9afec62ab95d4df8c83f7a712afd04d181a1634`，[源基线](project/schema-v64.sql)、[迁移命令及数据保留](../docs/design/data-and-recovery.md#离线存储升级与回退) |
+| 项目与全局讨论 v64 | v67 | `b9afec62ab95d4df8c83f7a712afd04d181a1634`，[源基线](project/schema-v64.sql)、[迁移命令及数据保留](../docs/design/data-and-recovery.md#离线存储升级与回退) |
+| 项目与全局讨论 v66 | v67 | [源基线](project/schema-v66.sql)，迁移只把四个流程步骤触发器换成一个，不改表和数据。命令同上一行 |
 | 项目 v62 | 只读导出 | `444ebea8419982735ee4ffcd4ee3b1bea3abafbf`，[旧版只读导出](../docs/design/data-and-recovery.md#旧版只读导出) |
 
 每次修改写入基线须同时提交版本矩阵、迁移或只读导出路径，以及对应制品的数据夹具结果。旧基线 SQL 作为离线校验输入，Host 运行只采用当前写入基线。
@@ -30,7 +31,7 @@ project 60 的执行合同支持显式 time_limits v1 和步骤 time_budget 事�
 
 project 61 将运行记录的长正文字段改为不可变对象引用。SQLite 保留查询和校验所需的字段。归档表按摘要定位包内偏移和长度。project 60 通过显式命令迁移，Host 启动保持原版本。
 
-project 65 的工程执行事实迁入通用扩展账本。project 66 为个人经验记录（`agent_lesson`、`lesson_use`、`lesson_outcome`）增加检索索引。v65 不在离线迁移的支持范围内。当前项目和全局讨论库的版本均由 project/schema.sql 的 PRAGMA user_version 确定。
+project 65 的工程执行事实迁入通用扩展账本。project 66 为个人经验记录（`agent_lesson`、`lesson_use`、`lesson_outcome`）增加检索索引。project 67 用一个触发器 `workflow_steps_update` 代替四个：步骤先按位置整段比较，只解析有变化的步骤，版本号的推进规则不变。v65 不在离线迁移的支持范围内。当前项目和全局讨论库的版本均由 project/schema.sql 的 PRAGMA user_version 确定。
 
 project 64 移除内核 `features`、`tasks` 表及 `artifacts`/`documents`/`snapshots`/`sessions` 的 `feature_id`/`task_id` 专有列；内核工作流归属收敛为 `project` 与 `domain_entity` 两种，拒绝打开 v63 及更旧的项目库，不提供旧库迁移层。
 

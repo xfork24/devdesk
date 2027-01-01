@@ -12,7 +12,7 @@ Docker 容器、Git 仓库与远端服务不在数据库事务之内。Host 用�
 |---|---|---|
 | 数据集标记 | 文件 `core/.devdesk-dataset`，内容 `devdesk-profile-runtime-v2` | 标记不符时拒绝打开，不改动数据 |
 | 全局库布局与版本 | `single-host-domain-packages-v1`，`user_version = 26` | v24、v25 须停机后用离线命令升级 |
-| 项目库与全局讨论库版本 | `user_version = 66` | v64 可离线迁移到 v66。v65 和 v64 以前的版本没有迁移路径，在写入前拒绝，使用只读归档导出 |
+| 项目库与全局讨论库版本 | `user_version = 67` | v64 和 v66 可离线迁移到 v67。v65 和 v64 以前的版本没有迁移路径，在写入前拒绝，使用只读归档导出 |
 
 项目库用 `dataset_layout` 表记录布局，当前有 4 种：
 
@@ -33,12 +33,12 @@ data/
 │   ├── global.sqlite3                           # 全局配置源、默认选择、项目目录与全局设置 (v26)
 │   ├── domain-packages.sqlite3                  # 领域包安装登记、活动代次与 ZIP 索引
 │   ├── domain-services.sqlite3                  # 服务账本，按需创建，含请求与事件正文
-│   ├── conversations/global/project.sqlite3     # 全局讨论库 (v66，虚拟项目 ID 00000000-0000-4000-8000-000000000000)
+│   ├── conversations/global/project.sqlite3     # 全局讨论库 (v67，虚拟项目 ID 00000000-0000-4000-8000-000000000000)
 │   └── projects/<project-id>/                   # 空领域 / Core 项目目录
 └── <domain-id>/
     ├── .devdesk-domain-storage                  # 领域目录归属校验标记
     └── projects/<project-id>/                   # 领域项目目录（或位于用户配置的外部 domain_storage）
-        ├── project.sqlite3                      # 项目库 (v66)
+        ├── project.sqlite3                      # 项目库 (v67)
         ├── artifacts/                           # 封存产物元数据与引用
         ├── payloads/                            # 内容寻址大正文存储
         ├── history/                             # Gzip 冷历史归档块
@@ -127,7 +127,7 @@ python3 scripts/storage/export-legacy.py --core /path/to/old-data \
 
 ### 新建项目的 v68 调度试点
 
-默认仍为 v66。设置环境变量 `DEVDESK_SQLITE_OWNER_WAL=1` 后，新建的项目使用 v68 布局，已有项目和全局讨论库不变。`storage plan`、`migrate` 和 `backup` 不支持 v68 项目，试点数据不要用于需要升级或备份的场合。
+默认仍为 v67。设置环境变量 `DEVDESK_SQLITE_OWNER_WAL=1` 后，新建的项目使用 v68 布局，已有项目和全局讨论库不变。`storage plan`、`migrate` 和 `backup` 不支持 v68 项目，试点数据不要用于需要升级或备份的场合。
 
 v68 项目按工作流保存步骤变化及其增量统计。一次调度读取在同一快照中核对原生控制记录、已发布投影和已确认但尚未发布的变化。可用的事件位置以连续提交前缀为准。排在缺口后面的已确认步骤可先参与判断，补齐缺口时再次通知调度器。普通背景编辑及其审计记录仍通知订阅者。
 
@@ -176,7 +176,7 @@ flowchart LR
 
 ## 在线备份与隔离恢复
 
-以下三个命令由有权限的运维人员在终端执行，使用同版本的发行 Host，参数顺序固定。项目库须为 v66，全局库须为 v26。每次选择新的目标目录。备份与恢复副本都是受限业务数据，需要独立保存和访问控制。
+以下三个命令由有权限的运维人员在终端执行，使用同版本的发行 Host，参数顺序固定。项目库须为 v67，全局库须为 v26。每次选择新的目标目录。备份与恢复副本都是受限业务数据，需要独立保存和访问控制。
 
 ```sh
 devdesk-host storage backup --data /data/team --out /backup/team-01

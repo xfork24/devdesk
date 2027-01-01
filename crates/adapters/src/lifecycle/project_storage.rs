@@ -561,9 +561,9 @@ mod tests {
         drop(internal);
         drop(store);
 
-        // Verify older project DBs are cleanly rejected by the v66 Host (v64 has a
-        // migration path through `storage migrate`; v65 was never migrated).
-        for old in [64u32, 65] {
+        // Verify older project DBs are cleanly rejected by the v67 Host (v64 and v66 have
+        // a migration path through `storage migrate`; v65 was never migrated).
+        for old in [64u32, 65, 66] {
             let old_dir = tempfile::tempdir().unwrap();
             let old_store = SqliteStore::open(old_dir.path()).unwrap();
             drop(old_store);
@@ -573,7 +573,7 @@ mod tests {
             }
             assert!(
                 SqliteStore::open(old_dir.path()).is_err(),
-                "v66 store must reject v{old} project databases"
+                "v67 store must reject v{old} project databases"
             );
         }
 

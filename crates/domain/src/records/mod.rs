@@ -151,7 +151,7 @@ pub struct ProjectState {
     #[serde(default)]
     pub orchestration_leases: Vec<OrchestrationLease>,
     #[serde(default)]
-    pub governance: Vec<ConfigurationRecord>,
+    pub governance: ConfigurationRecords,
     #[serde(default)]
     pub turns: Vec<ConversationTurn>,
     #[serde(default)]

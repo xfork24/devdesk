@@ -953,19 +953,29 @@ pub trait ResourceCommitStore: Send + Sync {
     fn scheduling_revision(&self) -> Result<u64> {
         self.event_cursor()
     }
+    /// Whether nothing that was read has changed since. Stores compare versions only.
+    fn unchanged(&self, reads: &crate::concurrency::ReadSet) -> Result<bool> {
+        let keys = reads
+            .versions()
+            .iter()
+            .map(|version| version.resource.clone())
+            .collect::<Vec<_>>();
+        let rows = self.read_resources(&keys)?;
+        Ok(rows.len() == keys.len()
+            && rows
+                .iter()
+                .zip(reads.versions())
+                .all(|(row, read)| row.revision == read.revision))
+    }
     /// Process-local invalidation for a scheduler cache, separate from SSE
     /// and durable commit cursors. None requires a fresh scan.
-    /// Covers idle hints even on stores without a paged driver index.
     fn hint_generation(&self) -> Option<u64> {
-        self.scheduling_generation()
+        None
     }
     /// The same for the stages that only act on a workflow, its steps and its manager. It stays
     /// while an Agent talks or a call it made is carried out.
     fn work_generation(&self) -> Option<u64> {
         self.hint_generation()
-    }
-    fn scheduling_generation(&self) -> Option<u64> {
-        None
     }
     fn event_cursor(&self) -> Result<u64> {
         Ok(self.snapshot()?.events.last().map_or(0, |event| event.id))
@@ -1019,7 +1029,7 @@ pub trait CatalogStore: ResourceCommitStore {
     /// removing its configuration sources. Ordinary publications remain immutable.
     fn prepare_configuration_reset(
         &self,
-        _records: &[devdesk_domain::ConfigurationRecord],
+        _records: &devdesk_domain::ConfigurationRecords,
         _catalog_revision: u64,
     ) -> Result<crate::configuration_publication::ConfigurationPublication> {
         Err(err("unsupported", "存储未实现完全重置配置"))

@@ -146,7 +146,7 @@ fn the_guide_never_names_a_tool_the_step_lacks() {
 fn an_internal_workspace_is_files_and_not_an_input() {
     let (mut instance, mut step, execution) = review(&all_tools());
     step.access.workspace_input_internal = true;
-    instance.plan.document.steps[0] = step.clone();
+    Arc::make_mut(&mut instance.plan).document.steps[0] = step.clone();
     let guide = guide(&instance, &step, &execution).unwrap();
     assert!(guide["inputs"]["files"].is_null());
     assert!(guide["workspace"].is_string());

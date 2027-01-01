@@ -121,7 +121,7 @@ impl Engine {
         retain_closed_governance(
             &mut visible_global.governance,
             &allowed,
-            &|target, present| !present.contains(target) && !project_known.contains(target),
+            &|target, present| present.get(target).is_none() && !project_known.contains(target),
         )?;
         // A shared Agent can reference an immutable Role or Capability already
         // adopted from the project's domain package. Evaluate Agent visibility
@@ -196,7 +196,7 @@ impl Engine {
         }
         let mut records = known.state.governance.clone();
         retain_closed_governance(&mut records, &allowed, &|target, present| {
-            !present.contains(target)
+            present.get(target).is_none()
         })?;
         let publication = self
             .store
@@ -233,7 +233,7 @@ impl Engine {
         let known = global.configuration_snapshot()?;
         let mut records = known.state.governance.clone();
         retain_closed_governance(&mut records, &allowed, &|target, present| {
-            !present.contains(target)
+            present.get(target).is_none()
         })?;
         let mut temp = ProjectState {
             governance: records,

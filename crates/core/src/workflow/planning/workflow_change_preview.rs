@@ -396,7 +396,7 @@ impl Engine {
                     .ok_or_else(|| err("storage", "原执行集合不完整"))
             })
             .collect::<Result<Vec<_>>>()?;
-        let mut row = root.record.as_ref().clone();
+        let mut row = root.record.restored(self.store.as_ref())?;
         row.data = json!(original);
         let corrected = self.native_change_preview_in(&facts, &row, &changes)?;
         let restored = archived
@@ -444,7 +444,7 @@ impl Engine {
                 facts.reads = facts.reads.merge([version(&row.header)])?;
                 facts
                     .records
-                    .insert(id.clone(), row.record.as_ref().clone());
+                    .insert(id.clone(), row.record.restored(self.store.as_ref())?);
             }
             for e in &instance.steps {
                 if matches!(
@@ -576,7 +576,8 @@ impl Engine {
         {
             self.require_appendable_repair(root, policy, execution_id.as_deref())?;
         }
-        let mut preview = self.native_change_preview_in(&facts, &root.record, change)?;
+        let record = root.record.restored(self.store.as_ref())?;
+        let mut preview = self.native_change_preview_in(&facts, &record, change)?;
         bound_operations::preserve(self, &mut facts, root, &preview)?;
         if let Some(proof) = admission {
             crate::discussion_rules::validate_revision(
@@ -1493,7 +1494,7 @@ impl Engine {
         let mut plan = if layout_only || policy_only {
             // Display regrouping must not resolve today's project configuration
             // into yesterday's execution. Keep all original frozen assets.
-            let mut plan = old.plan.clone();
+            let mut plan = old.plan.as_ref().clone();
             plan.document = document.clone();
             plan.workflow_revision_id = candidate.id.clone();
             plan

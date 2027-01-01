@@ -15,7 +15,8 @@ pub struct ConfiguredWorkflowInstance {
     pub owner_id: Id,
     pub workflow_ref: Id,
     pub project_id: Id,
-    pub plan: ConfiguredWorkflowPlan,
+    /// Frozen: every version of a run that keeps its plan shares it.
+    pub plan: Arc<ConfiguredWorkflowPlan>,
     pub role_agent_bindings: BTreeMap<Id, Id>,
     pub inputs: BTreeMap<String, Value>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

@@ -9146,6 +9146,30 @@ fn changing_a_running_task_waits_for_stop_and_never_reuses_the_old_contract() {
     drop(engine);
     let mut engine = self::engine(directory.path());
     engine.harness = recorder.clone();
+    // After a restart the affected steps are read once. What else is committed in the project
+    // does not read them again, and the change goes on waiting.
+    let visit = |engine: &Engine| {
+        let trace = devdesk_adapters::performance::Trace::start();
+        engine.drive_workflow_changes().unwrap();
+        let spans = trace.finish()["spans"].clone();
+        (
+            spans["workflow.header"]["calls"].as_u64().unwrap_or(0),
+            spans["plan_change.still_waiting"]["calls"]
+                .as_u64()
+                .unwrap_or(0),
+        )
+    };
+    assert!(visit(&engine).0 > 0);
+    let project = engine.store.project_id().unwrap();
+    for note in ["一", "二"] {
+        let (kind, data) = ("software-development.feature:1", json!({"title":note}));
+        seed_entity(&engine, &project, &id(), kind, data, json!({}));
+        assert_eq!(visit(&engine), (0, 1), "an unrelated commit");
+    }
+    assert_eq!(
+        instance(&engine, &run["id"])["active_plan_revision_id"],
+        before["active_plan_revision_id"]
+    );
     engine.tick_conversations(4).unwrap();
     engine.drive_workflow_changes().unwrap();
     let after = instance(&engine, &run["id"]);
@@ -16409,15 +16433,18 @@ fn incremental_repair_preserves_delivered_children_and_refreshes_candidate() {
     member.status = StepExecutionStatus::Completed;
     member.workflow_ref = defaults["task_workflow_ref"].as_str().unwrap().into();
     let bindings = serde_json::from_value(defaults["role_agent_bindings"].clone()).unwrap();
-    member.plan = e
-        .compile_configured_workflow(
+    member.plan = std::sync::Arc::new(
+        e.compile_configured_workflow(
             &snapshot,
             snapshot.configuration(&member.workflow_ref).unwrap(),
             &original.scope,
             Some(&bindings),
         )
-        .unwrap();
-    member.plan.document.assign_node_ids(&member.workflow_ref);
+        .unwrap(),
+    );
+    std::sync::Arc::make_mut(&mut member.plan)
+        .document
+        .assign_node_ids(&member.workflow_ref);
     let mut frozen = snapshot
         .configuration(&parent.active_plan_revision_id)
         .unwrap()

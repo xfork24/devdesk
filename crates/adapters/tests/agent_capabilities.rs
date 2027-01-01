@@ -456,7 +456,7 @@ fn historical_outputs_are_read_from_the_source_without_starting_its_workflow() {
         owner_id: project.clone(),
         workflow_ref: workflow.id.clone(),
         project_id: project.clone(),
-        plan,
+        plan: std::sync::Arc::new(plan),
         role_agent_bindings: bindings,
         inputs: Default::default(),
         input_origins: Default::default(),

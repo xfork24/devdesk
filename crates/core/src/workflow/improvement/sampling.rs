@@ -267,7 +267,7 @@ impl Engine {
     // Work-bound children are independent observations, unlike auxiliary
     // subflows, evaluation runs and the repair workflow's own descendants.
     pub(super) fn business_owner(&self, run: &WorkflowHeaderFacts) -> Result<bool> {
-        let ordinary = |record: &ConfigurationRecord| {
+        let ordinary = |record: &crate::workflow_commits::WorkflowRecord| {
             !record.refs.contains_key("improvement_request")
                 && !record.refs.contains_key("improvement_evaluation")
         };

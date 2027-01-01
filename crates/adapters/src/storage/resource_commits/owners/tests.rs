@@ -268,7 +268,7 @@ fn same_revision_has_one_winner_and_a_mixed_batch_never_partially_applies() {
 }
 
 #[test]
-fn stopped_backup_restores_receipts_and_v66_remains_unchanged() {
+fn stopped_backup_restores_receipts_and_the_default_layout_remains_unchanged() {
     let temp = tempfile::tempdir().unwrap();
     let backup = tempfile::tempdir().unwrap();
     let store = fixture(temp.path(), PROJECT);
@@ -308,7 +308,7 @@ fn stopped_backup_restores_receipts_and_v66_remains_unchanged() {
         reopened
             .query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
             .unwrap(),
-        66
+        PROJECT_SCHEMA_VERSION
     );
     assert!(!path.join("owners-v1").exists());
 }
@@ -974,7 +974,7 @@ fn material_edits_wake_readers_only_and_step_replays_do_not_wake_twice() {
     let (read, schedule) = (make(0), make(1));
     store.subscribe_changes(Arc::downgrade(&read));
     store.subscribe_scheduler(Arc::downgrade(&schedule));
-    let before = store.scheduling_generation().unwrap();
+    let before = store.hint_generation().unwrap();
     let mut change = edit("only-material", "a");
     let event = ResourceKey::new("event_entry", "material-event");
     let audit = devdesk_core::InvocationContext::human(Some(PROJECT.into())).prepare_record(
@@ -1007,11 +1007,11 @@ fn material_edits_wake_readers_only_and_step_replays_do_not_wake_twice() {
     verify(&store, &change);
     assert_eq!(calls[0].load(Ordering::Relaxed), 1);
     assert_eq!(calls[1].load(Ordering::Relaxed), 0);
-    assert_eq!(store.scheduling_generation(), Some(before));
+    assert_eq!(store.hint_generation(), Some(before));
     verify(&store, &step("step-change", "b"));
     assert_eq!(calls[0].load(Ordering::Relaxed), 2);
     assert_eq!(calls[1].load(Ordering::Relaxed), 1);
-    assert_eq!(store.scheduling_generation(), Some(before + 1));
+    assert_eq!(store.hint_generation(), Some(before + 1));
 }
 
 /// What an Agent says changes no step, no turn and no writer. Its commits still wake the
@@ -1085,7 +1085,7 @@ fn what_an_agent_says_or_asks_does_not_make_the_work_of_its_project_due_again() 
         time: 5,
         result: json!({}),
     };
-    let before = store.scheduling_generation().unwrap();
+    let before = store.hint_generation().unwrap();
     for (n, rows) in [
         vec![
             record("provider_poll_observation"),
@@ -1100,7 +1100,7 @@ fn what_an_agent_says_or_asks_does_not_make_the_work_of_its_project_due_again() 
             .submit_changes(&together(&format!("said-{n}"), rows))
             .unwrap();
         assert!(said.applied);
-        assert_eq!(store.scheduling_generation(), Some(before), "commit {n}");
+        assert_eq!(store.hint_generation(), Some(before), "commit {n}");
         for (who, count) in ["readers", "the scheduler"].iter().zip(woken.iter()) {
             assert_eq!(count.load(Ordering::Relaxed), n + 1, "{who}, commit {n}");
         }
@@ -1253,10 +1253,10 @@ fn a_material_reservation_releasing_a_workflow_event_wakes_the_scheduler_again()
     });
     ready.recv_timeout(Duration::from_secs(5)).unwrap();
     let later = verify(&store, &step("later-workflow", "b"));
-    let generation = store.scheduling_generation().unwrap();
+    let generation = store.hint_generation().unwrap();
     assert!(store.event_cursor().unwrap() < later);
     release.send(()).unwrap();
     handle.join().unwrap();
     assert!(store.event_cursor().unwrap() >= later);
-    assert!(store.scheduling_generation().unwrap() > generation);
+    assert!(store.hint_generation().unwrap() > generation);
 }

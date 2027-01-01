@@ -10,41 +10,101 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-type Decoded = (Arc<ConfigurationRecord>, Arc<ConfiguredWorkflowInstance>);
+type Decoded = (Arc<WorkflowRecord>, Arc<ConfiguredWorkflowInstance>);
 
-/// The open workflows of one catalog, decoded. Restoring the frozen plan of an instance and
-/// digesting it costs far more than reading its row, and the scheduler asks for the same
-/// headers on every pass. A stored row and a catalog determine the result, so an entry
-/// answers only for the exact row it was decoded from and ends with its catalog.
+/// The row that a run is stored in, without what the run says: that is decoded as the instance.
+pub struct WorkflowRecord {
+    pub id: Id,
+    pub r#type: String,
+    pub scope: Scope,
+    pub name: String,
+    pub refs: References,
+    pub revision: u64,
+    pub created_at: u64,
+    stored: Value,
+}
+impl WorkflowRecord {
+    fn new(stored: Value) -> Result<Self> {
+        let head: serde_json::Map<_, _> = stored
+            .as_object()
+            .into_iter()
+            .flatten()
+            .map(|(key, value)| {
+                let value = if key == "data" { &Value::Null } else { value };
+                (key.clone(), value.clone())
+            })
+            .collect();
+        let head = ConfigurationRecord::from_storage(Value::Object(head))?;
+        Ok(Self {
+            id: head.id,
+            r#type: head.r#type,
+            scope: head.scope,
+            name: head.name,
+            refs: head.refs,
+            revision: head.revision,
+            created_at: head.created_at,
+            stored,
+        })
+    }
+    /// What the run says of itself, without its plan and its steps.
+    pub fn header_fields(
+        &self,
+        store: &dyn ProjectStore,
+    ) -> Result<serde_json::Map<String, Value>> {
+        let fields = self.stored["data"]
+            .as_object()
+            .ok_or_else(|| err("storage", "流程头不是对象"))?
+            .iter()
+            .filter(|(key, _)| !matches!(key.as_str(), "plan" | "steps"))
+            .map(|(key, value)| (key.clone(), value.clone()))
+            .collect();
+        match store.restore_runtime_value(&Value::Object(fields))? {
+            Value::Object(fields) => Ok(fields),
+            _ => Err(err("storage", "流程头不是对象")),
+        }
+    }
+    /// The whole record with its frozen plan written out, for what compares or rewrites it.
+    pub fn restored(&self, store: &dyn ProjectStore) -> Result<ConfigurationRecord> {
+        serde_json::from_value(store.restore_runtime_record(&self.stored)?)
+            .map_err(|e| err("storage", e.to_string()))
+    }
+}
+
+/// The open workflows of one catalog, decoded. Restoring the frozen plan of a run costs far more
+/// than reading its row, and grows with the plan, not with what a commit changed. A stored row
+/// and a catalog determine the result, so an entry ends with its catalog; the next version of
+/// a row takes over everything that it has in common with the last one.
 #[derive(Default)]
-pub(crate) struct HeaderMemo(std::sync::Mutex<Vec<(Arc<Value>, Decoded)>>);
+pub(crate) struct HeaderMemo(std::sync::Mutex<BTreeMap<Id, (std::time::Instant, Decoded)>>);
 
 impl HeaderMemo {
-    const OPEN_WORKFLOWS: usize = 16;
+    /// A run that nobody asked for in this time is not being driven.
+    const UNUSED: std::time::Duration = std::time::Duration::from_secs(60);
 
-    fn get(&self, raw: &Value) -> Option<Decoded> {
-        let (row, decoded) = {
-            let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
-            let index = entries.iter().position(|(row, _)| row["id"] == raw["id"])?;
-            let entry = entries.remove(index);
-            entries.push(entry.clone());
-            entry
-        };
-        (*row == *raw).then_some(decoded)
-    }
-    fn keep(&self, raw: &Value, decoded: &Decoded) {
+    fn get(&self, id: &str) -> Option<Decoded> {
         let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        entries.retain(|(row, _)| row["id"] != raw["id"]);
+        let (used, decoded) = entries.get_mut(id)?;
+        *used = std::time::Instant::now();
+        Some(decoded.clone())
+    }
+    fn keep(&self, decoded: &Decoded) {
+        let mut entries = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        entries.retain(|_, (used, _)| used.elapsed() < Self::UNUSED);
+        let (record, instance) = decoded;
         if matches!(
-            decoded.1.status,
+            instance.status,
             StepExecutionStatus::Completed | StepExecutionStatus::Cancelled
         ) {
-            return;
+            entries.remove(&record.id);
+        } else if entries
+            .get(&record.id)
+            .is_none_or(|(_, (held, _))| held.revision <= record.revision)
+        {
+            entries.insert(
+                record.id.clone(),
+                (std::time::Instant::now(), decoded.clone()),
+            );
         }
-        if entries.len() == Self::OPEN_WORKFLOWS {
-            entries.remove(0);
-        }
-        entries.push((Arc::new(raw.clone()), decoded.clone()));
     }
 }
 
@@ -60,27 +120,77 @@ pub(crate) fn is_header_of(header: &Value, instance: &Value) -> bool {
             .all(|(key, value)| key != "steps" && instance.get(key) == Some(value))
 }
 
-/// The instance a stored row stands for, taken from the memo while the row is the same.
-pub(crate) fn decoded(store: &dyn ProjectStore, raw: &Value) -> Result<Decoded> {
+/// The instance a stored row stands for.
+pub(crate) fn decoded(store: &dyn ProjectStore, raw: Value) -> Result<Decoded> {
     let catalog = store.configuration_snapshot()?;
-    if let Some(kept) = catalog.headers.get(raw) {
-        return Ok(kept);
+    let known = raw["id"].as_str().and_then(|id| catalog.headers.get(id));
+    if let Some(known) = &known
+        && known.0.stored == raw
+    {
+        return Ok(known.clone());
     }
-    let _span = store.observe_query("workflow.header_decode");
-    let record: ConfigurationRecord = serde_json::from_value(store.restore_runtime_record(raw)?)
-        .map_err(|e| err("storage", e.to_string()))?;
-    let instance = <ConfiguredWorkflowInstance as serde::Deserialize>::deserialize(&record.data)
-        .map_err(|e| err("invalid_configuration", format!("{}: {e}", record.id)))?;
-    let decoded = (Arc::new(record), Arc::new(instance));
+    let advanced = known.and_then(|(record, instance)| {
+        let steps = changed_steps_only(&record.stored["data"], &raw["data"])?;
+        let _span = store.observe_query("workflow.header_advance");
+        Some(advance(
+            store,
+            &record.stored["data"]["steps"],
+            &instance,
+            steps,
+        ))
+    });
+    let instance = match advanced {
+        Some(instance) => instance?,
+        None => {
+            let _span = store.observe_query("workflow.header_decode");
+            let record = store.restore_runtime_record(&raw)?;
+            <ConfiguredWorkflowInstance as serde::Deserialize>::deserialize(&record["data"])
+                .map_err(|e| err("invalid_configuration", format!("{}: {e}", raw["id"])))?
+        }
+    };
+    let decoded = (Arc::new(WorkflowRecord::new(raw)?), Arc::new(instance));
     // Definitions come from the catalog that decoded the row, not from an earlier one.
     if Arc::ptr_eq(&catalog, &store.configuration_snapshot()?) {
-        catalog.headers.keep(raw, &decoded);
+        catalog.headers.keep(&decoded);
     }
     Ok(decoded)
 }
 
+/// The steps of `next` if nothing but steps can differ from `previous`.
+fn changed_steps_only<'a>(previous: &Value, next: &'a Value) -> Option<&'a Vec<Value>> {
+    let (previous, fields) = (previous.as_object()?, next.as_object()?);
+    let same = previous.len() == fields.len()
+        && fields
+            .iter()
+            .all(|(key, value)| key == "steps" || previous.get(key) == Some(value));
+    fields.get("steps")?.as_array().filter(|_| same)
+}
+
+/// Decodes the steps that differ. Each one is restored like a part of its whole row.
+fn advance(
+    store: &dyn ProjectStore,
+    previous: &Value,
+    instance: &ConfiguredWorkflowInstance,
+    steps: &[Value],
+) -> Result<ConfiguredWorkflowInstance> {
+    let mut next = instance.clone();
+    next.steps.truncate(steps.len());
+    for (at, step) in steps.iter().enumerate() {
+        if at < next.steps.len() && previous.get(at) == Some(step) {
+            continue;
+        }
+        let step: StepExecution = serde_json::from_value(store.restore_runtime_value(step)?)
+            .map_err(|e| err("invalid_configuration", format!("{}: {e}", step["id"])))?;
+        match next.steps.get_mut(at) {
+            Some(slot) => *slot = step,
+            None => next.steps.push(step),
+        }
+    }
+    Ok(next)
+}
+
 pub struct WorkflowHeaderFacts {
-    pub record: Arc<ConfigurationRecord>,
+    pub record: Arc<WorkflowRecord>,
     pub instance: Arc<ConfiguredWorkflowInstance>,
     pub header: ResourceSnapshot,
 }
@@ -91,14 +201,14 @@ impl WorkflowHeaderFacts {
             ResourceKey::new("governance", id),
             ResourceKey::new("workflow_header", id),
         ];
-        let rows = engine.store.read_resources(&keys)?;
+        let mut rows = engine.store.read_resources(&keys)?;
         require(
             rows.len() == 2 && rows.iter().zip(&keys).all(|(r, k)| &r.resource == k),
             "流程头事实读取不完整",
         )?;
         let raw = rows[0]
             .value
-            .as_ref()
+            .take()
             .ok_or_else(|| err("not_found", "原流程缺失"))?;
         require(
             rows[1]
@@ -116,7 +226,7 @@ impl WorkflowHeaderFacts {
         Ok(Self {
             record,
             instance,
-            header: rows[1].clone(),
+            header: rows.remove(1),
         })
     }
     pub fn guard_request(&self, c: &Command, step: Option<&ResourceSnapshot>) -> Result<()> {
@@ -165,6 +275,33 @@ impl WorkflowHeaderFacts {
             &self.header,
             &execution.id,
         )
+    }
+    /// Several steps in one reading: a single one goes through all steps of the run as well.
+    pub fn steps(
+        &self,
+        engine: &Engine,
+        select: impl Fn(&StepExecution) -> bool,
+    ) -> Result<Vec<WorkflowResources>> {
+        let selected = self.instance.steps.iter().filter(|e| select(e));
+        let keys = selected
+            .clone()
+            .map(|e| ResourceKey::new("workflow_step", json!([self.record.id, e.id]).to_string()))
+            .collect::<Vec<_>>();
+        let rows = engine.store.read_resources(&keys)?;
+        let known = rows
+            .into_iter()
+            .map(|row| (row.resource.clone(), row))
+            .collect();
+        selected
+            .map(|e| {
+                WorkflowResources::from_known(
+                    engine.store.as_ref(),
+                    (&self.record, &self.instance, &self.header),
+                    &e.id,
+                    &known,
+                )
+            })
+            .collect()
     }
     pub fn active(&self) -> Result<()> {
         require(

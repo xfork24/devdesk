@@ -406,13 +406,10 @@ pub fn catalog_changed(before: &ProjectState, after: &ProjectState) -> bool {
 }
 
 pub fn catalog_projection(state: &ProjectState) -> ProjectState {
+    let mut governance = state.governance.clone();
+    governance.retain(catalog_record);
     ProjectState {
-        governance: state
-            .governance
-            .iter()
-            .filter(|r| catalog_record(r))
-            .cloned()
-            .collect(),
+        governance,
         projects: state.projects.clone(),
         ..Default::default()
     }
@@ -467,6 +464,7 @@ impl Engine {
             effect_in_flight: self.effect_in_flight.clone(),
             configuration_reset: std::sync::Mutex::new(()),
             driver_indexes: Default::default(),
+            waiting_changes: Default::default(),
             runtime_callback_cursors: Default::default(),
             experience_cursor: Default::default(),
             workflow_intent_cursor: Default::default(),
@@ -573,90 +571,72 @@ pub fn compose_configuration_catalog(
 /// Retain records matching `visible` and drop any record that transitively refers to
 /// a hidden record, so the remaining slice remains a closed configuration graph.
 pub fn retain_visible_governance(
-    governance: &mut Vec<ConfigurationRecord>,
+    governance: &mut ConfigurationRecords,
     visible: &dyn Fn(&ConfigurationRecord) -> bool,
 ) -> Result<()> {
-    let mut hidden = BTreeSet::new();
-    let mut kept = Vec::with_capacity(governance.len());
-    for record in std::mem::take(governance) {
-        if visible(&record) {
-            kept.push(record);
-        } else {
-            hidden.insert(record.id);
-        }
-    }
-    *governance = kept;
+    let hidden = retain_or_collect(governance, |record| Ok(visible(record)))?;
     if hidden.is_empty() {
         return Ok(());
     }
+    hide_dependents(governance, hidden, &|_, _| false)
+}
+
+/// Removes what `keep` refuses and returns the identities of the removed records.
+fn retain_or_collect(
+    governance: &mut ConfigurationRecords,
+    keep: impl Fn(&ConfigurationRecord) -> Result<bool>,
+) -> Result<BTreeSet<Id>> {
+    let mut removed = BTreeSet::new();
+    let mut failure = None;
+    governance.retain(|record| match keep(record) {
+        Ok(true) => true,
+        Ok(false) => {
+            removed.insert(record.id.clone());
+            false
+        }
+        Err(error) => {
+            failure.get_or_insert(error);
+            true
+        }
+    });
+    failure.map_or(Ok(removed), Err)
+}
+
+/// Drops, until nothing changes, every record that refers to a hidden or an unresolved one.
+fn hide_dependents(
+    governance: &mut ConfigurationRecords,
+    mut hidden: BTreeSet<Id>,
+    unresolved: &dyn Fn(&str, &ConfigurationRecords) -> bool,
+) -> Result<()> {
     loop {
-        let mut next = Vec::with_capacity(governance.len());
-        let mut newly_hidden = Vec::new();
-        for record in std::mem::take(governance) {
-            let drop_record = (matches!(
+        let present = governance.clone();
+        present.build_index();
+        let newly_hidden = retain_or_collect(governance, |record| {
+            let member = matches!(
                 record.r#type.as_str(),
                 "template_catalog_member" | "configuration_retirement" | "standard_archive"
-            ) && hidden.contains(&record.definition_id))
-                || configuration_edges(&record)?
+            ) && hidden.contains(&record.definition_id);
+            Ok(!member
+                && !configuration_edges(record)?
                     .iter()
-                    .any(|edge| hidden.contains(&edge.to));
-            if drop_record {
-                newly_hidden.push(record.id);
-            } else {
-                next.push(record);
-            }
-        }
-        *governance = next;
+                    .any(|edge| hidden.contains(&edge.to) || unresolved(&edge.to, &present)))
+        })?;
         if newly_hidden.is_empty() {
-            break;
+            return Ok(());
         }
         hidden.extend(newly_hidden);
     }
-    Ok(())
 }
 
 /// Retain records matching `visible` and drop any record whose live references target
 /// either a hidden record or an unresolved external reference identified by `unresolved_ref`.
 pub fn retain_closed_governance(
-    governance: &mut Vec<ConfigurationRecord>,
+    governance: &mut ConfigurationRecords,
     visible: &dyn Fn(&ConfigurationRecord) -> bool,
-    unresolved_ref: &dyn Fn(&str, &BTreeSet<String>) -> bool,
+    unresolved_ref: &dyn Fn(&str, &ConfigurationRecords) -> bool,
 ) -> Result<()> {
-    let mut hidden = BTreeSet::new();
-    let mut kept = Vec::with_capacity(governance.len());
-    for record in std::mem::take(governance) {
-        if visible(&record) {
-            kept.push(record);
-        } else {
-            hidden.insert(record.id);
-        }
-    }
-    *governance = kept;
-    loop {
-        let present: BTreeSet<String> = governance.iter().map(|r| r.id.clone()).collect();
-        let mut next = Vec::with_capacity(governance.len());
-        let mut newly_hidden = Vec::new();
-        for record in std::mem::take(governance) {
-            let drop_record = (matches!(
-                record.r#type.as_str(),
-                "template_catalog_member" | "configuration_retirement" | "standard_archive"
-            ) && hidden.contains(&record.definition_id))
-                || configuration_edges(&record)?
-                    .iter()
-                    .any(|edge| hidden.contains(&edge.to) || unresolved_ref(&edge.to, &present));
-            if drop_record {
-                newly_hidden.push(record.id);
-            } else {
-                next.push(record);
-            }
-        }
-        *governance = next;
-        if newly_hidden.is_empty() {
-            break;
-        }
-        hidden.extend(newly_hidden);
-    }
-    Ok(())
+    let hidden = retain_or_collect(governance, |record| Ok(visible(record)))?;
+    hide_dependents(governance, hidden, unresolved_ref)
 }
 
 /// Include active domain sources and discoverable project Roles in one read view.
@@ -708,8 +688,8 @@ pub fn compose_configuration_directory(
         .iter()
         .map(|source| source.id.clone())
         .collect();
-    let unresolved_domain_ref = |target: &str, present: &BTreeSet<String>| {
-        if present.contains(target) || domain_source_ids.contains(target) {
+    let unresolved_domain_ref = |target: &str, present: &ConfigurationRecords| {
+        if present.get(target).is_some() || domain_source_ids.contains(target) {
             return false;
         }
         let identity = target.rsplit_once(':').map_or(target, |(base, _)| base);
@@ -822,7 +802,7 @@ mod tests {
         ];
         let global = ConfigurationCatalogSnapshot::new(
             ProjectState {
-                governance: current.to_vec(),
+                governance: current.to_vec().into(),
                 ..Default::default()
             },
             1,
@@ -832,7 +812,7 @@ mod tests {
         .with_domain_namespace("software-development.".into());
         let local = ConfigurationCatalogSnapshot::new(
             ProjectState {
-                governance: vec![old.clone(), generated.clone()],
+                governance: vec![old.clone(), generated.clone()].into(),
                 ..Default::default()
             },
             1,
@@ -888,7 +868,8 @@ mod tests {
                         project_role.clone(),
                         prior_revision.clone(),
                         foreign_role.clone(),
-                    ],
+                    ]
+                    .into(),
                     ..Default::default()
                 },
                 1,
@@ -947,7 +928,7 @@ mod tests {
         let package = role("sample-domain.reviewer");
         let global = ConfigurationCatalogSnapshot::new(
             ProjectState {
-                governance: vec![pinned.clone(), other.clone()],
+                governance: vec![pinned.clone(), other.clone()].into(),
                 ..Default::default()
             },
             1,
@@ -999,7 +980,7 @@ mod tests {
             true,
         );
         let kernel = ProjectState {
-            governance: vec![used.clone(), other.clone()],
+            governance: vec![used.clone(), other.clone()].into(),
             ..Default::default()
         };
         let global = ConfigurationCatalogSnapshot::new(kernel, 1, false).unwrap();
@@ -1088,7 +1069,8 @@ mod tests {
                     capability.clone(),
                     agent.clone(),
                     kernel.clone(),
-                ],
+                ]
+                .into(),
                 ..Default::default()
             },
             1,

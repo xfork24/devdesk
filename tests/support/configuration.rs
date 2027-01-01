@@ -45,7 +45,7 @@ pub fn scheduling(e: &Engine, target: &str, patch: &Value) -> Result<()> {
     let row = s.configuration(target)?;
     let instance: ConfiguredWorkflowInstance = row.decode()?;
     let mut document = s.configuration(&instance.workflow_ref)?.data.clone();
-    let mut value = serde_json::to_value(instance.plan.document.scheduling).unwrap();
+    let mut value = serde_json::to_value(&instance.plan.document.scheduling).unwrap();
     for (key, item) in patch
         .as_object()
         .ok_or_else(|| err("fixture", "scheduling patch must be an object"))?

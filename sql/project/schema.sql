@@ -417,48 +417,37 @@ CREATE TRIGGER workflow_authority_insert AFTER INSERT ON governance_records WHEN
  INSERT INTO resource_versions(kind,resource_id,revision) SELECT 'workflow_step',json_array(NEW.id,json_extract(step.value,'$.id')),1 FROM json_each(NEW.data,'$.steps') step;
 END;
 CREATE TRIGGER workflow_unique_steps_insert BEFORE INSERT ON governance_records WHEN NEW.type='workflow_instance' AND (SELECT count(*)!=count(DISTINCT json_extract(value,'$.id')) FROM json_each(NEW.data,'$.steps')) BEGIN SELECT RAISE(ABORT,'workflow execution identities must be unique'); END;
-CREATE TRIGGER workflow_unique_steps_update BEFORE UPDATE OF data ON governance_records WHEN NEW.type='workflow_instance' AND (SELECT count(*)!=count(DISTINCT json_extract(value,'$.id')) FROM json_each(NEW.data,'$.steps')) BEGIN SELECT RAISE(ABORT,'workflow execution identities must be unique'); END;
 CREATE TRIGGER workflow_header_version AFTER UPDATE OF data ON governance_records WHEN NEW.type='workflow_instance' AND json_remove(OLD.data,'$.steps')!=json_remove(NEW.data,'$.steps') BEGIN
  UPDATE resource_versions SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'workflow header revision exhausted') END WHERE kind='workflow_header' AND resource_id=NEW.id;
 END;
--- Materialize each array once so identity joins use SQLite's temporary index.
--- Correlated json_each scans made each step update quadratic in plan size.
-CREATE TRIGGER workflow_step_version AFTER UPDATE OF data ON governance_records WHEN NEW.type='workflow_instance' BEGIN
+-- Everything that follows from a changed step. Steps are paired by position first, as plain text,
+-- and only the pairs that differ are parsed: a run of hundreds of steps moves one at a time.
+CREATE TRIGGER workflow_steps_update AFTER UPDATE OF data ON governance_records WHEN NEW.type='workflow_instance' BEGIN
  INSERT INTO resource_versions(kind,resource_id,revision)
- SELECT 'workflow_step',json_array(NEW.id,execution_id),1 FROM (
-  WITH previous AS MATERIALIZED (SELECT json_extract(value,'$.id') AS id,value FROM json_each(OLD.data,'$.steps'))
-  SELECT json_extract(step.value,'$.id') AS execution_id FROM json_each(NEW.data,'$.steps') step
-  LEFT JOIN previous prior ON prior.id=json_extract(step.value,'$.id')
-  WHERE prior.value IS NULL OR prior.value!=step.value
- ) WHERE true
- ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'workflow step revision exhausted') END;
- INSERT INTO resource_versions(kind,resource_id,revision)
- SELECT 'workflow_step',json_array(OLD.id,execution_id),1 FROM (
-  WITH current_steps AS MATERIALIZED (SELECT json_extract(value,'$.id') AS id FROM json_each(NEW.data,'$.steps'))
-  SELECT json_extract(step.value,'$.id') AS execution_id FROM json_each(OLD.data,'$.steps') step
-  LEFT JOIN current_steps current_step ON current_step.id=json_extract(step.value,'$.id') WHERE current_step.id IS NULL
+ SELECT kind,resource_id,1 FROM (
+  WITH before AS MATERIALIZED (SELECT key,value FROM json_each(OLD.data,'$.steps')),
+   after AS MATERIALIZED (SELECT key,value FROM json_each(NEW.data,'$.steps')),
+   was AS MATERIALIZED (SELECT b.key,b.value,json_extract(b.value,'$.id') AS id,json_extract(b.value,'$.status') AS status FROM before b LEFT JOIN after a ON a.key=b.key WHERE a.value IS NOT b.value),
+   now AS MATERIALIZED (SELECT a.key,a.value,json_extract(a.value,'$.id') AS id,json_extract(a.value,'$.status') AS status FROM after a LEFT JOIN before b ON b.key=a.key WHERE b.value IS NOT a.value),
+   moved AS MATERIALIZED (
+    SELECT now.id,was.id IS NULL OR json_array(was.status,json_extract(was.value,'$.plan_revision_id'),json_extract(was.value,'$.input_digest'),json_extract(was.value,'$.contract_digest'),json_extract(was.value,'$.node_id'),json_extract(was.value,'$.session_id'))!=json_array(now.status,json_extract(now.value,'$.plan_revision_id'),json_extract(now.value,'$.input_digest'),json_extract(now.value,'$.contract_digest'),json_extract(now.value,'$.node_id'),json_extract(now.value,'$.session_id')) AS authority
+    FROM now LEFT JOIN was ON was.id=now.id WHERE was.id IS NULL OR was.value!=now.value
+    UNION ALL SELECT was.id,1 FROM was LEFT JOIN now ON now.id=was.id WHERE now.id IS NULL)
+  SELECT 'workflow_step' AS kind,json_array(NEW.id,id) AS resource_id FROM moved
+  UNION ALL SELECT 'workflow_step_authority',json_array(NEW.id,id) FROM moved WHERE authority
+  UNION ALL SELECT 'collection','workflow-capacity:' || json_extract(NEW.data,'$.root_instance_id') WHERE
+   json_extract(NEW.data,'$.status') IS NOT json_extract(OLD.data,'$.status') OR (SELECT count(*) FROM was)!=(SELECT count(*) FROM now)
+   OR EXISTS(SELECT 1 FROM now JOIN was ON was.key=now.key WHERE was.id IS NOT now.id OR was.status IS NOT now.status)
+   OR json_extract(NEW.data,'$.plan') IS NOT json_extract(OLD.data,'$.plan')
+  -- An identity that was here before is not in an unchanged step; only a new one can be.
+  UNION ALL SELECT RAISE(ABORT,'workflow execution identities must be unique'),NULL WHERE
+   (SELECT count(*)!=count(DISTINCT id) FROM now)
+   OR EXISTS(SELECT 1 FROM now WHERE id NOT IN (SELECT id FROM was WHERE id IS NOT NULL)) AND (SELECT count(*)!=count(DISTINCT json_extract(value,'$.id')) FROM after)
  ) WHERE true
  ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'workflow step revision exhausted') END;
 END;
 CREATE TRIGGER workflow_run_authority_update AFTER UPDATE ON governance_records WHEN NEW.type='workflow_instance' AND json_array(json_extract(OLD.data,'$.project_id'),json_extract(OLD.data,'$.status'),json_extract(OLD.data,'$.paused'),json_extract(OLD.data,'$.cancel_requested'),json_extract(OLD.data,'$.parent_execution_id')) != json_array(json_extract(NEW.data,'$.project_id'),json_extract(NEW.data,'$.status'),json_extract(NEW.data,'$.paused'),json_extract(NEW.data,'$.cancel_requested'),json_extract(NEW.data,'$.parent_execution_id')) BEGIN
  UPDATE resource_versions SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'workflow authority revision exhausted') END WHERE kind='workflow_run_authority' AND resource_id=NEW.id;
-END;
-CREATE TRIGGER workflow_step_authority_update AFTER UPDATE ON governance_records WHEN NEW.type='workflow_instance' BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision)
- SELECT 'workflow_step_authority',json_array(NEW.id,execution_id),1 FROM (
-  WITH previous AS MATERIALIZED (SELECT json_extract(value,'$.id') AS id,json_array(json_extract(value,'$.status'),json_extract(value,'$.plan_revision_id'),json_extract(value,'$.input_digest'),json_extract(value,'$.contract_digest'),json_extract(value,'$.node_id'),json_extract(value,'$.session_id')) AS authority FROM json_each(OLD.data,'$.steps'))
-  SELECT json_extract(step.value,'$.id') AS execution_id FROM json_each(NEW.data,'$.steps') step
-  LEFT JOIN previous prior ON prior.id=json_extract(step.value,'$.id')
-  WHERE coalesce(prior.authority,'')!=json_array(json_extract(step.value,'$.status'),json_extract(step.value,'$.plan_revision_id'),json_extract(step.value,'$.input_digest'),json_extract(step.value,'$.contract_digest'),json_extract(step.value,'$.node_id'),json_extract(step.value,'$.session_id'))
- ) WHERE true
- ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'step authority revision exhausted') END;
- INSERT INTO resource_versions(kind,resource_id,revision)
- SELECT 'workflow_step_authority',json_array(OLD.id,execution_id),1 FROM (
-  WITH current_steps AS MATERIALIZED (SELECT json_extract(value,'$.id') AS id FROM json_each(NEW.data,'$.steps'))
-  SELECT json_extract(step.value,'$.id') AS execution_id FROM json_each(OLD.data,'$.steps') step
-  LEFT JOIN current_steps current_step ON current_step.id=json_extract(step.value,'$.id') WHERE current_step.id IS NULL
- ) WHERE true
- ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'step authority revision exhausted') END;
 END;
 CREATE TRIGGER execution_owner_immutable BEFORE UPDATE ON executions WHEN OLD.session_id!=NEW.session_id OR OLD.operation_id!=NEW.operation_id OR OLD.image_digest!=NEW.image_digest OR OLD.kind!=NEW.kind OR OLD.permissions IS NOT NEW.permissions BEGIN SELECT RAISE(ABORT,'execution ownership is immutable'); END;
 
@@ -523,12 +512,6 @@ CREATE TRIGGER orchestration_wakeup_epoch_delete AFTER DELETE ON orchestration_w
 END;
 
 CREATE TRIGGER workflow_capacity_insert AFTER INSERT ON governance_records WHEN NEW.type='workflow_instance' BEGIN
- INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','workflow-capacity:' || json_extract(NEW.data,'$.root_instance_id'),1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'workflow capacity epoch exhausted') END;
-END;
-CREATE TRIGGER workflow_capacity_update AFTER UPDATE OF data ON governance_records WHEN NEW.type='workflow_instance' AND (
- json_extract(NEW.data,'$.status') IS NOT json_extract(OLD.data,'$.status') OR json_extract(NEW.data,'$.plan') IS NOT json_extract(OLD.data,'$.plan') OR
- (SELECT json_group_array(json_array(json_extract(value,'$.id'),json_extract(value,'$.status'))) FROM json_each(NEW.data,'$.steps')) IS NOT (SELECT json_group_array(json_array(json_extract(value,'$.id'),json_extract(value,'$.status'))) FROM json_each(OLD.data,'$.steps'))
-) BEGIN
  INSERT INTO resource_versions(kind,resource_id,revision) VALUES('collection','workflow-capacity:' || json_extract(NEW.data,'$.root_instance_id'),1) ON CONFLICT(kind,resource_id) DO UPDATE SET revision=CASE WHEN revision<9223372036854775807 THEN revision+1 ELSE RAISE(ABORT,'workflow capacity epoch exhausted') END;
 END;
 
@@ -861,5 +844,5 @@ CREATE INDEX idx_domain_entity_index_text
 CREATE INDEX idx_domain_entity_index_num
  ON domain_entity_index(project_id, type_ref, field, num_value, entity_key)
  WHERE num_value IS NOT NULL;
-PRAGMA user_version=66;
+PRAGMA user_version=67;
 COMMIT;

@@ -19,6 +19,7 @@
 | [runtime/tool-worker.mjs](../../../crates/adapters/runtime/tool-worker.mjs) | [HTTP、MCP、OAuth 与 Skill 接入](external-integrations.md)（HTTP/OpenAPI/MCP 受管工具执行器） |
 | [runtime/turn-supervisor.mjs](../../../crates/adapters/runtime/turn-supervisor.mjs) | `say`、`parts`、`line` |
 | [src/configuration/catalog.rs](../../../crates/adapters/src/configuration/catalog.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md)（`GlobalStore`） |
+| [src/configuration/catalog_records.rs](../../../crates/adapters/src/configuration/catalog_records.rs) | Catalog records that several datasets hold in the same words. Every project keeps its own copy of the global and packaged definitions, and in memory one copy is enough. Records are compared in full, so a record that differs in anything, its scope included, is never shared. |
 | [src/configuration/configuration_backend.rs](../../../crates/adapters/src/configuration/configuration_backend.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
 | [src/configuration/configuration_cache.rs](../../../crates/adapters/src/configuration/configuration_cache.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
 | [src/configuration/configuration_reset.rs](../../../crates/adapters/src/configuration/configuration_reset.rs) | [出厂配置嵌入与全局目录](factory-and-configuration.md) |
@@ -191,6 +192,7 @@
 | [src/storage/schema_migration/online.rs](../../../crates/adapters/src/storage/schema_migration/online.rs) | A short cross-database writer barrier pins a read transaction in each store. Copying and hashing happen after the barrier. Incomplete copies never admit a Host. |
 | [src/storage/schema_migration/schema.rs](../../../crates/adapters/src/storage/schema_migration/schema.rs) | Compare the actual SQLite schema to the pinned source before changing it. |
 | [src/storage/schema_migration/tests.rs](../../../crates/adapters/src/storage/schema_migration/tests.rs) | `GLOBAL`、`PROJECT`、`fixture` |
+| [src/storage/schema_migration/v67_tests.rs](../../../crates/adapters/src/storage/schema_migration/v67_tests.rs) | Project v67 judges a changed step with one trigger. It has to say what the four of v66 said. |
 | [src/storage/service_cluster/accounts.rs](../../../crates/adapters/src/storage/service_cluster/accounts.rs) | The database accounts of the services: whose scopes each of them reaches, and as what. Only the owner of the schema declares them. The policies of `sql/runtime/010.sql` apply what is said here. |
 | [src/storage/service_cluster/address.rs](../../../crates/adapters/src/storage/service_cluster/address.rs) | Where a database is, and how a connection to it is protected. The address of the deployment is understood as PostgreSQL's own tools understand it, except that a certificate is always checked completely when there is one. |
 | [src/storage/service_cluster/audit.rs](../../../crates/adapters/src/storage/service_cluster/audit.rs) | Who decided, changed or was refused what in a scope. All of it has one form, whatever it is about: `at`, `kind`, `action`, `actor`, `role`, and `request_id`, `reason` and `detail` where there is one. Beside it: the messages to a webhook, which an administrator lists and repeats. |

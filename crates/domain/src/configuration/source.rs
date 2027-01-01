@@ -377,6 +377,8 @@ impl ProjectState {
         self.definitions.clear();
         self.harnesses.clear();
         self.sandboxes.clear();
+        // Every Agent looks up its own record, its role and its capability.
+        self.governance.build_index();
         for r in &self.governance {
             match r.r#type.as_str() {
                 "skill" => self.definitions.push(Definition {

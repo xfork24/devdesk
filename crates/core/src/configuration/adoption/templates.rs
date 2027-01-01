@@ -513,7 +513,10 @@ pub(crate) fn publish_template_members(
     }
 }
 /// Write the factory sources into a state that may already hold some of them.
-fn merge_factory_sources(s: &mut ProjectState, sources: Vec<ConfigurationRecord>) {
+fn merge_factory_sources(
+    s: &mut ProjectState,
+    sources: impl IntoIterator<Item = ConfigurationRecord>,
+) {
     let mut added: Vec<Id> = Vec::new();
     for source in sources {
         if let Some(saved) = s.governance.iter_mut().find(|r| r.id == source.id) {

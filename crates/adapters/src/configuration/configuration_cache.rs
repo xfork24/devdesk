@@ -12,10 +12,21 @@ pub(super) fn revision(conn: &Connection) -> Result<u64> {
     })
     .map_err(crate::sqlite_storage)
 }
-const ENTRY_BYTES: usize = 32 * 1024 * 1024;
 static RETAINED_BYTES: AtomicUsize = AtomicUsize::new(0);
-struct Reservation(usize);
-impl SnapshotAllocation for Reservation {}
+pub(super) struct Reservation(usize);
+impl Reservation {
+    #[cfg(test)]
+    pub(super) fn granted(size: usize) -> Self {
+        RETAINED_BYTES.fetch_add(size, Ordering::Relaxed);
+        Self(size)
+    }
+    /// Hands a part of this reservation to another owner.
+    pub(super) fn split(&mut self, size: usize) -> Self {
+        let size = size.min(self.0);
+        self.0 -= size;
+        Self(size)
+    }
+}
 impl Drop for Reservation {
     fn drop(&mut self) {
         RETAINED_BYTES.fetch_sub(self.0, Ordering::Relaxed);
@@ -311,35 +322,33 @@ impl CatalogCache {
                     |r| r.get::<_, bool>(0),
                 )
                 .map_err(storage)?;
-        let bytes = {
-            let _estimate = performance::Span::new("catalog.estimate");
-            // Count serialized bytes without allocating another full copy.
-            let mut counter = performance::ByteCount(0);
-            serde_json::to_writer(&mut counter, &state).map_err(storage)?;
-            counter.0
+        let admission = {
+            let _share = performance::Span::new("catalog.share");
+            catalog_records::share(&mut state)?
         };
         let snapshot = {
             let _index = performance::Span::new("catalog.project_and_index");
             ConfigurationCatalogSnapshot::observed(state, revision, ready, performance::Span::new)?
         };
-        self.retain(snapshot, bytes)
+        self.retain(snapshot, admission)
     }
-    fn retain(&self, snapshot: ConfigurationCatalogSnapshot, bytes: usize) -> Result<Snapshot> {
-        let retained = bytes.saturating_mul(2);
+    fn retain(
+        &self,
+        snapshot: ConfigurationCatalogSnapshot,
+        admission: catalog_records::Admission,
+    ) -> Result<Snapshot> {
+        let retained = admission.bytes();
         performance::peak("catalog.entry_bytes", retained);
-        if retained > ENTRY_BYTES || snapshot.revision < self.slot.latest.load(Ordering::Relaxed) {
-            performance::counter(
-                if retained > ENTRY_BYTES {
-                    "catalog.oversize"
-                } else {
-                    "catalog.old_reader"
-                },
-                1,
-            );
+        if snapshot.revision < self.slot.latest.load(Ordering::Relaxed) {
+            performance::counter("catalog.old_reader", 1);
             return Ok(Arc::new(snapshot));
         }
         let reservation = reserve(retained).or_else(|| {
             performance::counter("catalog.capacity", 1);
+            // What would not fit an empty cache must not empty it for the others.
+            if retained > CACHE_BYTES {
+                return None;
+            }
             let candidates = {
                 let slots = SLOTS.lock().unwrap_or_else(|e| e.into_inner());
                 slots
@@ -360,7 +369,7 @@ impl CatalogCache {
             "catalog.retained_bytes",
             RETAINED_BYTES.load(Ordering::Relaxed),
         );
-        let snapshot = Arc::new(snapshot.with_allocation(reservation));
+        let snapshot = Arc::new(snapshot.with_allocation(admission.accept(reservation)));
         self.publish(snapshot.clone())?;
         Ok(snapshot)
     }
@@ -529,7 +538,9 @@ mod tests {
     fn refused_and_interrupted_builds_leave_the_cache_retryable() {
         let cache = CatalogCache::default();
         let snapshot = ConfigurationCatalogSnapshot::new(Default::default(), 2, false).unwrap();
-        let view = cache.retain(snapshot, ENTRY_BYTES).unwrap();
+        let view = cache
+            .retain(snapshot, catalog_records::Admission::of(CACHE_BYTES + 1))
+            .unwrap();
         assert_eq!(view.revision, 2);
         assert!(cache.slot.lookup(2).unwrap().is_none());
         cache.building.lock().unwrap().insert(2);
@@ -540,7 +551,9 @@ mod tests {
         assert!(interrupted.is_err());
         assert!(cache.building.lock().unwrap().is_empty());
         let valid = ConfigurationCatalogSnapshot::new(Default::default(), 2, false).unwrap();
-        let accepted = cache.retain(valid, 1024).unwrap();
+        let accepted = cache
+            .retain(valid, catalog_records::Admission::of(1024))
+            .unwrap();
         assert!(Arc::ptr_eq(
             &accepted,
             &cache.slot.lookup(2).unwrap().unwrap()

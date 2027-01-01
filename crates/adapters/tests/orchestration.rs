@@ -7050,14 +7050,11 @@ fn a_second_rework_keeps_what_a_later_step_has_not_carried_out_yet() {
         "what was carried out is not repeated"
     );
 }
+/// Acceptance and the dispatch of the only successor are one step of the run. However long the
+/// acceptance took, the successor does not go back to the queue behind every other run.
 #[test]
-fn rust_driver_follow_revalidates_drain_and_respects_the_visit_budget() {
-    use std::time::Duration;
-    for (budget, drain) in [
-        (Duration::MAX, false),
-        (Duration::ZERO, false),
-        (Duration::MAX, true),
-    ] {
+fn a_visit_dispatches_the_successor_of_the_step_it_accepted_unless_the_host_drains() {
+    for drain in [false, true] {
         let d = tempfile::tempdir().unwrap();
         let e = engine(d.path());
         let root = start(&e, document());
@@ -7078,36 +7075,92 @@ fn rust_driver_follow_revalidates_drain_and_respects_the_visit_budget() {
                 .data["steps"]
                 .clone()
         };
-        assert!(!e.drive_rust_visit(&driver, budget, || Ok(true)).unwrap());
+        e.drive_rust_visit(&driver, || Ok(true)).unwrap();
         assert_eq!(state()[0]["status"], "awaiting_acceptance");
         let checks = std::cell::Cell::new(0);
-        let pending = e
-            .drive_rust_visit(&driver, budget, || {
-                checks.set(checks.get() + 1);
-                Ok(!drain || checks.get() == 1)
-            })
-            .unwrap();
+        e.drive_rust_visit(&driver, || {
+            checks.set(checks.get() + 1);
+            // Longer than any visit of a loaded machine was ever allowed to take.
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            Ok(!drain || checks.get() == 1)
+        })
+        .unwrap();
         let steps = state();
         assert_eq!(steps[0]["status"], "completed");
-        assert_eq!(pending, budget.is_zero());
         assert_eq!(
             steps[1]["status"],
-            if pending || drain {
+            if drain {
                 "queued"
             } else {
                 "awaiting_acceptance"
             }
         );
-        if pending || drain {
-            e.drive_rust_candidate(&driver).unwrap();
+        if drain {
+            e.drive_rust_visit(&driver, || Ok(true)).unwrap();
             assert_eq!(state()[1]["status"], "awaiting_acceptance");
         }
     }
 }
 
+/// A refusal that lasts is written once. Written on every visit it would wake the scheduler, which
+/// visits the root again, and so on.
+#[test]
+fn a_refused_step_does_not_hold_back_the_others_and_is_noted_once() {
+    let d = tempfile::tempdir().unwrap();
+    let e = engine(d.path());
+    let step = |key: &str| {
+        json!({"key":key,"name":key,"stage":"work","executor":{"type":"control"},
+            "confirmation":"human"})
+    };
+    let root = start(
+        &e,
+        json!({"schema_version":6,"stages":[{"key":"work","name":"工作"}],
+            "steps":[step("one"), step("two"), step("three")]}),
+    );
+    cmd(
+        &e,
+        "workflow.driver.select",
+        Some(&root),
+        json!({"mode":"rust","policy_ref":rust_policy(&e, 16)}),
+    )
+    .unwrap();
+    let row = |id: &str| {
+        let state = e.store.snapshot().unwrap();
+        state.configuration(id).unwrap().data.clone()
+    };
+    let execution = row(&root)["steps"][0]["id"].as_str().unwrap().to_owned();
+    rusqlite::Connection::open(d.path().join("project.sqlite3"))
+        .unwrap()
+        .execute_batch(&format!(
+            "CREATE TRIGGER refuse_one BEFORE INSERT ON governance_records
+             WHEN NEW.type='workflow_decision' AND json_extract(NEW.data,'$.execution_id')='{execution}'
+             BEGIN SELECT RAISE(ABORT,'refused for good'); END"
+        ))
+        .unwrap();
+    let driver = format!("workflow-driver:{root}");
+    // A visit takes one step of a run further. Neither of the two is spent on the refused one.
+    for _ in 0..2 {
+        e.drive_rust_visit(&driver, || Ok(true)).unwrap();
+    }
+    let steps = row(&root)["steps"].clone();
+    assert_eq!(steps[0]["status"], "queued");
+    for other in [1, 2] {
+        assert_eq!(steps[other]["status"], "waiting_confirmation", "{steps}");
+    }
+    let reason = row(&driver)["reason"].clone();
+    assert!(reason["message"].as_str().is_some(), "{reason}");
+    // What the finished steps left to do is done once. After that nothing is written.
+    e.drive_rust_visit(&driver, || Ok(true)).unwrap();
+    let written = e.store.work_generation();
+    for _ in 0..3 {
+        e.drive_rust_visit(&driver, || Ok(true)).unwrap();
+    }
+    assert_eq!(e.store.work_generation(), written);
+    assert_eq!(row(&driver)["reason"], reason);
+}
+
 #[test]
 fn rust_driver_discards_a_follow_after_control_changes_between_commits() {
-    use std::time::Duration;
     let d = tempfile::tempdir().unwrap();
     let e = engine(d.path());
     let root = start(&e, document());
@@ -7119,24 +7172,22 @@ fn rust_driver_discards_a_follow_after_control_changes_between_commits() {
     )
     .unwrap();
     let driver = format!("workflow-driver:{root}");
-    e.drive_rust_candidate(&driver).unwrap();
+    e.drive_rust_visit(&driver, || Ok(true)).unwrap();
     let entered = std::cell::Cell::new(false);
     let trace = devdesk_adapters::performance::Trace::start();
-    let pending = e
-        .drive_rust_visit(&driver, Duration::MAX, || {
-            if entered.replace(true) {
-                cmd(
-                    &e,
-                    "workflow.pause",
-                    Some(&root),
-                    json!({"reason":"pause between commits"}),
-                )
-                .unwrap();
-            }
-            Ok(true)
-        })
-        .unwrap();
-    assert!(!pending);
+    e.drive_rust_visit(&driver, || {
+        if entered.replace(true) {
+            cmd(
+                &e,
+                "workflow.pause",
+                Some(&root),
+                json!({"reason":"pause between commits"}),
+            )
+            .unwrap();
+        }
+        Ok(true)
+    })
+    .unwrap();
     let measurement = trace.finish();
     assert_eq!(measurement["spans"]["driver.stale_hint"]["calls"], 1);
     let data = runtime(&e, &root);

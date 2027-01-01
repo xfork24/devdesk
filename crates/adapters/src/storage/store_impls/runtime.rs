@@ -288,6 +288,15 @@ fn extension_write<T>(mut attempt: impl FnMut() -> Result<T>) -> Result<T> {
     attempt()
 }
 
+impl SqliteStore {
+    /// A step or a manager that waits for a delegation reads its ledger. These rows are written
+    /// past the commits, so they wake the scheduler here.
+    fn ledger_moved(&self, extension_id: &str) {
+        if extension_id == devdesk_core::workflow_delegation::NAMESPACE {
+            self.changes.notify();
+        }
+    }
+}
 impl ExtensionStateStore for SqliteStore {
     fn extension_state_get(
         &self,
@@ -304,10 +313,12 @@ impl ExtensionStateStore for SqliteStore {
         value: &Value,
     ) -> Result<devdesk_core::ExtensionRecord> {
         resource_read_scope::invalidate(&self.connection);
-        extension_write(|| {
+        let written = extension_write(|| {
             let mut conn = self.connection.lock()?;
             extension_state::put(&mut conn, extension_id, key, expected_revision, value)
-        })
+        })?;
+        self.ledger_moved(extension_id);
+        Ok(written)
     }
     fn extension_state_delete(
         &self,
@@ -316,10 +327,12 @@ impl ExtensionStateStore for SqliteStore {
         expected_revision: Option<u64>,
     ) -> Result<bool> {
         resource_read_scope::invalidate(&self.connection);
-        extension_write(|| {
+        let removed = extension_write(|| {
             let mut conn = self.connection.lock()?;
             extension_state::delete(&mut conn, extension_id, key, expected_revision)
-        })
+        })?;
+        self.ledger_moved(extension_id);
+        Ok(removed)
     }
     fn extension_state_recent(
         &self,

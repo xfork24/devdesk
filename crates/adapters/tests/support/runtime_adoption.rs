@@ -110,9 +110,9 @@ pub(crate) fn session_on_glm(e: &Engine, session: &Value) -> bool {
     ) == (PI, GLM)
 }
 fn records(e: &Engine, kind: &str) -> Vec<ConfigurationRecord> {
-    let mut rows = e.store.snapshot().unwrap().governance;
-    rows.retain(|row| row.r#type == kind);
-    rows
+    let state = e.store.snapshot().unwrap();
+    let rows = state.governance.into_iter();
+    rows.filter(|row| row.r#type == kind).collect()
 }
 fn send(e: &Engine, root: &str) {
     let step = json!({"step":"write"});

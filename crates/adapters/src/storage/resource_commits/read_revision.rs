@@ -143,6 +143,7 @@ pub(super) fn current_revision(conn: &Connection, key: &ResourceKey) -> Result<u
             | "stuck_managers"
             | "workflow_inspection_observations"
             | "workflow_tree_status"
+            | "workflow_open_members"
     ) {
         return Ok(0);
     }

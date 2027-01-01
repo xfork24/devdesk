@@ -1,34 +1,26 @@
 use super::*;
 
 /// Install only in the creation transaction of a fresh v68 project. Keep the
-/// exact v66 rules for native edits and structural changes. Never synthesize
+/// exact v67 rules for native edits and structural changes. Never synthesize
 /// executable SQL from a database supplied by a user.
 pub(crate) fn install(db: &Connection) -> Result<()> {
     let baseline = include_str!("../../../../../../sql/project/schema.sql");
     let mut schema = baseline
         .trim_end()
-        .strip_suffix("PRAGMA user_version=66;\nCOMMIT;")
+        .strip_suffix("PRAGMA user_version=67;\nCOMMIT;")
         .ok_or_else(|| err("storage", "项目库结构版本已变化"))?
         .to_owned();
-    for name in [
-        "workflow_unique_steps_update",
-        "workflow_step_version",
-        "workflow_step_authority_update",
-        "workflow_capacity_update",
-    ] {
-        let prefix = format!("CREATE TRIGGER {name} ");
-        let start = schema
-            .find(&prefix)
-            .ok_or_else(|| err("storage", "流程触发器基线缺失"))?;
-        let line = schema[start..].lines().next().unwrap();
-        let offset = line
-            .find(" WHEN NEW.type='workflow_instance'")
-            .ok_or_else(|| err("storage", "流程触发条件已变化"))?;
-        schema.insert_str(
-            start + offset + " WHEN ".len(),
-            "NOT EXISTS(SELECT 1 FROM owner_step_patch WHERE instance=NEW.id) AND NOT EXISTS(SELECT 1 FROM owner_merge WHERE instance=NEW.id) AND ",
-        );
-    }
+    let start = schema
+        .find("CREATE TRIGGER workflow_steps_update ")
+        .ok_or_else(|| err("storage", "流程触发器基线缺失"))?;
+    let line = schema[start..].lines().next().unwrap();
+    let offset = line
+        .find(" WHEN NEW.type='workflow_instance'")
+        .ok_or_else(|| err("storage", "流程触发条件已变化"))?;
+    schema.insert_str(
+        start + offset + " WHEN ".len(),
+        "NOT EXISTS(SELECT 1 FROM owner_step_patch WHERE instance=NEW.id) AND NOT EXISTS(SELECT 1 FROM owner_merge WHERE instance=NEW.id) AND ",
+    );
     db.execute_batch(&schema).map_err(storage)?;
     db.execute_batch(include_str!("projection.sql"))
         .map_err(storage)?;

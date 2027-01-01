@@ -53,7 +53,7 @@ pub(super) fn preview(
         harness_ref: Some(harness.into()),
         model_ref: Some(model.into()),
     };
-    let mut plan = old.plan.clone();
+    let mut plan = old.plan.as_ref().clone();
     let mut state = crate::standards::selection_state(
         &facts.catalog.state,
         &crate::frozen_views::selection_configuration(&plan.execution_selection),

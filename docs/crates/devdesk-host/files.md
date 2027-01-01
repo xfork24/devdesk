@@ -310,5 +310,6 @@
 | [src/workspace/scheduler.rs](../../../crates/host/src/workspace/scheduler.rs) | `invalidate_project_display_reads`、`event_engine`、`event_hub` |
 | [src/workspace/source_projects.rs](../../../crates/host/src/workspace/source_projects.rs) | Which project holds the source a finding has to be repaired in. |
 | [src/workspace/tests.rs](../../../crates/host/src/workspace/tests.rs) | `role_experience_uses_historical_agent_revisions_and_keeps_project_scope`、`experience_uses_one_entry_per_turn_and_hides_late_captures_after_deletion`、`experience_can_be_deleted_from_global_discussion_before_opening_a_session` |
+| [src/workspace/wake_tests.rs](../../../crates/host/src/workspace/wake_tests.rs) | Every change that can let a workflow go on wakes the scheduler by itself. The one-second fallback is lifted here, so a change that only it would find never arrives. |
 
 <!-- crate-files:end -->

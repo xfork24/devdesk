@@ -19,7 +19,7 @@ pub(super) fn enabled(conn: &Connection) -> Result<bool> {
     let version: u32 = conn
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .map_err(storage)?;
-    Ok(version >= PROJECT_SCHEMA_VERSION)
+    Ok(version >= PROJECT_INDEX_VERSION)
 }
 
 pub(super) fn classify(data: &Value) -> Option<BTreeSet<String>> {
@@ -64,8 +64,8 @@ pub(super) fn write(
 /// closure may remain packed. Unknown references and failed edge validation
 /// leave the consumer eligible for the original conservative scan.
 pub(super) fn unchanged(
-    original: &[ConfigurationRecord],
-    incoming: &[ConfigurationRecord],
+    original: &ConfigurationRecords,
+    incoming: &ConfigurationRecords,
 ) -> BTreeSet<String> {
     let previous: BTreeMap<_, _> = original.iter().map(|row| (row.id.as_str(), row)).collect();
     let next: BTreeMap<_, _> = incoming.iter().map(|row| (row.id.as_str(), row)).collect();
@@ -246,7 +246,7 @@ mod tests {
         let mut integration = role.clone();
         integration.r#type = "integration".into();
         integration.id = "integration:1".into();
-        let old = [role, tool, integration];
+        let old = ConfigurationRecords::from(vec![role, tool, integration]);
         let mut next = old.clone();
         next[2].data["instructions"] = json!("updated revision contents");
         let anchors = unchanged(&old, &next);
@@ -365,7 +365,7 @@ mod tests {
         let revision = store.catalog_revision().unwrap();
         assert!(
             store
-                .prepare_configuration_reset(&[], revision)
+                .prepare_configuration_reset(&Default::default(), revision)
                 .err()
                 .unwrap()
                 .message
@@ -374,7 +374,9 @@ mod tests {
         assert_eq!(store.catalog_revision().unwrap(), revision);
         fs::write(&object, bytes).unwrap();
 
-        let reset = store.prepare_configuration_reset(&[], revision).unwrap();
+        let reset = store
+            .prepare_configuration_reset(&Default::default(), revision)
+            .unwrap();
         let conn = store.connection.lock().unwrap();
         conn.execute("UPDATE catalog_clock SET revision=revision+1", [])
             .unwrap();
@@ -391,7 +393,7 @@ mod tests {
         };
         assert_eq!(commit(reset).unwrap_err().code, "revision_conflict");
         let prepared = store
-            .prepare_configuration_reset(&[], revision + 1)
+            .prepare_configuration_reset(&Default::default(), revision + 1)
             .unwrap();
         commit(prepared).unwrap();
         let rows = load_table_filtered_params::<Value>(

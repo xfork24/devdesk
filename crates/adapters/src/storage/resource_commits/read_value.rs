@@ -234,6 +234,19 @@ pub(super) fn value(conn: &Connection, key: &ResourceKey) -> Result<Option<Value
             let (root,after,limit):(String,String,u64)=serde_json::from_str(&key.id).map_err(storage)?;require((1..=32).contains(&limit),"流程成员页超过预算")?;
             let mut q=conn.prepare_cached("SELECT id FROM governance_records WHERE type='workflow_instance' AND json_extract(data,'$.root_instance_id')=?1 AND id>?2 ORDER BY id LIMIT ?3").map_err(storage)?;let ids=q.query_map(rusqlite::params![root,after,limit],|r|r.get::<_,String>(0)).map_err(storage)?.collect::<rusqlite::Result<Vec<_>>>().map_err(storage)?;Ok(Some(json!(ids)))
         }
+        "workflow_open_members" => {
+            // The partial index of open runs answers this. No run is parsed.
+            let mut query = conn.prepare_cached(
+                "SELECT id FROM main.governance_records WHERE type='workflow_instance' AND json_extract(data,'$.root_instance_id')=?1
+                   AND coalesce(json_extract(data,'$.status'),'') NOT IN ('completed','cancelled') ORDER BY id",
+            ).map_err(storage)?;
+            let ids = query
+                .query_map([&key.id], |row| row.get::<_, String>(0))
+                .map_err(storage)?
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(storage)?;
+            Ok(Some(json!(ids)))
+        }
         "workflow_tree_status" => {
             let raw: String = conn.cached_row(
                 "SELECT json_group_array(json_object('id',id,'status',json_extract(data,'$.status'),

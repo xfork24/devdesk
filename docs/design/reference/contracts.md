@@ -46,7 +46,7 @@
 |---|---|---|
 | 配置源 `revision` | 15 类配置源（`identity:revision`） | 编辑产生新修订，执行冻结所用修订，历史修订保持可读 |
 | 内容 `schema_version` | 工作流定义、配置载荷等结构体 | 标识单个 JSON 文档的内部结构演进版本 |
-| SQLite `user_version` 与 `dataset_layout` | 开发 Host 的全局库（25）、项目库（66）与 4 种项目布局 | 控制数据库物理表结构与离线升级边界 |
+| SQLite `user_version` 与 `dataset_layout` | 开发 Host 的全局库（26）、项目库（67）与 4 种项目布局 | 控制数据库物理表结构与离线升级边界 |
 | Host 生命周期 `revision` / 运行态对象 `revision` | Host 实例生命周期、实体、`control_version`、`step_revision` | 控制单次进程生命周期与短事务乐观并发（OCC/CAS） |
 | 领域 `format` / `domain_protocol` / `epoch` | 领域包清单（格式 `2` / 协议 `3`）与各领域的活动代次 | 协商 Host 与领域包的运行契约，以及隔离客户端活动领域切换 |
 

@@ -628,7 +628,7 @@ impl Reader {
 pub fn discussion_catalog(
     root: &Path,
     visibility: Option<&domain_packages::ProjectVisibility>,
-) -> Result<Vec<ConfigurationRecord>> {
+) -> Result<ConfigurationRecords> {
     let includes = |project: &str| visibility.is_none_or(|scope| scope.includes(project));
     let global = GlobalStore::read_configuration(root)?
         .state

@@ -536,7 +536,7 @@ impl Engine {
             owner_id: owner.id.clone(),
             workflow_ref: workflow.id.clone(),
             project_id: owner.project.clone(),
-            plan,
+            plan: Arc::new(plan),
             role_agent_bindings: bindings,
             inputs,
             input_origins: BTreeMap::new(),
@@ -634,7 +634,8 @@ impl Engine {
         commit.initialize_rework_budgets(&instance, &row.scope, None)?;
         self.prepare_initial_native_driver(
             &mut commit,
-            &row,
+            &row.id,
+            &row.scope,
             &instance,
             &configuration.data["orchestration"],
             &candidate,

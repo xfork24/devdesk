@@ -123,6 +123,8 @@ mod source_projects;
 #[cfg(test)]
 mod tests;
 #[cfg(all(test, feature = "builtin-engineering"))]
+mod wake_tests;
+#[cfg(all(test, feature = "builtin-engineering"))]
 pub(super) trait FrozenConfiguredPlanForTests {
     fn frozen_test_plan(&self, feature: &str) -> Option<devdesk_core::ConfiguredWorkflowPlan>;
 }

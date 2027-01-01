@@ -39,7 +39,7 @@
 | `sdk/domain` | 领域开发 SDK（`@devdesk/domain-sdk` `0.6.0`）：`devdesk-domain` CLI、`usage-index`、Worker 引导模块、材料解析与报表生成、隔离试装、Vite/ESLint/TS 配置；发版时汇入 Host `capabilities --describe` 快照、SDK 契约 Schema、`kernel/` 与 Web `.d.ts` |
 | `sdk/service-client` | 领域服务接口的 JavaScript 客户端及类型声明，供外部前端在 Node 24 或浏览器使用 |
 | `extensions/material-document` | 签名外部 L1 扩展 `material.document/1`，自带 Python 运行时，承接 `material.process` 的文档读写操作 |
-| `schemas/`、`sql/` | 离线 Draft 2020-12 JSON Schema 契约（清单见 [schemas/README.md](schemas/README.md)），SQLite 全局库（v26）与项目库（v66）结构及全局库 v24→v25→v26 迁移脚本，`sql/runtime/` 是生产集群的 PostgreSQL 结构与运维脚本 |
+| `schemas/`、`sql/` | 离线 Draft 2020-12 JSON Schema 契约（清单见 [schemas/README.md](schemas/README.md)），SQLite 全局库（v26）与项目库（v67）结构及全局库 v24→v25→v26 迁移脚本，`sql/runtime/` 是生产集群的 PostgreSQL 结构与运维脚本 |
 
 内核编译期依赖严格遵循 `domain ← spi ← core ← engineering / adapters ← engineering-adapters ← host`（由 `scripts/check/check-architecture.sh` 守护，内核生产代码零领域包引用、零工程专有词泄漏）。Host 可独立于 Node、Web 产物与领域源码构建，并支持从空领域启动。
 
