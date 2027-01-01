@@ -1473,6 +1473,14 @@ fn unsealed_workspace_at_clock(case: PendingWorkspace, clock: &std::sync::atomic
             "waiting_input"
         }
     );
+    if !rejected_output {
+        assert_eq!(
+            e.workflow_open_questions(outer["id"].as_str().unwrap())
+                .unwrap(),
+            ["已有修改，等待补充材料"],
+            "a question asked in a child run is a question of the whole run"
+        );
+    }
     let checkpoints = e
         .store
         .snapshot()
@@ -11284,7 +11292,11 @@ fn direct_step_input_withdraws_controller_pending_decision_without_optional_fiel
         .cloned()
         .expect("controller should create pending decision");
     assert_eq!(pending.data["status"], "pending");
-    assert_eq!(e.workflow_open_questions(root).unwrap(), question);
+    assert_eq!(
+        e.workflow_open_questions(root).unwrap(),
+        ["请确认时区"],
+        "the manager's wording for the person, not the step's own words to the team"
+    );
 
     // Direct human answer (such as external website service.respond -> workflow.step.input)
     // must immediately withdraw the pending decision even when instance_id/step were omitted.

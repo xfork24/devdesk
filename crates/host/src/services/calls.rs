@@ -262,7 +262,7 @@ fn accept(tx: &Tx<'_>, w: &Workspace, r: &mut Value, e: &Value) -> Result<()> {
 /// What a parent learns about a child without taking its result.
 fn view(edge: &Value, c: &Value) -> Value {
     let mut view = json!({"call_key":edge["call_key"],"call_revision":edge["call_revision"],"status":c["status"],"revision":c["revision"],"report_digest":c["report_digest"],
-        "progress":c["progress"],"interaction":c["interaction"],"result":c["result"],"error_code":c["error"]["code"],
+        "progress":devdesk_core::service_runtime::progress(c),"interaction":c["interaction"],"result":c["result"],"error_code":c["error"]["code"],
         "files":c["files"].as_array().into_iter().flatten().filter(|f|f["kind"]=="final").map(requests::metadata).collect::<Vec<_>>()});
     children::reason(&mut view, &c["error"]);
     view
