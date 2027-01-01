@@ -30,7 +30,7 @@
 | `web/src/sdk/` | 浏览器运行时 `@devdesk/web-sdk`（编译至 `/assets/devdesk-ui.mjs`，`sdk: 1`）：React 共享实例、`DomainContext`、布局槽位、统一请求与 `QueryCache`；禁止依赖 `kit/` 和 `core/` |
 | `web/src/kit/` | 可复用工作台组件库 `@devdesk/web-kit`（编译至 `/assets/devdesk-kit.mjs`，`kit: "0.6"`）：配置、工作流、角色讨论、运行设置、权限、集成与阅读器；禁止依赖 `core/` |
 | `kernel/core` | 随 Host 编译内嵌的核心目录（`core-v30`，15 类共 539 条源定义，包含默认配置、平台助手、空领域管理员、Agent 自我改进、问题诊断、13 模型、7 Harness、1 Sandbox、16 Provider、5 Catalog、4 权限预设、91 工具） |
-| `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v3`，13 条平台工具），仅向声明对应扩展组的领域包开放 |
+| `kernel/engineering` | 随 Host 编译内嵌、按需门控的工程扩展工具目录（`engineering-v4`，13 条平台工具和带 Rust 的沙箱），仅向声明对应扩展组的领域包开放 |
 | `permissions/` | 9 个固定执行后端清单与 13 个不可变 SHA-256 资产（Docker seccomp/AppArmor、各 Harness 策略脚本），编译嵌入 Host |
 | `plugins/software-development` | 软件开发领域包（默认 Standard 与 Feature v31，Task v25，14 个处理器，7 项内部研发服务，3 个 Web 贡献；版本以 `domain.json` 为准），声明 `engineering.git/1`、`engineering.tests/1` 与 `domain.entity.purge` |
 | `plugins/domain-onboarding` | 领域接入包（默认 Standard v27，流程 v21；版本以 `domain.json` 为准），声明 `engineering.git/1`，接入主管和六个专业岗位共用四阶段主流程。新建和扩展复用同一入口，旧修订保持可查。H1、研发授权、H2、H3 和首单交接凭证须分别核实 |

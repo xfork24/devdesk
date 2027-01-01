@@ -65,6 +65,60 @@ try {
 }
 "#;
 
+/// Cargo reads this from the root of the container, above every source directory. The sandbox
+/// has no network, so crates.io is the registry prepared for it
+/// (`scripts/dev/prepare-cargo-cache.py`).
+fn cargo_configuration() -> String {
+    format!(
+        "[source.crates-io]\nreplace-with = \"devdesk-prepared\"\n\n[source.devdesk-prepared]\nlocal-registry = \"{WORKSPACE_RUNTIME_DIRECTORY}/prepared/cargo\"\n"
+    )
+}
+
+const INSTALL_RUST: &str = r#"
+import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+const [installers, toolchain, configuration] = process.argv.slice(1);
+const installer = JSON.parse(installers)[process.env.TARGETARCH];
+if (!installer) throw new Error('Unsupported target architecture');
+const scratch = mkdtempSync('/tmp/devdesk-rust-');
+try {
+  const response = await fetch(installer.url, { signal: AbortSignal.timeout(300_000) });
+  if (!response.ok || !response.url.startsWith('https://')) throw new Error('rustup download failed');
+  const data = Buffer.from(await response.arrayBuffer());
+  if (createHash('sha256').update(data).digest('hex') !== installer.sha256.toLowerCase()) {
+    throw new Error('rustup digest mismatch');
+  }
+  writeFileSync(`${scratch}/rustup-init`, data, { mode: 0o755 });
+  execFileSync(`${scratch}/rustup-init`, ['-y', '--no-modify-path', '--profile', 'minimal',
+    '--default-toolchain', toolchain, '--component', 'clippy', '--component', 'rustfmt'],
+    { stdio: 'inherit', env: { ...process.env, CARGO_HOME: '/opt/rust/cargo' } });
+  for (const name of ['cargo', 'cargo-clippy', 'cargo-fmt', 'clippy-driver', 'rustc', 'rustdoc', 'rustfmt']) {
+    symlinkSync(`/opt/rust/cargo/bin/${name}`, `/usr/local/bin/${name}`);
+  }
+  mkdirSync('/.cargo');
+  writeFileSync('/.cargo/config.toml', configuration);
+} finally {
+  rmSync(scratch, { recursive: true, force: true });
+}
+"#;
+
+fn rust_instructions(rust: &RustToolchain) -> Result<String> {
+    rust.validate()?;
+    Ok(format!(
+        "RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install --yes --no-install-recommends gcc g++ libc6-dev make pkg-config && rm -rf /var/lib/apt/lists/*\nARG TARGETARCH\nENV RUSTUP_HOME=\"/opt/rust/rustup\"\nRUN {}\n",
+        json!([
+            "node",
+            "--input-type=module",
+            "-e",
+            INSTALL_RUST,
+            json!(rust.installers).to_string(),
+            rust.toolchain,
+            cargo_configuration()
+        ])
+    ))
+}
+
 fn install_instructions(installation: &HarnessInstallation, version: &str) -> Result<String> {
     if let Some(source) = &installation.zcode_cli_source {
         let hex = |value: &str, len| {
@@ -345,6 +399,10 @@ pub fn compose_execution_recipe(
             "ENV {key}={}\n",
             serde_json::to_string(&value).unwrap()
         ));
+    }
+    // Last, so that the image shares every layer of the common sandbox.
+    if let Some(rust) = &build.rust {
+        dockerfile.push_str(&rust_instructions(rust)?);
     }
     dockerfile.push_str(&format!(
         "USER 1000:1000\nWORKDIR /work\nENTRYPOINT {}\n",

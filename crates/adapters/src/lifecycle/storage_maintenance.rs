@@ -96,6 +96,19 @@ fn visit_files(
     Ok(())
 }
 
+/// A relative path of plain names. The crates.io index has directories such as `-s`, and a
+/// crate's file name carries a `+` when its version has build metadata.
+fn prepared_path(path: &str) -> bool {
+    path.len() <= 256
+        && path.split('/').all(|name| {
+            !name.is_empty()
+                && !name.starts_with('.')
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-+".contains(&b))
+        })
+}
+
 /// Import only the files named by an independently approved manifest. The legacy
 /// cache trees remain on disk and are never trusted by this path implicitly.
 pub(crate) fn prepared_dependencies(
@@ -115,7 +128,7 @@ pub(crate) fn prepared_dependencies(
     let published = store.join(manifest_digest);
     reject_symlink(&published)?;
     if published.is_dir() {
-        return Ok(published);
+        return prepared_in_use(published);
     }
 
     let manifest_path = cache_subdir(source, "manifest.json")?;
@@ -146,8 +159,7 @@ pub(crate) fn prepared_dependencies(
     let mut remaining = 16 * 1024 * 1024 * 1024u64;
     for object in objects {
         require(
-            crate::domain_packages::safe_path(&object.path)
-                && crate::domain_packages::is_digest(&object.sha256),
+            prepared_path(&object.path) && crate::domain_packages::is_digest(&object.sha256),
             "准备缓存对象路径或摘要无效",
         )?;
         let from = cache_subdir(source, &object.path)?;
@@ -178,14 +190,33 @@ pub(crate) fn prepared_dependencies(
     }
     fs::set_permissions(staging.path(), fs::Permissions::from_mode(0o755)).map_err(storage)?;
     match fs::rename(staging.path(), &published) {
-        Ok(()) => Ok(published),
-        Err(_) if published.is_dir() => Ok(published),
+        Ok(()) => prepared_in_use(published),
+        Err(_) if published.is_dir() => prepared_in_use(published),
         Err(error) => Err(storage(error)),
     }
 }
 
-fn collect_dependency_caches(execution: &Path) -> Result<()> {
+fn prepared_in_use(published: PathBuf) -> Result<PathBuf> {
+    let marker = published.join(".last-used");
+    reject_symlink(&marker)?;
+    fs::write(marker, b"").map_err(storage)?;
+    Ok(published)
+}
+
+/// A cache carries the time of its last use. One without a marker is never collected.
+fn idle_cache(directory: &Path) -> bool {
     const RETENTION: std::time::Duration = std::time::Duration::from_secs(30 * 24 * 60 * 60);
+    fs::symlink_metadata(directory.join(".last-used")).is_ok_and(|metadata| {
+        metadata.is_file()
+            && metadata
+                .modified()
+                .ok()
+                .and_then(|time| time.elapsed().ok())
+                .is_some_and(|age| age >= RETENTION)
+    })
+}
+
+fn collect_dependency_caches(execution: &Path) -> Result<()> {
     let root = cache_subdir(execution, "isolated-dependency-cache")?;
     let mut failed = None;
     for owner in entries(&root)? {
@@ -193,21 +224,19 @@ fn collect_dependency_caches(execution: &Path) -> Result<()> {
             continue;
         }
         for image in entries(&owner.path())? {
-            if !image.file_type().map_err(storage)?.is_dir() {
-                continue;
-            }
-            let marker = image.path().join(".last-used");
-            let stale = fs::symlink_metadata(marker).is_ok_and(|metadata| {
-                metadata.is_file()
-                    && metadata
-                        .modified()
-                        .ok()
-                        .and_then(|time| time.elapsed().ok())
-                        .is_some_and(|age| age >= RETENTION)
-            });
-            if stale {
+            if image.file_type().map_err(storage)?.is_dir() && idle_cache(&image.path()) {
                 keep_first(&mut failed, remove_scratch(&image.path()));
             }
+        }
+    }
+    failed.map_or(Ok(()), Err)
+}
+
+fn collect_prepared_dependencies(dataset: &Path) -> Result<()> {
+    let mut failed = None;
+    for set in entries(&cache_subdir(dataset, "prepared-dependency-cache")?)? {
+        if set.file_type().map_err(storage)?.is_dir() && idle_cache(&set.path()) {
+            keep_first(&mut failed, remove_scratch(&set.path()));
         }
     }
     failed.map_or(Ok(()), Err)
@@ -241,7 +270,24 @@ pub(crate) fn remove_scratch(path: &Path) -> Result<()> {
     match removed {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(storage(e)),
+        Err(e) => {
+            // Docker Desktop releases the mount point inside a removed container's directory
+            // late. Only that may stay until the next cleanup, not the build output beside it.
+            remove_what_is_free(path);
+            Err(storage(e))
+        }
+    }
+}
+
+fn remove_what_is_free(directory: &Path) {
+    for entry in fs::read_dir(directory).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            remove_what_is_free(&path);
+            let _ = fs::remove_dir(path);
+        } else {
+            let _ = fs::remove_file(path);
+        }
     }
 }
 
@@ -367,6 +413,7 @@ pub(crate) fn maintain(data: &Path, root: &Path, connection: &Connection) -> Res
     // One directory that cannot be removed now must not keep the others.
     let mut failed = None;
     keep_first(&mut failed, collect_dependency_caches(&execution));
+    keep_first(&mut failed, collect_prepared_dependencies(data));
     let mut completed = connection
         .prepare(
             "SELECT json_extract(data,'$.request.operation_id') FROM governance_records
@@ -453,21 +500,21 @@ mod tests {
         let source = root.join("source");
         let dataset = root.join("dataset");
         std::fs::create_dir_all(&dataset).unwrap();
-        file(&source.join("verified/tool"), b"approved");
+        file(&source.join("verified/-s/tool-1.0+build"), b"approved");
         file(&source.join("extra"), b"unlisted");
         let config = json!([{
-            "path":"verified/tool",
+            "path":"verified/-s/tool-1.0+build",
             "sha256":format!("{:x}", Sha256::digest(b"approved")),
             "executable":true,
         }]);
         let manifest = serde_json::to_vec(&config).unwrap();
         let approved = format!("{:x}", Sha256::digest(&manifest));
         file(&source.join("manifest.json"), &manifest);
-        file(&source.join("verified/tool"), b"tampered");
+        file(&source.join("verified/-s/tool-1.0+build"), b"tampered");
         assert!(prepared_dependencies(&source, &dataset, &approved).is_err());
-        file(&source.join("verified/tool"), b"approved");
+        file(&source.join("verified/-s/tool-1.0+build"), b"approved");
         let published = prepared_dependencies(&source, &dataset, &approved).unwrap();
-        let object = published.join("verified/tool");
+        let object = published.join("verified/-s/tool-1.0+build");
         assert_eq!(fs::read(&object).unwrap(), b"approved");
         assert_eq!(
             fs::metadata(&object).unwrap().permissions().mode() & 0o777,
@@ -478,6 +525,27 @@ mod tests {
             prepared_dependencies(&source, &dataset, &approved).unwrap(),
             published
         );
+
+        for outside in ["../tool", "/tool", "verified//tool", "verified/..", ""] {
+            assert!(!prepared_path(outside), "{outside}");
+        }
+        // A set in use carries a marker. An idle one goes, whatever its files allow.
+        let used = published.join(".last-used");
+        assert!(used.is_file());
+        collect_prepared_dependencies(&dataset).unwrap();
+        assert!(object.exists());
+        let superseded = published.with_file_name("0".repeat(64));
+        file(&superseded.join("cargo/crate"), b"old");
+        let long_ago =
+            std::time::SystemTime::now() - std::time::Duration::from_secs(31 * 24 * 60 * 60);
+        file(&superseded.join(".last-used"), b"");
+        File::open(superseded.join(".last-used"))
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(long_ago))
+            .unwrap();
+        collect_prepared_dependencies(&dataset).unwrap();
+        assert!(!superseded.exists());
+        assert!(object.exists());
 
         let legacy = dataset.join("shared-cache/runtime/legacy");
         file(&legacy, b"keep");
@@ -494,6 +562,32 @@ mod tests {
         assert!(!idle.exists());
         assert!(legacy.exists());
         assert!(object.exists());
+    }
+
+    #[test]
+    fn one_directory_still_held_does_not_keep_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let scratch = dir.path().join("state");
+        let held = scratch.join("runtime/prepared");
+        file(&held.join("mount"), b"");
+        for name in 0..20 {
+            file(
+                &scratch.join(format!("runtime/cargo-{name}/output")),
+                b"large",
+            );
+        }
+        let mode = |mode| fs::set_permissions(&held, fs::Permissions::from_mode(mode)).unwrap();
+        mode(0o500);
+        assert!(remove_scratch(&scratch).is_err());
+        let left: Vec<_> = entries(&scratch.join("runtime"))
+            .unwrap()
+            .iter()
+            .map(|entry| entry.file_name())
+            .collect();
+        assert_eq!(left, ["prepared"]);
+        mode(0o700);
+        remove_scratch(&scratch).unwrap();
+        assert!(!scratch.exists());
     }
 
     #[test]

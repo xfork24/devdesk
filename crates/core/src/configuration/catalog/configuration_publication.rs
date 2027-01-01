@@ -888,11 +888,16 @@ pub fn validate_domain_configuration(
         ) {
             Ok(plan) => plan,
             Err(error) => {
-                let superseded = bundle.entries.iter().any(|other| {
-                    other.r#type == "workflow"
-                        && other.definition_id == source.definition_id
-                        && other.version > source.version
-                });
+                let superseded = |id: &str| {
+                    bundle.entries.iter().any(|entry| {
+                        entry.id == id
+                            && bundle.entries.iter().any(|other| {
+                                other.r#type == "workflow"
+                                    && other.definition_id == entry.definition_id
+                                    && other.version > entry.version
+                            })
+                    })
+                };
                 let selected = ["workflow_ref", "task_workflow_ref"]
                     .iter()
                     .any(|k| bundle.defaults[*k] == source.id)
@@ -909,11 +914,12 @@ pub fn validate_domain_configuration(
                                 .and_then(Value::as_array)
                                 .is_some_and(|ids| ids.iter().any(|id| id == &source.id))
                     });
+                // The step may belong to a retained child of this workflow.
                 let stale_skill = error.context.iter().any(|item| {
                     item.operation == "missing_required_skill"
-                        && item.details["workflow"] == source.id
+                        && item.details["workflow"].as_str().is_some_and(superseded)
                 });
-                if !stale_skill || !superseded || selected {
+                if !stale_skill || !superseded(&source.id) || selected {
                     return Err(error);
                 }
                 compile_workflow_sources(None, &catalog, source, &Scope::global(), None)?;

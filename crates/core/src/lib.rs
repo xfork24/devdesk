@@ -115,7 +115,7 @@ mod default_permissions;
 mod resource_receipts;
 #[path = "session/session_assembly.rs"]
 mod session_assembly;
-pub use default_permissions::template_permission_defaults;
+pub use default_permissions::{extension_sandbox_permissions, template_permission_defaults};
 #[path = "configuration/catalog/builtin_defaults.rs"]
 mod builtin_defaults;
 pub use builtin_defaults::resolve_configuration_defaults;

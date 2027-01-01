@@ -747,6 +747,7 @@ impl Workspace {
         e.initialize_permission_bindings(|state| {
             permission_profiles::refresh_active_bindings(state, &Scope::project(id))
         })?;
+        crate::domains::permit_extension_sandboxes(&e)?;
         e.recover_tool_receipts()?;
         if mode == ProjectOpen::Reopen {
             // First, so that a manager woken for this build finds these calls ended.

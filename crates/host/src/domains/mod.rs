@@ -462,6 +462,18 @@ pub(super) fn adopt_extension_tools(
     }
 }
 
+/// Makes the sandboxes among those sources selectable: without permissions nothing runs in them.
+pub(super) fn permit_extension_sandboxes(
+    engine: &devdesk_core::Engine,
+) -> devdesk_domain::Result<()> {
+    engine.initialize_permission_bindings(|state| {
+        devdesk_core::extension_sandbox_permissions(
+            state,
+            &devdesk_adapters::permission_profiles::permission_contract,
+        )
+    })
+}
+
 pub(super) fn method(name: &str) -> bool {
     name.starts_with("domain.")
         || name.starts_with("workflow.delegation.")

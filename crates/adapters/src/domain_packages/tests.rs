@@ -756,8 +756,16 @@ fn a_package_that_requires_an_extension_group_is_given_its_tools() {
     let tools = packages
         .extension_sources_for(Some("software-development"))
         .unwrap();
+    // The sandboxes of the extension come with its tools.
+    let shared: Vec<_> = tools
+        .iter()
+        .filter(|source| source.r#type != "tool")
+        .map(|source| source.id.as_str())
+        .collect();
+    assert_eq!(shared, ["engineering-sandbox-docker-rust:1"]);
     let mut handlers: Vec<_> = tools
         .iter()
+        .filter(|source| source.r#type == "tool")
         .map(|tool| {
             (
                 tool.id.as_str(),

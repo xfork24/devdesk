@@ -4,10 +4,12 @@ fn metadata(provider: &str) -> &(String, String) {
     static CODEX: OnceLock<(String, String)> = OnceLock::new();
     static PROJECT: OnceLock<(String, String)> = OnceLock::new();
     static DSH: OnceLock<(String, String)> = OnceLock::new();
+    static RUST: OnceLock<(String, String)> = OnceLock::new();
     let cache = match provider {
         "codex" => &CODEX,
         "dsh" => &DSH,
         "project" => &PROJECT,
+        "rust" => &RUST,
         _ => panic!("unknown test provider"),
     };
     cache.get_or_init(|| load(provider))

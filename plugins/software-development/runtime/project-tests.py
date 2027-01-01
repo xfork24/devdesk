@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import tomllib
 import unittest
 
 
@@ -142,7 +143,135 @@ def command_counts(runner, result):
     return dict(tests=passed, passed=passed, failed=0)
 
 
+# The Rust sandbox replaces crates.io with the crates prepared for it.
+CARGO_SOURCES = Path('/.cargo/config.toml')
+
+
+def require_crates(source, prepared):
+    '''Name what the offline registry lacks. Cargo itself stops at the first missing crate.'''
+    lock = source / 'Cargo.lock'
+    packages = tomllib.loads(lock.read_text())['package'] if lock.is_file() else []
+    missing = [f"{package['name']} {package['version']}" for package in packages if 'source' in package and not (
+        prepared and (prepared / 'cargo' / f"{package['name']}-{package['version']}.crate").is_file())]
+    if missing:
+        raise ValueError('offline Rust dependencies are not prepared: ' + ', '.join(missing)
+                         + '. Run scripts/dev/prepare-cargo-cache.py with this Cargo.lock')
+
+
+def restore_cargo_target(prepared, environment):
+    '''Start from the compiled third-party crates instead of an empty target directory.
+
+    The archive is read-only and holds no code of any project, so no run can change what another
+    one tests. Cargo builds again whatever differs in version, features or profile.'''
+    archive, target = prepared / 'cargo-target.tar', Path(environment['CARGO_TARGET_DIR'])
+    if not archive.is_file() or (target.is_dir() and any(target.iterdir())):
+        return
+    target.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive) as packed:
+        # Python 3.11 of the test image has no extraction filters.
+        safe = {'filter': 'data'} if hasattr(tarfile, 'data_filter') else {}
+        packed.extractall(target, **safe)
+
+
+def cargo_package(files, source, runtime):
+    '''The author's Cargo package among the source, where Cargo can write its lock.
+
+    Its path dependencies keep working: everything beside the package links to the source.'''
+    manifests = [Path(file) for file in files if Path(file).name == 'Cargo.toml']
+    if len(manifests) != 1 or manifests[0].parent == Path('.'):
+        raise ValueError('Rust tests need the Cargo.toml of their own package among the recipe files')
+    home = manifests[0].parent
+    if any(not Path(file).is_relative_to(home) for file in files):
+        raise ValueError('every Rust test file belongs to the package of the test')
+    names = sorted(Path(file).stem for file in files
+                   if Path(file).suffix == '.rs' and Path(file).parent == home / 'tests')
+    if not names:
+        raise ValueError('Rust tests belong directly in tests/ of their package')
+    origin, target = source, runtime / 'independent'
+    target.mkdir()
+    for part in home.parts:
+        for entry in origin.iterdir():
+            if entry.name != part:
+                (target / entry.name).symlink_to(entry)
+        origin, target = origin / part, target / part
+        target.mkdir()
+    for entry in origin.rglob('*'):
+        path = target / entry.relative_to(origin)
+        if entry.is_dir():
+            path.mkdir(exist_ok=True)
+        else:
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes(entry.read_bytes())
+    if not (target / 'Cargo.lock').exists() and (source / 'Cargo.lock').is_file():
+        (target / 'Cargo.lock').write_bytes((source / 'Cargo.lock').read_bytes())
+    return target, ['cargo', 'test', '--offline', '--no-fail-fast', '--manifest-path',
+                    str(target / 'Cargo.toml'), *(arg for name in names for arg in ('--test', name))]
+
+
+def cargo_results(output, package, binaries):
+    '''The counts libtest printed, and for every failure whether an assertion of the test caused it.'''
+    reports = re.findall(r'^test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored; '
+                         r'\d+ measured; \d+ filtered out; finished in [\d.]+s$', output, re.M)
+    passed = re.findall(r'^test (.+?)(?: - should panic)? \.\.\. ok$', output, re.M)
+    failed = re.findall(r'^test (.+?)(?: - should panic)? \.\.\. FAILED$', output, re.M)
+    if (len(reports) != binaries or len(re.findall(r'^running \d+ tests?$', output, re.M)) != binaries
+            or [sum(int(row[i]) for row in reports) for i in range(3)] != [len(passed), len(failed), 0]
+            or not passed + failed):
+        raise ValueError('missing, ambiguous or ignored Rust tests')
+    sections = re.split(r'^---- (.+) stdout ----$', output, flags=re.M)[1:]
+    details = {}
+    for name, body in zip(sections[::2], sections[1::2]):
+        details.setdefault(name, []).append(re.split(r'^failures:$', body, flags=re.M)[0].strip())
+    failures = []
+    for name in failed:
+        message = details[name].pop(0) if details.get(name) else ''
+        failures.append((name, 'assertion' if asserted(name, message, package) else 'environment', message))
+    return dict(tests=len(passed) + len(failed), passed=len(passed), failed=len(failed)), failures
+
+
+def asserted(name, message, package):
+    '''A custom message hides the macro, so the place that panicked decides, not the text.'''
+    if 'test did not panic as expected' in message:
+        return True
+    places = re.findall(r"^thread '(.+)' (?:\(\d+\) )?panicked at (.+):(\d+):(\d+):$", message, re.M)
+    places = [place[1:] for place in places if place[0] == name]
+    if not places:
+        return False
+    file, line, column = places[-1]
+    path = (package / file).resolve()
+    if not path.is_relative_to(package.resolve()) or not path.is_file():
+        return False
+    rows = path.read_text().splitlines()
+    row = rows[int(line) - 1] if int(line) <= len(rows) else ''
+    return re.match(r'(?:\w+::)*(?:debug_)?assert\w*!', row[int(column) - 1:]) is not None
+
+
+def run_cargo_tests(recipe):
+    runtime = Path(os.environ['DEVDESK_RUNTIME_DIR'])
+    package, argv = cargo_package(recipe['files'], Path('/work'), runtime)
+    # Tests that do not compile on this revision say nothing about its behavior.
+    if run_command({'argv': argv + ['--no-run']}).returncode:
+        raise ValueError('the Rust tests do not compile on this revision')
+    result = run_command({'argv': argv})
+    counts, failures = cargo_results(result.stdout, package, argv.count('--test'))
+    if bool(result.returncode) != bool(failures):
+        raise ValueError('cargo test did not finish')
+    for name, classification, message in failures:
+        emit('fail', classification=classification, diagnostic={'message': f'{name}\n{message}'})
+    emit('summary', counts=counts)
+    return int(bool(failures))
+
+
 def main(recipe):
+    cargo = recipe['runner'] == 'cargo_test' or (recipe.get('command') or {}).get('argv', [])[:1] == ['cargo']
+    if cargo and CARGO_SOURCES.is_file():
+        prepared = os.environ.get('DEVDESK_PREPARED_CACHE_DIR')
+        require_crates(Path('/work'), Path(prepared) if prepared else None)
+        # As the prepared crates were compiled: no incremental state, no debug information.
+        for name, value in {'CARGO_INCREMENTAL': '0', 'CARGO_PROFILE_DEV_DEBUG': '0'}.items():
+            os.environ.setdefault(name, value)
+        if prepared:
+            restore_cargo_target(Path(prepared), os.environ)
     for command in recipe.get('preparation', []):
         if run_command(command).returncode != 0:
             emit('fail', classification='environment')
@@ -160,6 +289,8 @@ def main(recipe):
             return 1
         emit('summary', counts=counts)
         return 0
+    if recipe['runner'] == 'cargo_test':
+        return run_cargo_tests(recipe)
     suite = unittest.TestSuite()
     captured = io.StringIO()
     with contextlib.redirect_stdout(captured), contextlib.redirect_stderr(captured):

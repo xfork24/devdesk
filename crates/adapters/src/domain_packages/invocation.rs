@@ -274,7 +274,7 @@ impl DomainPackages {
             return Ok(Vec::new());
         };
         let extensions = self.project_required_extensions(project, &domain)?;
-        extension_tools(&extensions)
+        extension_sources(&extensions)
     }
 
     /// Extension tool definitions required by a specific enabled domain (or primary domain).
@@ -288,7 +288,7 @@ impl DomainPackages {
             .and_then(|id| enabled.iter().find(|(k, _)| k == id))
             .map(|(_, entry)| entry.package.manifest.requires.extensions.clone())
             .unwrap_or_default();
-        extension_tools(&required)
+        extension_sources(&required)
     }
 
     pub fn project_package_revision(&self, project: &str) -> Result<Option<(String, u64)>> {

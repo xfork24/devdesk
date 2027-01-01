@@ -531,7 +531,20 @@ fn compile_permission_profiles_at(
     result.sandbox.sources = vec![format!("binding:{}", lock.sandbox.binding_revision_id)];
     result.enforcement.compiler_version = "permission-compiler/v2".into();
     result.binding_lock = Some(lock.clone());
+    result.limits = sandbox_limits(s.configuration(&lock.sandbox.binding.target.revision_id)?)?;
     Ok(result)
+}
+
+/// An Agent compiles in the same sandbox as the tests and needs the same room for it.
+fn sandbox_limits(sandbox: &ConfigurationRecord) -> Result<ResourceLimits> {
+    let definition: SandboxDefinition = sandbox.decode()?;
+    Ok(
+        if definition.build.is_some_and(|build| build.rust.is_some()) {
+            ResourceLimits::rust_build()
+        } else {
+            ResourceLimits::default()
+        },
+    )
 }
 
 pub fn preflight_profile(
@@ -987,6 +1000,27 @@ fn append_preset_file(
 #[cfg(test)]
 mod contract_tests {
     use super::*;
+
+    #[test]
+    fn only_a_sandbox_with_rust_gives_agents_room_to_compile() {
+        factory_bundle::initialize().unwrap();
+        let mut state = ProjectState::default();
+        devdesk_core::seed_configuration(&mut state);
+        let mut sandbox = state
+            .configuration("builtin-sandbox-docker:4")
+            .unwrap()
+            .clone();
+        assert_eq!(sandbox_limits(&sandbox).unwrap(), ResourceLimits::default());
+        let record: Value = serde_json::from_str(include_str!(
+            "../../../../kernel/engineering/sandboxes/engineering-sandbox-docker-rust-v1.json"
+        ))
+        .unwrap();
+        sandbox.data = record["data"].clone();
+        assert_eq!(
+            sandbox_limits(&sandbox).unwrap(),
+            ResourceLimits::rust_build()
+        );
+    }
 
     #[test]
     fn batch_a_permission_snapshot_restores_with_original_assets_and_contracts() {

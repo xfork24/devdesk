@@ -100,6 +100,17 @@ impl Default for ResourceLimits {
         }
     }
 }
+impl ResourceLimits {
+    /// Compiling and linking Rust needs more room than running a script.
+    pub fn rust_build() -> Self {
+        Self {
+            memory_mb: 4096,
+            cpus: 4,
+            pids: 512,
+            tmp_mb: 512,
+        }
+    }
+}
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PermissionCapabilities {

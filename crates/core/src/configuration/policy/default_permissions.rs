@@ -66,6 +66,35 @@ pub fn template_permission_defaults(
     if !changes.is_empty() {
         apply_permission_bindings(s, &changes)?;
     }
+    extension_sandbox_permissions(s, contract)
+}
+
+/// A sandbox an extension provides starts with the permissions of the default sandbox.
+/// One that was given permissions already keeps them.
+pub fn extension_sandbox_permissions(
+    s: &mut ProjectState,
+    contract: &dyn Fn(&ProjectState, &PermissionTargetRef) -> Result<String>,
+) -> Result<()> {
+    let Some(defaults) = current_template_defaults(s) else {
+        return Ok(());
+    };
+    let mut changes = Vec::new();
+    for sandbox in registered_extension_bundles()
+        .into_iter()
+        .flat_map(|bundle| bundle.entries)
+        .filter(|source| source.r#type == "sandbox" && s.configuration(&source.id).is_ok())
+    {
+        let target = permission_target(s, PermissionTargetKind::Sandbox, &sandbox.id)?;
+        if active_permission_binding(s, &target).is_none() {
+            changes.push(
+                json!({"target":target,"permission_revision_id":defaults["sandbox_permission_ref"],
+                "expected_revision":0,"enforcement_contract":contract(s,&target)?}),
+            );
+        }
+    }
+    if !changes.is_empty() {
+        apply_permission_bindings(s, &changes)?;
+    }
     Ok(())
 }
 

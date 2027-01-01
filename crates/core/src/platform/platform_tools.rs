@@ -63,6 +63,17 @@ pub(crate) fn inspection_only_tool(tool: &Value) -> bool {
 }
 
 impl PlatformToolRequest {
+    /// The sandbox frozen for this call: the project's own for its tests, else the tool's.
+    pub fn sandbox_ref(&self) -> Option<&Id> {
+        let declared = &self.definition.runtime.as_ref()?.sandbox_ref;
+        let project = crate::handler_registry::definition_semantics(&self.definition)
+            .is_some_and(|semantics| semantics.runs_project_tests());
+        match &self.permissions {
+            Some(lock) if project => Some(&lock.sandbox.binding.target.revision_id),
+            _ => Some(declared),
+        }
+    }
+
     pub(crate) fn read_only_call(&self) -> bool {
         crate::handler_registry::definition_semantics(&self.definition).is_some_and(|semantics| {
             semantics.read_only_agent_call

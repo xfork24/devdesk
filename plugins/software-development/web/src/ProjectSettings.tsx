@@ -831,7 +831,9 @@ export function ProjectSettings({
                 独立测试：
                 {testSummary?.independent_runner === "python_unittest"
                   ? "Python unittest"
-                  : "Node test"}
+                  : testSummary?.independent_runner === "cargo_test"
+                    ? "Cargo test"
+                    : "Node test"}
                 {" · "} 回归入口：
                 {testCommand ||
                   (testFiles

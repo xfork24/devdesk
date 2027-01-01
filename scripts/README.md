@@ -10,6 +10,7 @@
 | `dev/` | `dev.sh` | 构建 Web 和 debug Host、签名并启动；macOS 从独立签名副本运行，参数传给 Host |
 | `dev/` | `run-host.py` | 启动已构建的 Host。macOS 按数据目录复用固定的私有签名副本，使用锁和原子更新保护运行中的进程 |
 | `dev/` | `start-devdesk.sh`、`start-devdesk.command` | 启动已构建的 Host，可在启动时解压 Web Core 压缩包。`.command` 供 macOS Finder 双击使用 |
+| `dev/` | `prepare-cargo-cache.py` | 按 `Cargo.lock` 为断网的 Rust 沙箱准备 crate，可选用沙箱镜像预先编译，用法见[运行环境准备与验证](../docs/crates/devdesk-adapters/runtime-preparation.md#rust-离线依赖) |
 | `domain/` | `list-services.py` | 只读列出运行中 Host 每个已启用领域的服务：包版本、内部/外部、模式、依赖（`--deps`）、委托入口、操作和绑定项目（标出试点与仍在旧包的项目）；`--port`、`--domain`、`--internal`/`--external`、`--json` |
 | `domain/` | `ops.py` | 生产集群：读取健康和请求摘要，暂停或恢复受理 |
 | `domain/` | `policy.py` | 生产集群：查看和在线修改并发、配额、令牌、发布公钥和审批人 |

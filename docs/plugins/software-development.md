@@ -67,10 +67,10 @@
 
 | 对象类型 | 关系（Relations） | 关键字段 | 绑定工作流 |
 | --- | --- | --- | --- |
-| `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:3`（只读发现）与 `project-test-preflight:3`（执行正式配方） |
+| `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:3`（只读发现）与 `project-test-preflight:4`（执行正式配方） |
 | `software-development.test-configuration:1` | 无 | `revision`、`source`（`repository`/`unconfigured`）、`files`、`notes`、`configuration`（`language`、`independent_runner`、`regression` 配方及 `preparation`） | 无（作为预检产物持久化） |
-| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:36`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
-| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:29`（输入 `item`），保留 `:23`、`:24` |
+| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:37`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
+| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:30`（输入 `item`），保留 `:23`、`:24` |
 
 ### Feature Request 与委托接单
 
@@ -98,7 +98,7 @@
 
 ### 岗位与默认绑定
 
-项目按岗位（Role）、Agent、Capability 三级绑定，Capability 引用 Harness、模型、工具与 Spec。新项目默认采用 `software-development.standard-engineering-delivery:36`。工作流启动时冻结本次采用的 Agent 修订和运行时。各岗位的默认 Agent 修订见 `catalog/defaults.json`。
+项目按岗位（Role）、Agent、Capability 三级绑定，Capability 引用 Harness、模型、工具与 Spec。新项目默认采用 `software-development.standard-engineering-delivery:37`。工作流启动时冻结本次采用的 Agent 修订和运行时。各岗位的默认 Agent 修订见 `catalog/defaults.json`。
 
 | 岗位（Role） | 职责 | 默认 Harness 与模型 |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ Host 受理申请时按 `scripts/check/role-coverage.json` 中的最低修订检
 
 ## 交付与仓库预检工作流
 
-默认 Standard 将 `workflow-feature-development:36` 与 `workflow-task-development:29` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
+默认 Standard 将 `workflow-feature-development:37` 与 `workflow-task-development:30` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
 
 ### 1. Feature Development（v30）
 
@@ -159,7 +159,7 @@ Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.
 
 绑定在 `software-development.repository:1` 上，执行单步 `discover`（调用领域工具 `software-development.detect-test-entry:3` → Worker 处理器 `software-development.tests.discover`），在指定提交 SHA 的只读 Git 快照上生成并持久化 `software-development.test-configuration:1`。
 
-### 4. Project Test Preflight `v3`（1 阶段 / 2 步骤）
+### 4. Project Test Preflight `v4`（1 阶段 / 2 步骤）
 
 `workspace` 核对项目主线是否仍指向选定提交，`regression` 使用 `engineering.tests/1` 提供的冻结配方执行。保留流程和测试回执，重复预检同一份项目配置与提交会复用原仓库版本对象。详见[项目回归与测试入口发现](#项目回归与测试入口发现)。
 
@@ -180,7 +180,13 @@ Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.
    - 向主干开 Feature PR 时，`publication` 步传入 `validation_paths: ["tests/.devdesk", "evidence/.devdesk"]`，剔除流程临时验证目录。原 Feature 与 Task 分支保留完整材料。
 3. 随包报告器：
    - `runtime/node-reporter.mjs`（用于 `node_test`）：实现 `devdesk_test_report: 1` JSONL 协议。按错误链（最多 8 层 `cause`）把失败归为 `assertion`、`aggregate`（`subtestsFailed`）或 `environment`。子进程标准输出只作为 `diagnostic` 数据，不影响分类。
-   - `runtime/project-tests.py`（用于 `python_unittest` 与 `command`）：`cwd` 与测试文件路径不得离开 `/work`，先执行 `preparation` 命令。对 `python_unittest`，`failures` 标为 `assertion`，`errors` 标为 `environment`，出现 `skipped`、`expectedFailures` 或 `unexpectedSuccesses` 时也按 `environment` 失败。
+   - `runtime/project-tests.py`（用于 `python_unittest`、`cargo_test` 与 `command`）：`cwd` 与测试文件路径不得离开 `/work`，先执行 `preparation` 命令。对 `python_unittest`，`failures` 标为 `assertion`，`errors` 标为 `environment`，出现 `skipped`、`expectedFailures` 或 `unexpectedSuccesses` 时也按 `environment` 失败。
+4. Rust 独立测试（`cargo_test`）：
+   - 用例是 `tests/.devdesk/<Task UUID>/` 下的一个独立 Cargo 包，用相对路径依赖被测 crate。`recipe.files` 包含它的 `Cargo.toml` 和全部 `.rs` 文件。
+   - 源码保持只读，报告器在运行目录里搭好这个包，先编译再运行。只有测试源码中的断言宏失败，或 `#[should_panic]` 没有发生，才记为 `assertion`。编译失败、`unwrap` 和被测代码的 panic 都记为 `environment`，带 `#[ignore]` 的结果不被接受。
+   - Rust 接口带有类型，平台不能预置占位，`interfaces` 必须为空，测试只能调用基线中已有的接口。
+   - 仓库须提交 `Cargo.lock`。源码只读，缺少它时 `cargo test` 回归按环境错误失败。
+   - 项目须选用带 Rust 的 Sandbox 并准备离线依赖，见[工程扩展目录清单](../kernel/engineering-catalog.md#带-rust-的沙箱)。
 
 ### 项目回归与测试入口发现
 
@@ -191,14 +197,14 @@ Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.
 - 显式配置优先。仓库根目录存在 `.devdesk/tests.json` 时，`software-development.tests.discover` 直接解析并作为 `source: "repository"` 生效。其中的 `regression.image` 只校验 `sha256:<64位hex>` 格式，返回前剥离，实际镜像由冻结的 Sandbox 决定。格式非法时以 `tests_json_invalid` 或 `tests_image_invalid` 拒绝。
 - 没有显式配置时按以下顺序探测，只读取 `engineering.git.snapshot`，不执行仓库脚本：
   1. `package.json`（存在非空且非 `"no test specified"` 的 `scripts.test`；`packageManager` 以 `pnpm@` 或 `yarn@` 开头时对应改为 `pnpm test` / `yarn test`）→ `npm test` / `pnpm test` / `yarn test`
-  2. `Cargo.toml`（命中 `rust_tests` 搜索或含 `[[test]]` 或 `tests/*.rs`）→ `cargo test --workspace`
+  2. `Cargo.toml`（命中 `rust_tests` 搜索或含 `[[test]]` 或 `tests/*.rs`）→ `cargo test --workspace`。仓库没有 `*.test.js`、`*.test.ts` 等 Node 测试文件时，独立测试使用 `cargo_test`，否则仍为 `node_test`，需要改用时写进 `.devdesk/tests.json` 或项目设置
   3. `go.mod`（存在 `*_test.go`）→ `go test -v ./...`
   4. Python 仓库（`pytest.ini` / `pyproject.toml` 含 `[tool.pytest.ini_options]` / `setup.cfg` 含 `[tool:pytest]` → `python3 -m pytest`；否则登记根目录及 `tests/` 下的 `test*.py` → `python_unittest`）
   5. 若均未命中，返回 `source: "unconfigured"`、`regression: null`（除 Python 仓库外默认 `independent_runner: "node_test"`）。项目回归步骤随后返回 `no_regression_configured` 跳过回执，不阻止交付，需要回归把关的项目应在启动前补齐配方。已配置回归时，跳过用例、空套件与环境错误均不能通过交付验证。
 
 项目设置中保存的测试配置优先于自动发现。启动时从同一配置解析并冻结，之后修改项目设置仅影响新工作流。独立测试和独立评审始终必需。
 
-在「项目设置 → 项目测试」保存正式配方后，点击「运行已保存配方预检」。系统按已登记的主线提交和配置版本复用仓库版本对象，启动 `software-development.project-test-preflight:3`。流程先核对主线提交，再调用 `tests.project` 在断网容器执行准备步骤和回归。项目没有配置回归时返回跳过回执，预检照常通过。它沿用项目权限，项目默认工作流保持不变。`node_test` 配方不能包含 `preparation`，需要准备依赖时请使用 `command` 和受支持的测试命令。
+在「项目设置 → 项目测试」保存正式配方后，点击「运行已保存配方预检」。系统按已登记的主线提交和配置版本复用仓库版本对象，启动 `software-development.project-test-preflight:4`。流程先核对主线提交，再调用 `tests.project` 在断网容器执行准备步骤和回归。项目没有配置回归时返回跳过回执，预检照常通过。它沿用项目权限，项目默认工作流保持不变。`node_test` 配方不能包含 `preparation`，需要准备依赖时请使用 `command` 和受支持的测试命令。
 
 回到项目设置可查看提交、镜像摘要和通过数量。修改配方、切换提交或移除对应镜像后，旧结果失效。发生阻断时可选择「结束本次预检」，修复镜像、运行器、离线依赖或失败用例后重试。此操作只验证项目回归，独立测试、源分支和合入候选回归仍需各自核对。
 

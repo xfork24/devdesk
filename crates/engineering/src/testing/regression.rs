@@ -200,7 +200,7 @@ impl Eng<'_> {
                 "platform": sandbox.map(|s| &s.platform),
                 "image": sandbox.map(|s| &s.image),
                 "permission": sandbox.and_then(|s| s.permission.as_ref()).map(|p| &p.policy),
-                "test_permissions": isolated_test_permissions(),
+                "test_permissions": request.recipe.as_ref().map_or_else(isolated_test_permissions, VerificationRecipe::permissions),
                 "reporter": request.reporter.as_ref().map(|r| &r.digest),
             })),
         }))

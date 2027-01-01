@@ -2148,7 +2148,7 @@ fn drive_in_image(engine: &Engine, rounds: usize, image: Option<&str>) {
                     .as_ref()
                     .filter(|_| prepared.runtime_required())
                 {
-                    request.runtime = Some(serde_json::from_value(json!({"id":prepared.runtime_operation_id(),"operation_id":prepared.runtime_operation_id(),"harness":{"id":source.harness_ref,"provider":"fixture","version":"fixture","capabilities":[],"origin":"external"},"sandbox":{"id":source.sandbox_ref,"provider":if image.is_some() {"docker"} else {"fixture"},"version":"fixture","platform":"linux","image":image.map(str::to_owned).unwrap_or_else(||format!("sha256:{}","a".repeat(64))),"network":false,"origin":"external"},"status":"prepared"})).unwrap());
+                    request.runtime = Some(serde_json::from_value(json!({"id":prepared.runtime_operation_id(),"operation_id":prepared.runtime_operation_id(),"harness":{"id":source.harness_ref,"provider":"fixture","version":"fixture","capabilities":[],"origin":"external"},"sandbox":{"id":prepared.request().sandbox_ref(),"provider":if image.is_some() {"docker"} else {"fixture"},"version":"fixture","platform":"linux","image":image.map(str::to_owned).unwrap_or_else(||format!("sha256:{}","a".repeat(64))),"network":false,"origin":"external"},"status":"prepared"})).unwrap());
                 }
                 engine.enqueue_prepared_platform_tool(&c, &request, &prepared)
             } else {
@@ -6627,6 +6627,12 @@ fn saved_project_preflight_uses_the_registered_mainline_and_preserves_feature_de
     actual_git_candidate(false, false, false, false, false, Some("preflight"));
 }
 
+/// A Rust project needs the toolchain where its tests run, not only where its Agents work.
+#[test]
+fn project_tests_run_in_the_sandbox_the_project_selected() {
+    actual_git_candidate(false, false, false, false, false, Some("preflight-sandbox"));
+}
+
 #[test]
 fn a_project_without_a_regression_passes_its_preflight() {
     actual_git_candidate(
@@ -6666,8 +6672,14 @@ fn preflight_project(
     head: &str,
     tests: &CandidateTests,
     docker: bool,
-    configured: bool,
+    case: &str,
 ) {
+    let configured = case != "preflight-unconfigured";
+    let sandbox = if case == "preflight-sandbox" {
+        "engineering-sandbox-docker-rust:1"
+    } else {
+        "builtin-sandbox-docker:4"
+    };
     let image = docker.then(|| docker_fixture::image("codex"));
     let mut selection = if configured {
         fixture_test_configuration()
@@ -6683,7 +6695,7 @@ fn preflight_project(
         "project.configuration.update",
         Some(project),
         json!({"standard_ref":defaults["standard_ref"], "role_agent_bindings":defaults["role_agent_bindings"],
-            "test_configuration":selection}),
+            "sandbox_ref":sandbox, "test_configuration":selection}),
     )
     .unwrap();
     let owner = id();
@@ -6708,7 +6720,7 @@ fn preflight_project(
                 command_id: id(),
                 target: Some(owner.clone()),
                 expected_revision: Some(1),
-                payload: json!({"workflow_ref":"software-development.project-test-preflight:3",
+                payload: json!({"workflow_ref":"software-development.project-test-preflight:4",
                     "orchestration":{"mode":"rust"}, "role_agent_bindings":{},
                     "inputs":{"test_configuration":configuration}}),
             },
@@ -6743,6 +6755,9 @@ fn preflight_project(
     let result = &detail["record"]["data"];
     assert_eq!(detail["record"]["id"], run["id"]);
     let mode = tests.1.load(std::sync::atomic::Ordering::SeqCst);
+    for request in tests.0.lock().unwrap().iter() {
+        assert_eq!(request.runtime.as_ref().unwrap().sandbox.id, sandbox);
+    }
     if matches!(mode, 6 | 7) {
         assert_eq!(result["steps"][1]["status"], "running");
         if mode == 6 {
@@ -7155,7 +7170,7 @@ fn actual_git_candidate(
             &base,
             &candidate_tests,
             preflight_docker,
-            regression != Some("preflight-unconfigured"),
+            regression.unwrap(),
         );
     }
     std::fs::write(
@@ -13093,7 +13108,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     for key in ["red", "green"] {
         let step = task.steps.iter().find(|s| s.key == key).unwrap();
         let reference = &step.outputs["result"].delivery_ref;
-        for runner in ["node_test", "python_unittest"] {
+        for runner in ["node_test", "python_unittest", "cargo_test"] {
             let mut report = json!({"operation_id":"schema-test","status":"succeeded",
                 "candidate":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","environment":"schema-test",
                 "origin":"external","assertion_failed":false,"expected_failure":false,"failure_type":null,

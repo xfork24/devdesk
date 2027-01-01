@@ -1,0 +1,25 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-developer-claude-code-opus-5-6-high",
+  "revision": 7,
+  "name": "Software Development Capability · Claude Code · Claude Opus 5.6 High",
+  "scope": "global",
+  "harness_ref": "builtin-harness-claude-code-managed:1",
+  "model_ref": "builtin-model-claude-opus-5-6-high:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-test-driven-development:2",
+    "software-development.skill-deliverable-validation:4",
+    "software-development.skill-domain-package-authoring:25"
+  ],
+  "tools": [
+    "builtin-tool-claude-code-native:1",
+    "builtin-tool-workflow-outputs-read:4",
+    "builtin-tool-spec-lint:4",
+    "builtin-tool-material-process:7"
+  ],
+  "spec_refs": [
+    "software-development.spec-implementation-report:3"
+  ],
+  "data": {}
+}
