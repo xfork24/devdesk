@@ -321,6 +321,8 @@ pub use templates::{ConfigurationBundle, install_configuration_bundle, read_conf
 pub use tool_selections::{platform_agent, selected_tools, tool_selected, tool_selection};
 #[path = "entity/domain_entities.rs"]
 mod domain_entities;
+#[path = "entity/entity_batches.rs"]
+mod entity_batches;
 pub use devdesk_spi::driver_capabilities::{
     DriverCapabilities, driver_capabilities, driver_supports, install_driver_capabilities,
 };
@@ -329,6 +331,7 @@ pub use domain_entities::{
     EntityQuery, EntityScope, EntitySearch, EntitySelection, handler_entities,
     handler_entities_for, index_entries,
 };
+pub use entity_batches::{EntityBatch, EntityWrite, entity_batch_receipt};
 #[path = "application/environment.rs"]
 mod environment;
 pub use configuration::{

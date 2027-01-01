@@ -3,6 +3,7 @@ pub mod alerts;
 mod awaiting;
 pub mod capability;
 pub mod children;
+pub mod completion;
 mod continuation;
 pub mod deadline;
 pub mod decision;
@@ -41,6 +42,7 @@ fn identity(r: &Value) -> Result<InvocationStep> {
 pub fn prepare(r: &Value, effect: &Value) -> Result<ServiceStepPlan> {
     capability::effect(&r["contract"], effect)?;
     children::group(effect)?;
+    completion::writes(&r["contract"], effect)?;
     if !capability::declaration(&r["contract"]).is_null() && !decision::safe_fact(effect) {
         return Err(err("incompatible_checkpoint", "操作包含临时执行状态"));
     }

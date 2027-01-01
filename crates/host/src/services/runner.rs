@@ -3,6 +3,7 @@ use super::*;
 use devdesk_core::service_runtime as kernel;
 use devdesk_domain::ServiceOperation as Op;
 use kernel::transition;
+mod completion;
 mod failure;
 mod local;
 mod trial;
@@ -238,7 +239,12 @@ fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
         }
         let mut r = db.read().load(id)?;
         let port = Local::bind(app, &w, &r, stop.clone())?;
-        if !terminal(&r) && r["status"] != "cancelling" && deadline::expired(&db.read(), &r)? {
+        // 到了提交点的请求只等结果，期限不再影响它。
+        if !terminal(&r)
+            && r["status"] != "cancelling"
+            && !kernel::completion::committing(&r)
+            && deadline::expired(&db.read(), &r)?
+        {
             return db.write(|tx| {
                 let mut r = tx.load(id)?;
                 port.scope.check(&r)?;
@@ -580,6 +586,14 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
     trial::hold(port, r, effect);
     let step = plan.identity.ordinal;
     let cmd = &plan.command_id;
+    if !kernel::completion::writes(&r["contract"], effect)?.is_empty() {
+        let completion = completion::Completion {
+            next: &next,
+            step,
+            command: cmd,
+        };
+        return completion.run(port, db);
+    }
     let ready = db.write(|tx| {
         let mut current = tx.load(id)?;
         if current["status"] != "running" || current["step"] != step {
@@ -594,10 +608,7 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
             if kind != "file" || current["intent"]["step_result"].is_object() {
                 intent["step_result"] = next.clone();
             }
-            if next["target_root"].is_string() {
-                current["target_root"] = next["target_root"].clone();
-                current["report_digest"] = next["report_digest"].clone();
-            }
+            bind_ticket(&mut current, &next);
         }
         if matches!(kind, "workflow" | "business" | "material" | "transaction") {
             operations::intent(tx, &current, cmd, effect)?;
@@ -837,6 +848,14 @@ fn advance(port: &Local<'_>, db: &mut Ledger, r: &Value) -> Result<()> {
         Ok(())
     };
     remember(db, &record)
+}
+
+/// Keeps which result of its delegation the step was made from.
+fn bind_ticket(r: &mut Value, next: &Value) {
+    if r["ticket"].is_object() && next["target_root"].is_string() {
+        r["target_root"] = next["target_root"].clone();
+        r["report_digest"] = next["report_digest"].clone();
+    }
 }
 
 /// Takes the answer of the handler: its state, and no trace of the last wait.

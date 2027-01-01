@@ -6,6 +6,7 @@ import shutil
 import sqlite3
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from domain_runtime import ROOT
@@ -37,6 +38,21 @@ handlers["intake-register.register"] = (args) => {
       if (state.phase === "ask") return act("save", { kind: "business", operation: "save", key,
         expected_revision: 0, data: { amount: 1 } });
       return done({ receipt });
+    // Takes the next number of `key` with the completion itself. `stale` and `strict` start from
+    // a revision that is wrong, and `strict` does not ask to be told.
+    case "number": {
+      if (!state || receipt.conflict)
+        return { state: { told: receipt ?? null }, effect: { kind: "business", operation: "load", key } };
+      const at = value && !state.told ? 9 : receipt.revision;
+      const write = (name, revision) =>
+        ({ operation: "save", key: name, data: { amount: at + 1 }, expected_revision: revision });
+      return { state, effect: { kind: "complete", files: [], result: { number: at + 1, told: state.told },
+        state: [write(`${key}-${at + 1}`, 0), write(key, at)],
+        ...(value === "strict" ? {} : { on_conflict: "receipt" }) } };
+    }
+    case "foreign":
+      return { state: null, effect: { kind: "complete", files: [], result: {},
+        state: [{ operation: "load", key, data: { amount: 1 }, expected_revision: 0 }] } };
     case "read":
       if (!state) return act("read", { kind: "material", operation: "recognize",
         materials: args.files.map((f) => f.file_id),
@@ -121,6 +137,8 @@ def behaviour(alice, bob, reviewer, hurry):
     seen["kept"] = run(alice, "keep good")[1]["result"]["receipt"]
     seen["loaded"] = run(alice, "load good")[1]["result"]["receipt"]
 
+    seen["together"] = together(alice)
+
     # A person takes longer than a step, or the whole request, may.
     rid, asked = run(
         alice, "ask card", ["waiting_interaction"], interaction_mode="interactive"
@@ -141,6 +159,53 @@ def behaviour(alice, bob, reviewer, hurry):
     return seen
 
 
+def together(alice):
+    """A number, its entry and the delivery: all of them or none."""
+
+    def kept(key):
+        return run(alice, f"load {key}")[1]["result"]["receipt"]
+
+    seen = {}
+    for title in ("number day", "number day stale"):
+        row = run(alice, title)[1]
+        seen[title] = {k: row[k] for k in ("result", "status")}
+    assert seen["number day"]["result"] == {"number": 1, "told": None}, seen
+    told = {"conflict": True, "conflicts": [{"operation": "save", "key": "day"}]}
+    assert seen["number day stale"]["result"] == {"number": 2, "told": told}, seen
+    for title in ("number day strict", "foreign day"):
+        row = run(alice, title, ["failed"])[1]
+        assert row["result"] is None, row
+        seen[title] = row["error"]["code"]
+    assert seen["number day strict"] == "revision_conflict", seen
+    # Neither refusal wrote anything, not even the entry that was free.
+    seen["day"], seen["entries"] = kept("day"), [kept(f"day-{n}") for n in (1, 2, 10)]
+    assert seen["day"] == {"key": "day", "revision": 2, "data": {"amount": 2}}, seen
+    assert [entry["revision"] for entry in seen["entries"]] == [1, 1, 0], seen
+    return seen
+
+
+def rivals(alice, orders=16):
+    """Orders that want the next number at once, every second one cancelled on the way: the
+    delivered ones have the numbers from 1 without a gap, and a cancelled one has none."""
+
+    def order(n):
+        rid = alice.rpc("submit", request_key=uid(), input={"title": "number rush"})["request_id"]
+        if n % 2:
+            time.sleep(n * 0.02)
+            alice.rpc("cancel", request_id=rid, command_id=uid())
+        return wait(alice, rid, ["completed", "cancelled"])
+
+    with ThreadPoolExecutor(orders) as crowd:
+        rows = list(crowd.map(order, range(orders)))
+    numbers = sorted(r["result"]["number"] for r in rows if r["status"] == "completed")
+    assert len(numbers) >= orders // 2, rows
+    assert numbers == list(range(1, len(numbers) + 1)), numbers
+    assert all(not r["result"] for r in rows if r["status"] == "cancelled"), rows
+    last = run(alice, "load rush")[1]["result"]["receipt"]
+    assert (last["revision"], last["data"]) == (len(numbers), {"amount": len(numbers)}), last
+    return {"delivered": len(numbers), "cancelled": orders - len(numbers)}
+
+
 def development(pool, package):
     host, origin = start(pool.host, pool.root / "dev", None, pool.out)
     try:
@@ -157,7 +222,9 @@ def development(pool, package):
                     (int(time.time() * 1000) + 1000, rid),
                 )
 
-        return behaviour(*[people[n][service] for n in ("alice", "bob", "editor")], hurry)
+        alice, bob, editor = (people[n][service] for n in ("alice", "bob", "editor"))
+        print("development:", rivals(alice), flush=True)
+        return behaviour(alice, bob, editor, hurry)
     finally:
         stop(host)
 
@@ -173,6 +240,7 @@ def parity(args):
         pool.start("runtime")
         tokens = [pool.tokens["requester"], token, pool.tokens["reviewer"]]
         people = [External(pool.url, pool.scope, t) for t in tokens]
+        print("cluster:", rivals(people[0]), flush=True)
         cluster = behaviour(*people, lambda _: None)
         local = development(pool, package)
         assert cluster == local, (cluster, local)

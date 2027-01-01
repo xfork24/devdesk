@@ -10,7 +10,8 @@ struct Book {
 impl Book {
     fn new() -> Self {
         let row = json!({"id":"r","project_id":"p","owner":"o","digest":"d","service":"s","version":1,
-            "contract":{"operations":{"read":{"kind":"query","effect":"state_get","target":"query.domain.entity"}}},"input":{"title":"t"},"files":[],"interaction_mode":"interactive",
+            "contract":{"operations":{"read":{"kind":"query","effect":"state_get","target":"query.domain.entity"},
+                "save":{"kind":"command","effect":"state_put","target":"domain.entity.put"}}},"input":{"title":"t"},"files":[],"interaction_mode":"interactive",
             "status":"queued","step":0,"epoch":0});
         let mut book = Self {
             row,
@@ -79,6 +80,12 @@ impl Book {
                     Ok(Next::Suspended("child.accepted", None))
                 }
                 ServiceOperation::Complete => {
+                    if effect["state"].is_array() {
+                        row["receipt"] = receipt.clone();
+                        if receipt["conflict"] == true {
+                            return Ok(Next::Progress);
+                        }
+                    }
                     complete(row, effect)?;
                     Ok(Next::Suspended("request.completed", None))
                 }
@@ -191,6 +198,27 @@ fn whole() -> Book {
         Value::Null,
     );
     book
+}
+
+/// 带写入的办结：第一次冲突，处理器换号后办结。
+#[test]
+fn a_completion_with_writes_follows_the_recorded_receipt() {
+    let numbered = |n: u64| {
+        json!({"state":{"n":n},"effect":{"kind":"complete","files":[],"result":{"n":n},
+            "on_conflict":"receipt","state":[{"operation":"save","key":"daily","data":{"n":n},
+                "expected_revision":n - 1}]}})
+    };
+    let mut book = Book::new();
+    book.start();
+    let conflict = json!({"conflict":true,"conflicts":[{"operation":"save","key":"daily"}]});
+    book.step(numbered(1), conflict);
+    assert_eq!(book.row["status"], "running");
+    let wrote = json!({"state":[{"operation":"save","key":"daily","revision":2}]});
+    book.step(numbered(2), wrote);
+    assert_eq!(book.row["status"], "completed");
+    let found = history(&book.events).unwrap();
+    assert_eq!(found["result"], "equal", "{found:#}");
+    assert_eq!(found["decided"], 3, "{found:#}");
 }
 
 #[test]

@@ -43,7 +43,7 @@
 
 | `effect.kind` | 主要字段 | 下一步的 `receipt` |
 |---|---|---|
-| `complete` | `files`（`file_id` 数组）、`result` | 请求完成。`result` 按 `output_schema` 校验，文件必须由本请求生成 |
+| `complete` | `files`（`file_id` 数组）、`result`，可选 `state`、`on_conflict` | 请求完成。`result` 按 `output_schema` 校验，文件必须由本请求生成。带 `state` 且修订冲突时不办结，见[写入和办结一起生效](#写入和办结一起生效) |
 | `fail` | `message` | 请求以 `domain_service_rejected` 失败。`code` 不会传给调用方 |
 | `continue` | 无 | `null`，用来拆分较长的计算 |
 | `wait` | `seconds`，1–600 | 保持上一步的回执 |
@@ -69,7 +69,7 @@
 - `call` 固定写 `budget: 1`，不带文件，并写明 `interaction_mode`。
 - 子请求失败时，父处理器收到 `status: "failed"` 和错误，由它决定改用别的结果、把 `call_revision` 加 1 再做一次，还是返回 `fail`。直接 `adopt` 失败的子请求，父请求以子请求的错误结束。
 - 不使用 `answer` 和 `complete.publish_key`。
-- 写入实体的 `data` 要符合实体 Schema。两端的 `state_put` 都会校验，不符时步骤失败。
+- 写入实体的 `data` 要符合实体 Schema。两端的 `state_put` 和 `complete.state` 都会校验，不符时步骤失败。
 - 调用方必须看到的拒绝原因写进 `result`。带 `code` 的错误在两端都保留消息和 `handler_code`，没有 `code` 的异常只显示通用说明。
 
 ## 4. 保存数据与等人答复
@@ -127,6 +127,26 @@ export const handlers = { "desk-demo.card.process": process };
 - `interaction.schema` 可以省略，平台使用契约中同一角色的 `answer_schema`。`mode` 为 `none` 的请求不能发起交互。
 - 判断操作人只用 `requester_id`，输入里的姓名不能证明身份。
 - 会签使用 `role: "approver"` 和 `quorum`（1–25）。批准达到人数后进入下一步，有人选择 `approve` 以外的动作则立即进入下一步。同一人只能决定一次，集群还要求签署人不是提交人。开发 Host 还要求 `data.file_id` 和 `data.sha256` 指向本请求生成的送审文件。
+
+### 写入和办结一起生效
+
+单独一步的写入在取消前就已经生效，写完编号再取消会留下空号。编号、台账这类交付了才算数的写入随 `complete` 提交：
+
+```js
+const finish = ({ day, number, revision, file }) => ({
+  kind: "complete",
+  files: [file],
+  result: { number },
+  state: [{ operation: "save", key: day, expected_revision: revision, data: { last: number } }],
+  on_conflict: "receipt",
+});
+
+// 办结没有发生：别的请求先取了这个号。重新读取，换号后重新生成文件再办结。
+if (state.phase === "finishing" && receipt.conflict)
+  return { state: { ...state, phase: "loaded" }, effect: load(state.day) };
+```
+
+全部写入、文件、结果和办结一起生效，或者一样都不生效。字段、错误码和取消的先后见[服务接口](../design/reference/domain-service-api.md#写入和办结一起生效)。本地测试里把 `{ conflict: true, conflicts: [{ operation, key }] }` 作为 `complete` 之后的回执，`runService` 就会继续走重算的分支。
 
 ## 5. 调用其他服务
 

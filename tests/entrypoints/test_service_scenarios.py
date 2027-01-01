@@ -60,8 +60,9 @@ class Host:
             return
         r["revision"] += 1
         step, asked, project = r["steps"][0], self.asked(), r["project_id"]
-        moment = {"save": "write", "done": "delivery"}.get(step)
-        if moment and asked.get("hold") == moment:
+        moments = {"save": ["write"], "done": ["delivery"], "finish": ["write", "delivery"]}.get(step, [])
+        moment = asked.get("hold")
+        if moment in moments:
             held = self.control.with_name(self.control.name + ".held")
             held.write_text(json.dumps({"request_id": r["request_id"], "moment": moment}))
             return
@@ -81,13 +82,13 @@ class Host:
                                                                 "actions": ["confirm"], "data": {}})
         elif step == "sheet":
             r["files"].append({"name": "a.xlsx", "kind": "intermediate", "file_id": r["request_id"] + "x", "revision": 1})
-        elif step == "save":
+        elif step in ("save", "finish"):
             count = self.numbers.get(project, 0)
             if count and self.second:
                 r.update(status="failed", error=self.second)
                 return
             r["number"] = self.numbers[project] = count + 1
-        elif step == "done":
+        if step in ("done", "finish"):
             for file in r["files"]:
                 file["kind"] = "final" if file["kind"] == "intermediate" else file["kind"]
             r.update(status="completed", result={"sequence": r.get("number"), "rows": [1], "report": r["request_id"] + "x"})
@@ -251,6 +252,16 @@ class Scenarios(unittest.TestCase):
         self.assertEqual(rows["file_not_stored"]["requests"][0]["error"]["code"], "storage")
         self.assertIn("仅支持 PNG", rows["unaccepted_type"]["requests"][0]["error"]["message"])
         self.assertIn("待确认 service.respond", rows["other_subject"]["checks"][1]["observed"])
+
+    def test_a_write_handed_over_with_the_completion_leaves_no_gap(self):
+        rows = self.run_on(steps=("recognize", "sheet", "finish"))
+        self.assertFalse(self.failed(rows), rows)
+        for name in ("cancel_before_write", "cancel_before_delivery", "file_not_stored"):
+            with self.subTest(name):
+                self.assertEqual(rows[name]["state"]["after"], [])
+                self.assertEqual(rows[name]["requests"][-1]["result"]["sequence"], 1)
+                self.assertEqual(rows[name]["state"]["after_next"][0]["data"], {"last": 1})
+        self.assertEqual(rows["repeat"]["requests"][1]["result"]["sequence"], 2)
 
     def test_what_the_contract_or_the_cases_do_not_reach_says_why(self):
         bare = manifest(operations={}, max_files=0, ui={}, materials=[])

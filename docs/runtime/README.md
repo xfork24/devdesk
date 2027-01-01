@@ -28,7 +28,7 @@ DevDesk 只有一个可执行文件 `devdesk-host`。不带 `--role` 时启动�
 | ESM、WASM 处理器 | 支持。处理器只接收冻结输入、已提交状态和可信回执 |
 | 文件、材料识别与表格写出 | 支持 `file` 效果和材料操作 `recognize`、`sheet_write`、`workbook` |
 | 人工交互 | 支持 requester、reviewer 应答，以及声明了人数门槛的 approver 会签 |
-| 业务实体 | `state_get`、`state_put` 按修订检查写入集群自己的实体记录，并按实体 Schema 校验。处理器能读到 `requester_id` 与 `created_at` |
+| 业务实体 | `state_get`、`state_put` 按修订检查写入集群自己的实体记录，并按实体 Schema 校验。写进 `complete.state` 的写入与办结在同一个提交里生效，内部服务和受托处理的请求不能使用。处理器能读到 `requester_id` 与 `created_at` |
 | Agent 步骤 | 工作流效果转为受控的 Agent 轮次，由 [Agent 执行端](agent-executor.md)领取和交付 |
 | 外部业务操作 | 按 `transactions` 声明登记，由受信适配器执行。需要审批与查单 |
 | 同包私有依赖 | 支持多层嵌套与同一步并发发起多个子请求，子服务失败由父服务处理。子服务仅允许使用 `interaction`、`complete`、`fail`、`continue`、`wait`、`call`、`observe`、`forward`、`adopt`、`cancel_call`（不支持 `answer`、文件产出或外部事务） |

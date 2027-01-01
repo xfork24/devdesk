@@ -206,6 +206,10 @@ fn asked(bundle: &ServiceBundle, r: &Value) -> devdesk_domain::Result<Value> {
         return Err(coded("delegate_effect_denied"));
     }
     kernel::prepare(r, effect)?;
+    if r["delegated"].is_string() && !kernel::completion::writes(&r["contract"], effect)?.is_empty()
+    {
+        return Err(coded("delegate_effect_denied"));
+    }
     kernel::capability::production_effect(&r["contract"], effect)?;
     if effect["kind"] == "wait"
         && let Some(sources) = effect.get("sources")

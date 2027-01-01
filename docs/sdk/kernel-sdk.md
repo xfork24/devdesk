@@ -237,6 +237,7 @@ SDK 的 `check` 和 `build` 用随包的[工作流 Schema](../../schemas/workflo
 |---|---|---|
 | 材料操作 | 契约 `materials` 授权的全部操作 | 只有 `recognize` 与 `sheet_write` |
 | `business` | 全部已声明的平台操作 | 只有 `state_get` 与 `state_put` |
+| `complete` 带 `state` | 支持，子请求也可以 | 支持，同包的内部服务和受托处理的请求除外 |
 | `file` | `content` 可为文本或 JSON 对象，也可用 `content_base64` | `content` 必须是文本，或用 `content_base64`，单个不超过 16 MiB |
 | `interaction` | 五种角色 | `requester`、`reviewer`，以及声明了 `execution_v1` 并带 `quorum` 的 `approver` |
 | `cancel_call` | 支持 | 只用于同包的内部服务 |

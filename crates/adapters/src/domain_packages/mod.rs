@@ -45,7 +45,7 @@ pub use manifest::{SandboxBinding, WorkflowPackage, is_digest, manifest_part_iss
 #[cfg(any(test, feature = "test-fixtures"))]
 pub use package::package_catalog_sources;
 use package::*;
-pub use project_scope::is_domain_record;
+pub use project_scope::{CheckedEntity, is_domain_record};
 pub struct DomainConfigurationSources {
     pub namespace: String,
     pub records: Arc<[ConfigurationRecord]>,

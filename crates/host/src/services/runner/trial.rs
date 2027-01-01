@@ -21,20 +21,27 @@ fn asked(control: &Path) -> Value {
         .unwrap_or_default()
 }
 
-/// The moment this effect stands for: the first business write or the delivery.
-fn moment(contract: &Value, effect: &Value) -> Option<&'static str> {
-    match effect["kind"].as_str()? {
-        "complete" => Some("delivery"),
-        "transaction" | "workflow" => Some("write"),
-        "business" => {
-            let operation = &contract["operations"][effect["operation"].as_str()?];
-            matches!(
-                operation["effect"].as_str(),
-                Some("intake" | "start" | "track" | "state_put")
-            )
-            .then_some("write")
+/// The moments this effect stands for: the first business write, the delivery, or both when the
+/// writes are handed over with the completion.
+fn moments(contract: &Value, effect: &Value) -> &'static [&'static str] {
+    match effect["kind"].as_str().unwrap_or_default() {
+        "complete"
+            if effect["state"]
+                .as_array()
+                .is_some_and(|all| !all.is_empty()) =>
+        {
+            &["write", "delivery"]
         }
-        _ => None,
+        "complete" => &["delivery"],
+        "transaction" | "workflow" => &["write"],
+        "business" => {
+            let name = effect["operation"].as_str().unwrap_or_default();
+            match contract["operations"][name]["effect"].as_str() {
+                Some("intake" | "start" | "track" | "state_put") => &["write"],
+                _ => &[],
+            }
+        }
+        _ => &[],
     }
 }
 
@@ -44,10 +51,9 @@ pub(super) fn hold(port: &Local<'_>, r: &Value, effect: &Value) {
     let Some(control) = CONTROL.as_deref() else {
         return;
     };
-    let Some(moment) = moment(&r["contract"], effect) else {
-        return;
-    };
-    wait(control, &r["id"], moment, || port.stopped());
+    for moment in moments(&r["contract"], effect) {
+        wait(control, &r["id"], moment, || port.stopped());
+    }
 }
 
 fn wait(control: &Path, id: &Value, moment: &str, stopped: impl Fn() -> bool) {
@@ -104,17 +110,16 @@ mod tests {
     fn only_a_business_write_and_the_delivery_are_moments() {
         let contract = json!({"operations":{"load":{"effect":"state_get"},"save":{"effect":"state_put"},
             "check":{"effect":"status","target":"domain.preflight"}}});
-        let at = |effect: Value| moment(&contract, &effect);
+        let at = |effect: Value| moments(&contract, &effect);
         let business = |name: &str| json!({"kind":"business","operation":name});
-        assert_eq!(at(business("save")), Some("write"));
-        assert_eq!(at(business("load")), None);
-        assert_eq!(at(business("check")), None);
-        assert_eq!(at(json!({"kind":"transaction"})), Some("write"));
-        assert_eq!(at(json!({"kind":"complete"})), Some("delivery"));
-        assert_eq!(
-            at(json!({"kind":"material","operation":"sheet_write"})),
-            None
-        );
+        assert_eq!(at(business("save")), ["write"]);
+        assert!(at(business("load")).is_empty());
+        assert!(at(business("check")).is_empty());
+        assert_eq!(at(json!({"kind":"transaction"})), ["write"]);
+        assert_eq!(at(json!({"kind":"complete"})), ["delivery"]);
+        assert!(at(json!({"kind":"material","operation":"sheet_write"})).is_empty());
+        let together = json!({"kind":"complete","state":[{"operation":"save"}]});
+        assert_eq!(at(together), ["write", "delivery"]);
     }
 
     #[test]

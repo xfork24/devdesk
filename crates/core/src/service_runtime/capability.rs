@@ -384,6 +384,10 @@ pub fn effect(contract: &Value, e: &Value) -> Result<()> {
                 e.get("quorum").is_none()
             })
         }
+        // Its writes need what the same writes as steps of their own need.
+        "complete" => {
+            completion::writes(contract, e)?.is_empty() || includes(&d["effects"], "business")
+        }
         _ => true,
     };
     if !allowed || !includes(&d["effects"], kind) {

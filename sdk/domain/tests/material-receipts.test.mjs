@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { MATERIAL_RECEIPTS, RECEIPT_SHAPES, receiptProblems } from "../lib/material-receipts.mjs";
-import { EFFECT_KINDS, runService } from "../testing.mjs";
+import { EFFECT_KINDS, effectProblems, runService } from "../testing.mjs";
 
 const python = process.env.DEVDESK_PYTHON ?? "python3";
 const materials = fileURLToPath(new URL("../lib/materials/", import.meta.url));
@@ -166,6 +166,63 @@ for (const [name, effect, contract, real, invented, message] of CASES)
         (error) => /夹具回执与平台不符/.test(error.message) && message.test(error.message), JSON.stringify(receipt));
   });
 
+// 写入和办结一起生效。冲突时两样都没有发生，处理器凭回执换下一个号再办结。
+const numbering = (more = {}) => ({
+  contract: { operations: {
+    load: { kind: "query", effect: "state_get", target: "query.domain.entity" },
+    save: { kind: "command", effect: "state_put", target: "domain.entity.put" } }, materials: ["sheet_write"] },
+  handler: ({ state, receipt }) => {
+    if (state === null || receipt?.conflict) return { state: "read", effect: { kind: "business", operation: "load", key: "daily" } };
+    const number = (receipt.data?.number ?? 0) + 1;
+    return { state: "done", effect: { kind: "complete", files: [], result: { number }, on_conflict: "receipt",
+      state: [{ operation: "save", key: "daily", data: { number }, expected_revision: receipt.revision }], ...more } };
+  },
+});
+const read = (revision) => ({ key: "daily", revision, data: revision ? { number: revision } : null });
+const taken = { conflict: true, conflicts: [{ operation: "save", key: "daily" }] };
+
+test("随办结一起写号：冲突时处理器收到回执并换下一个号", async () => {
+  const once = await runService(numbering(), { receipts: [read(0)] });
+  assert.deepEqual(once.last.effect.result, { number: 1 });
+  assert.deepEqual(once.last.effect.state[0].data, { number: 1 });
+  const again = await runService(numbering(), { receipts: [read(0), taken, read(1)] });
+  assert.equal(again.steps.length, 4);
+  assert.deepEqual([again.last.effect.result.number, again.last.effect.state[0].expected_revision], [2, 1]);
+  // 没有冲突的办结就是终点，多余的回执不再交给处理器。
+  assert.equal((await runService(numbering(), { receipts: [read(0), read(1)] })).steps.length, 2);
+});
+
+test("办结冲突的夹具回执与平台相同", async () => {
+  const run = (receipt, more) => runService(numbering(more), { receipts: [read(0), receipt, read(1)] });
+  await assert.rejects(run({ ...taken, key: "daily" }), /complete.*没有 key 字段/);
+  await assert.rejects(run({ conflict: true, conflicts: [{ operation: "save", key: "other" }] }), /conflicts.*本步骤写入/);
+  await assert.rejects(run({ conflict: true, conflicts: [] }), /conflicts/);
+  await assert.rejects(run(taken, { on_conflict: undefined }), /on_conflict/);
+});
+
+test("办结一起提交的写入按平台的规则核对", () => {
+  const { contract } = numbering();
+  const item = { operation: "save", key: "daily", data: {}, expected_revision: 0 };
+  const problems = (more) => effectProblems({ kind: "complete", files: [], result: {}, ...more }, contract);
+  assert.deepEqual(problems({}), []);
+  assert.deepEqual(problems({ state: [] }), []);
+  assert.deepEqual(problems({ state: [item, { ...item, key: "order-1" }], on_conflict: "receipt" }), []);
+  for (const [more, message] of [
+    [{ state: item }, /数组/],
+    [{ state: [item, item] }, /重复写入 daily/],
+    [{ state: [{ ...item, operation: "other" }] }, /没有声明业务操作 other/],
+    [{ state: [{ ...item, operation: "load" }] }, /state_put/],
+    [{ state: [{ ...item, key: " " }] }, /key/],
+    [{ state: [{ ...item, data: [1] }] }, /data/],
+    [{ state: [{ ...item, expected_revision: undefined }] }, /expected_revision/],
+    [{ state: [{ ...item, on_conflict: "receipt" }] }, /on_conflict/],
+    [{ state: [item], on_conflict: "retry" }, /on_conflict/],
+    [{ state: [item], publish_key: "daily" }, /publish_key/],
+  ]) assert.match(problems(more).join("；"), message, JSON.stringify(more));
+  const execution = { ...contract, resources: { execution_v1: { effects: ["complete"] } } };
+  assert.match(effectProblems({ kind: "complete", files: [], result: {}, state: [item] }, execution).join("；"), /business/);
+});
+
 test("等待之后处理器看到的仍是等待前那一步的回执", async () => {
   const steps = [call, { kind: "wait", seconds: 5 }, { kind: "complete", files: [], result: {} }];
   const service = {
@@ -201,8 +258,8 @@ test("事务回执按提交顺序给出每一项，数量与提交的一致", as
 
 test("格式表收录平台的每一种 effect 和材料操作", () => {
   const known = new Set([...Object.keys(RECEIPT_SHAPES.effects), "business", "workflow", "material"]);
-  // 完成和拒绝之后没有下一步。wait 沿用前一步的回执，服务间调用的六种共用 call 的格式。
-  const without = ["complete", "fail", "wait", "observe", "adopt", "cancel_call", "answer", "forward"];
+  // 拒绝之后没有下一步。wait 沿用前一步的回执，服务间调用的六种共用 call 的格式。
+  const without = ["fail", "wait", "observe", "adopt", "cancel_call", "answer", "forward"];
   assert.deepEqual(EFFECT_KINDS.filter((kind) => !known.has(kind)), EFFECT_KINDS.filter((kind) => without.includes(kind)));
   const registry = JSON.parse(readFileSync(new URL("../../../schemas/service-acceptance-rules.json", import.meta.url), "utf8"));
   assert.deepEqual(Object.keys(MATERIAL_RECEIPTS).sort(), Object.keys(registry.platform_operations).sort());

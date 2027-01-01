@@ -161,6 +161,12 @@ fn step(c: &Cluster, t: &mut Tx, child: &mut Value, next: &Value) -> Result<&'st
                 }
                 Op::Complete => {
                     finish(row)?;
+                    if !kernel::completion::writes(&row["contract"], e)?.is_empty() {
+                        return Err(devdesk_domain::err(
+                            "nested_effect_denied",
+                            "内部服务不能写业务状态，请由父服务办结时提交",
+                        ));
+                    }
                     if e.get("publish_key").is_some()
                         || !kernel::outputs(row, e).is_ok_and(|files| files.is_empty())
                     {

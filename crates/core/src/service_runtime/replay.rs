@@ -234,6 +234,13 @@ fn answered(
         }
         Op::Complete => {
             require(private::settled(row), "子请求尚未核清")?;
+            if !completion::writes(&row["contract"], effect)?.is_empty() {
+                // 修订是否仍然有效只有当时的存储知道，以记录的回执为准。
+                row["receipt"] = after["receipt"].clone();
+                if row["receipt"]["conflict"] == true {
+                    return Ok(Next::Progress);
+                }
+            }
             complete(row, effect)?;
             Ok(Next::Suspended(
                 if private {

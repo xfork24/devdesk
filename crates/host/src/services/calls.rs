@@ -2,7 +2,7 @@
 //! Only the logical dependency is supplied by a reducer.
 use super::*;
 use crate::domains::delegation;
-use devdesk_core::service_runtime::{children, transition};
+use devdesk_core::service_runtime::{children, completion, transition};
 
 /// Marks an error of the call that hands a delegation to its recipient's service.
 const HANDOVER: &str = "service.handover";
@@ -435,6 +435,14 @@ pub(super) fn settled(tx: &Tx<'_>, r: &Value, complete: bool) -> Result<bool> {
     })
 }
 pub(super) fn cancel(tx: &Tx<'_>, r: &mut Value, subject: &str, reason: &Value) -> Result<()> {
+    if completion::committing(r) {
+        // 办结的写入可能已经生效。先登记，由执行者核清后决定是办结还是取消。
+        return if completion::postpone(r, subject, reason) {
+            tx.save(r, "message", json!({"cancel":"after_commit"}))
+        } else {
+            Ok(())
+        };
+    }
     match transition::cancel(r, subject)? {
         Some(question) => wind_down(tx, r, subject, &question, reason),
         None => Ok(()),

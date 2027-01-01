@@ -668,6 +668,33 @@ impl DomainPackages {
             &Value,
         ) -> Result<Value>,
     ) -> Result<Value> {
+        self.validate_entities(
+            project,
+            epoch,
+            &[(reference, data)],
+            |digest, mut checked| {
+                let one = checked
+                    .pop()
+                    .ok_or_else(|| err("internal", "对象核对没有结果"))?;
+                write(
+                    digest,
+                    one.relations,
+                    one.index,
+                    one.artifact_fields,
+                    one.schema,
+                )
+            },
+        )
+    }
+
+    /// 按项目当前绑定的包核对几个对象，`write` 执行期间包不会更换。结果与 `entities` 顺序相同。
+    pub fn validate_entities<T>(
+        &self,
+        project: &str,
+        epoch: u64,
+        entities: &[(&str, &Value)],
+        write: impl FnOnce(&str, Vec<CheckedEntity<'_>>) -> Result<T>,
+    ) -> Result<T> {
         let domain = self.require_project_domain(project)?;
         let slot = self
             .slot_if_present(&domain)
@@ -679,19 +706,23 @@ impl DomainPackages {
         let clock_epoch = self.read_clock()?.epoch;
         Self::verify_domain_epoch(epoch, entry.epoch, clock_epoch)?;
         let package = entry.package.as_ref();
-        let entity = package
-            .entity_types
-            .get(reference)
-            .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
-        validate_exchange(Some(&entity.schema), data)?;
-        let index = devdesk_core::index_entries(&entity.indexes, data)?;
-        write(
-            &package.digest,
-            &entity.relations,
-            index,
-            &entity.artifact_fields,
-            &entity.schema,
-        )
+        let checked = entities
+            .iter()
+            .map(|(reference, data)| {
+                let entity = package
+                    .entity_types
+                    .get(*reference)
+                    .ok_or_else(|| err("not_found", "活动包未声明此领域对象类型"))?;
+                validate_exchange(Some(&entity.schema), data)?;
+                Ok(CheckedEntity {
+                    relations: &entity.relations,
+                    index: devdesk_core::index_entries(&entity.indexes, data)?,
+                    artifact_fields: &entity.artifact_fields,
+                    schema: &entity.schema,
+                })
+            })
+            .collect::<Result<_>>()?;
+        write(&package.digest, checked)
     }
 
     /// Pins existing public project endpoints to the project's bound enabled domain.
@@ -724,6 +755,14 @@ impl DomainPackages {
         action(Some(entry.epoch))
     }
 }
+/// 一个通过核对的对象，以及写入它要遵守的类型规则。
+pub struct CheckedEntity<'a> {
+    pub relations: &'a BTreeMap<String, DomainRelation>,
+    pub index: Value,
+    pub artifact_fields: &'a [String],
+    pub schema: &'a Value,
+}
+
 /// Whether a record of the global catalog is a copy of a domain's source: a tool one of
 /// the kernel's engineering groups provides, or a definition in a package's namespace
 /// (`<package id>.<name>`, also for a template member of such a definition). The
