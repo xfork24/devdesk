@@ -10,7 +10,7 @@
     "software-development.role-analyst:2": "software-development.agent-gpt-6-2-sol-analyst:15",
     "software-development.role-architect:2": "software-development.agent-gpt-6-2-sol-architect:17",
     "software-development.role-team-manager:2": "software-development.agent-gpt-6-2-sol-team-manager:33",
-    "software-development.role-team-manager:3": "software-development.agent-gpt-6-2-sol-team-manager:47",
+    "software-development.role-team-manager:3": "software-development.agent-gpt-6-2-sol-team-manager:48",
     "software-development.role-developer:2": "software-development.agent-gpt-6-2-sol-developer:24",
     "software-development.role-tester:2": "software-development.agent-gpt-6-2-sol-tester:15",
     "software-development.role-reviewer:2": "software-development.agent-gpt-6-2-sol-reviewer:20",

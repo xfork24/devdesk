@@ -1,6 +1,6 @@
 {
   "role_agent_bindings": {
-    "domain-onboarding.plan.coordinator:1": "domain-onboarding.agent.plan.coordinator:27",
+    "domain-onboarding.plan.coordinator:1": "domain-onboarding.agent.plan.coordinator:28",
     "domain-onboarding.role.analyst:1": "domain-onboarding.agent.role.analyst:13",
     "domain-onboarding.role.architect:1": "domain-onboarding.agent.role.architect:21",
     "domain-onboarding.role.engineer:1": "domain-onboarding.agent.role.engineer.codex-gpt-6-2-sol-high:10",
