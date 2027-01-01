@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from inputs import Invalid, digest, get_input
 from progress import beat
+from workbook_check import workbook_rows
 from service_trial import Patience, ServiceClient, refused_code, stall_seconds, trial_mode
 
 TITLES = {
@@ -315,12 +316,35 @@ def next_as_signed(bench, desk, record, wrote=False):
     record.request("next", row)
     record.state("after_next", state)
     record.check("下一件按已签预期交付", True, row["status"], DELIVERY)
+    handed_over(desk, record, row)
     signed = bench.first()[3]
     if not wrote:
         record.check(
             "下一件之后的业务状态与直接办理一件相同", revisions(state) == revisions(signed),
             {"now": revisions(state), "direct": revisions(signed)}, DELIVERY,
         )
+
+
+def handed_over(desk, record, row):
+    """The requester takes the delivered files, each read back where it is a workbook. Without
+    it the record names the files of the next order and proves none of them."""
+    if row["status"] != "completed" or not finals(row):
+        return
+    result = row["result"] if isinstance(row.get("result"), dict) else {}
+    seen, held = {}, True
+    for file in finals(row):
+        fact = {"file_id": file["file_id"], "fields": [
+            k for k, v in result.items() if (v.get("file_id") if isinstance(v, dict) else v) == file["file_id"]
+        ]}
+        try:
+            data = desk.client.download(row["request_id"], file)
+            fact |= {"bytes": len(data), "sha256": digest(data)}
+            if file["name"].lower().endswith(".xlsx"):
+                fact["rows"] = workbook_rows(data, file["name"])
+        except Invalid as error:
+            held, fact["refused"] = False, error.details["message"]
+        seen[file["name"]] = fact
+    record.check("下一件的正式文件已由申请人下载并回读", held, seen, PLATFORM)
 
 
 def withheld(desk, record, request_id, row, made):
@@ -423,6 +447,7 @@ def cancel_before_delivery(bench, record):
     state = desk.state()
     record.request("next", row)
     record.state("after_next", state)
+    handed_over(desk, record, row)
     if bench.again is None:
         return  # `repeat` found out that not even a first request is delivered, and says so.
     status, reference = bench.again

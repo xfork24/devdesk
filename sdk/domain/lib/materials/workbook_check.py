@@ -34,6 +34,15 @@ def verify_headers(data, name, headers):
         book.close()
 
 
+def workbook_rows(data, name):
+    """How many rows, the header included, each sheet of a downloaded workbook has."""
+    book = workbook(data, name)
+    try:
+        return {title: book[title].max_row for title in book.sheetnames}
+    finally:
+        book.close()
+
+
 def _read(cell):
     """The value as it can be signed. A formula is never a value."""
     if cell.data_type == "f":

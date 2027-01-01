@@ -13,6 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from openpyxl import Workbook
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -89,7 +90,7 @@ class Host:
         elif step == "done":
             for file in r["files"]:
                 file["kind"] = "final" if file["kind"] == "intermediate" else file["kind"]
-            r.update(status="completed", result={"sequence": r.get("number"), "rows": [1]})
+            r.update(status="completed", result={"sequence": r.get("number"), "rows": [1], "report": r["request_id"] + "x"})
         r["steps"].pop(0)
 
 
@@ -149,7 +150,9 @@ class Client:
         r = self.find(request_id)
         if file["file_id"] not in [f.get("file_id") for f in r["files"]] and "keeps_files" not in self.host.broken:
             refuse("permission_denied")
-        return b"x"
+        if "loses_files" in self.host.broken:
+            raise Invalid("下载内容与服务登记的文件不符", location)
+        return book()
 
     def next_response(self, replies, task):
         return replies.pop(0)
@@ -172,6 +175,15 @@ class Client:
             raise Invalid("服务未成功交付：状态 " + row["status"])
         self.collect(request_id, row, sample["expected"], capture)
         return {"request_id": request_id}
+
+
+def book():
+    out, made = io.BytesIO(), Workbook()
+    made.active.title = "Slips"
+    made.active.append(["Name"])
+    made.active.append(["A"])
+    made.save(out)
+    return out.getvalue()
 
 
 def picture(kind="PNG"):
@@ -222,14 +234,19 @@ class Scenarios(unittest.TestCase):
         self.assertEqual({r["status"] for r in rows.values()}, {"passed"}, rows)
         before = rows["cancel_before_write"]
         self.assertEqual([r["role"] for r in before["requests"]], ["cancelled", "next"])
-        self.assertEqual(before["requests"][1]["result"], {"sequence": 1})
+        self.assertEqual(before["requests"][1]["result"]["sequence"], 1)
         self.assertEqual((before["state"]["before"], before["state"]["after"]), ([], []))
         self.assertEqual(before["state"]["after_next"][0]["data"], {"last": 1})
         after = rows["cancel_before_delivery"]
         self.assertEqual(after["state"]["after"][0]["data"], {"last": 1})
-        self.assertEqual(after["requests"][1]["result"], {"sequence": 2})
+        self.assertEqual(after["requests"][1]["result"]["sequence"], 2)
+        for row in (before, after):
+            (taken,) = [c for c in row["checks"] if c["check"] == "下一件的正式文件已由申请人下载并回读"]
+            file = taken["observed"]["a.xlsx"]
+            self.assertEqual((file["fields"], file["rows"]), (["report"], {"Slips": 2}))
+            self.assertEqual(len(file["sha256"]), 64)
         self.assertTrue(any(c["check"] == "未交付的文件不能下载" for c in after["checks"]))
-        self.assertEqual(rows["repeat"]["requests"][1]["result"], {"sequence": 2})
+        self.assertEqual(rows["repeat"]["requests"][1]["result"]["sequence"], 2)
         self.assertEqual(rows["recognition_unavailable"]["requests"][0]["error"]["code"], "dependency_unavailable")
         self.assertEqual(rows["file_not_stored"]["requests"][0]["error"]["code"], "storage")
         self.assertIn("仅支持 PNG", rows["unaccepted_type"]["requests"][0]["error"]["message"])
@@ -271,6 +288,7 @@ class Scenarios(unittest.TestCase):
             "takes_any_upload": {"disguised_upload"},
             "takes_damaged": {"damaged_upload"},
             "undoes": {"cancel_before_delivery"},
+            "loses_files": {"cancel_before_write", "cancel_before_delivery"},
         }.items():
             with self.subTest(broken):
                 failed = self.failed(self.run_on(broken=(broken,)))
@@ -294,7 +312,7 @@ class Scenarios(unittest.TestCase):
         self.assertEqual((row["status"], damaged["name"]), ("passed", "a.png"))
         self.assertEqual(damaged["cut_from"], {"sha256": hashlib.sha256(whole).hexdigest(), "size": len(whole)})
         self.assertLess(damaged["size"], len(whole))
-        self.assertEqual(row["requests"][0]["result"], {"sequence": 1}, "the number was not used up")
+        self.assertEqual(row["requests"][0]["result"]["sequence"], 1, "the number was not used up")
         for kind in ("PNG", "JPEG"):
             whole = picture(kind)
             part = service_scenarios.cut(whole)
