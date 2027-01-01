@@ -5,7 +5,9 @@ import json
 import sys
 import unittest
 from copy import deepcopy
+from contextlib import contextmanager
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
@@ -124,6 +126,20 @@ class TrialPort:
         return self.rows[identity[0]][0][identity[1]]
 
 
+    @contextmanager
+    def connected(self):
+        with (
+            patch.dict(sys.modules, {"service_scenarios": service_scenarios}),
+            patch.object(service_scenarios, "run_scenarios", return_value=[]),
+            patch.object(service_trial.ServiceClient, "upload_bytes",
+                         lambda c, *args: self.upload(c, *args)),
+            patch.object(service_trial.ServiceClient, "call", lambda c, *args, **kw: self.call(c, *args, **kw)),
+            patch.object(service_trial.ServiceClient, "request", lambda c, path: self.download(c, path)),
+            patch.object(service_trial, "verify_signed", read_synthetic_cells),
+        ):
+            yield
+
+
 def read_synthetic_cells(data, _name, signed, *, reveal=True):
     sheets = json.loads(data)["sheets"]
     if json.dumps(sheets, sort_keys=True) != json.dumps(signed["sheets"], sort_keys=True):
@@ -132,7 +148,7 @@ def read_synthetic_cells(data, _name, signed, *, reveal=True):
 
 
 class SignedWorkbookTrial(unittest.TestCase):
-    def run_trial(self, service, first, cases, builder):
+    def run_trial(self, service, first, cases, builder, capture=None):
         manifest = {
             "id": "synthetic", "version": "1.0.0", "requires": {}, "services": [service],
             "businesses": [{"id": "inspection", "services": [
@@ -144,20 +160,128 @@ class SignedWorkbookTrial(unittest.TestCase):
             "business_id": "inspection", "first": first, "cases": cases,
         }
         port = TrialPort(service, builder)
-        with (
-            patch.dict(sys.modules, {"service_scenarios": service_scenarios}),
-            patch.object(service_scenarios, "run_scenarios", return_value=[]),
-            patch.object(service_trial.ServiceClient, "upload_bytes",
-                         lambda c, *args: port.upload(c, *args)),
-            patch.object(service_trial.ServiceClient, "call", lambda c, *args, **kw: port.call(c, *args, **kw)),
-            patch.object(service_trial.ServiceClient, "request", lambda c, path: port.download(c, path)),
-            patch.object(service_trial, "verify_signed", read_synthetic_cells),
-        ):
+        with port.connected():
             try:
-                report = service_trial.run_services(port.admin, manifest, plan, port.candidate, 1, None)
+                report = service_trial.run_services(port.admin, manifest, plan, port.candidate, 1, capture)
             except Invalid as error:
                 return port, None, error.details
         return port, report["trial"]["cases"], None
+
+    def test_dynamic_attached_trial_carries_downloaded_proof_into_a_new_sdk_request(self):
+        raw = b"valve-4,7"
+        attachment = original("calibration-data", raw)
+        service = {"id": "synthetic.calibration", "version": 2, "min_files": 1, "max_files": 1}
+        panes = {"sheets": [{"name": "Calibration", "columns": ["Unit", "Reading"],
+                             "rows": [["valve-4", 7]]}]}
+        plan = {"input": {"unit": "valve-4"}, "files": [attachment], "expected": {"count": 1}}
+        selected = {"kind": "positive", **plan,
+                    "expected": {**plan["expected"], "report": {"$workbook": panes}}}
+        comparison = deepcopy(selected)
+        first = {**plan, "workbook_sources": {"report": {
+            "kind": "trial", "case_index": 1, "service": service["id"], "version": service["version"],
+        }}}
+        number_format = "0.0"
+
+        def handler(inputs, files):
+            self.assertEqual(files, [raw])
+            unit, value = files[0].decode().split(",")
+            self.assertEqual(inputs, {"unit": unit})
+            book = deepcopy(panes)
+            book["sheets"][0]["rows"] = [[unit, int(value)]]
+            data = output_bytes(book, number_format)
+            return {"calibration-report": data}, {"report": "calibration-report", "count": 1}
+
+        with TemporaryDirectory() as tmp:
+            capture = Path(tmp)
+            port, records, error = self.run_trial(service, first, [comparison, selected], handler, capture)
+            self.assertIsNone(error, "a dynamic declaration needs no download receipt before the SDK trial")
+            control, proof = records
+            self.assertFalse(control.get("first_files"), "the other public case is not the signed source")
+            self.assertEqual(control["actual"], selected["expected"])
+            self.assertEqual(proof["actual"], selected["expected"])
+            self.assertEqual(proof["input_sha256"], [sha(raw)])
+            self.assertEqual((proof["service"], proof["version"], proof["digest"], proof["project"]),
+                             (service["id"], service["version"], port.candidate, port.project))
+            self.assertIn("service.file", proof["operations"])
+            product = proof["workbook_products"]["report"]
+            downloaded = (capture / product["sha256"]).read_bytes()
+            observed = sha(downloaded)
+            self.assertEqual(proof["first_files"], {"report": observed})
+            self.assertNotEqual(control["request_id"], proof["request_id"])
+            control_file = port.rows[control["request_id"]][1]["result"]["report"]
+            self.assertEqual(port.downloads, [
+                (control["request_id"], control_file, "1"),
+                (proof["request_id"], product["file_id"], "1"),
+            ])
+            self.assertEqual(product["revision"], 1)
+            self.assertNotEqual(observed, sha(raw))
+
+            # Use the observed digest in a distinct, subsequent SDK request.
+            # The separate Host contract checks trace where H2 and formal first use consume it.
+            scope = {"project_id": port.project, "service": service["id"], "version": service["version"]}
+            followup = {**comparison, "expected": {"count": 1, "report": {"$sha256": observed}}}
+            with port.connected():
+                client = service_trial.ServiceClient(port.admin, port.candidate, scope)
+                accepted = client.exercise(port.admin, followup, None)
+                self.assertNotEqual(accepted["request_id"], proof["request_id"])
+                self.assertEqual(accepted["actual"]["report"]["sha256"], observed)
+                self.assertEqual(port.downloads[-1], (accepted["request_id"], product["file_id"], "1"))
+                number_format = "0.00"
+                self.assertEqual(read_synthetic_cells(output_bytes(panes, number_format), "report.xlsx", panes), 4)
+                with self.assertRaisesRegex(Invalid, "report"):
+                    client.exercise(port.admin, followup, None)
+
+        changed_first = {**first, "files": [original("calibration-data", b"valve-4,8")]}
+        refused, _, error = self.run_trial(service, changed_first, [comparison, selected], handler)
+        self.assertIn("重新绑定", error["message"])
+        self.assertIn("report", error["location"])
+        self.assertEqual(refused.requests, {})
+
+    def test_dynamic_source_rejects_conflicting_or_unrelated_declarations(self):
+        service = {"id": "synthetic.stock", "version": 3, "min_files": 2, "max_files": 2,
+                   "modes": ["none", "interactive"]}
+        files = [original("shelf-map", b"B7,7"), original("stock-ledger", b"B7,1")]
+        first = {
+            "input": {"bin": "B7"}, "files": files, "expected": {"count": 7},
+            "workbook_sources": {"report": {
+                "kind": "trial", "case_index": 0, "service": service["id"], "version": service["version"],
+            }},
+        }
+        book = {"$workbook": {"sheets": [
+            {"name": "Stock", "columns": ["Count"], "rows": [[7]]},
+        ]}}
+        positive = {"kind": "positive", "input": first["input"], "files": files,
+                    "expected": {"count": 7, "report": book}}
+        plan = {"service": service["id"], "version": service["version"],
+                "first": first, "cases": [positive]}
+        service_trial.validate_workbook_sources(plan, service)
+
+        source = first["workbook_sources"]["report"]
+        variants = {
+            "missing case position": ({"workbook_sources": {"report": {
+                k: v for k, v in source.items() if k != "case_index"
+            }}}, {}),
+            "wrong case position type": ({"workbook_sources": {"report": {
+                **source, "case_index": True,
+            }}}, {}),
+            "wrong service": ({"workbook_sources": {"report": {**source, "service": "other"}}}, {}),
+            "wrong version": ({"workbook_sources": {"report": {**source, "version": 2}}}, {}),
+            "missing original": ({"files": [files[0]]}, {}),
+            "wrong original order": ({}, {"files": list(reversed(files))}),
+            "wrong input": ({}, {"input": {"bin": "B8"}}),
+            "wrong workbook field": ({}, {"expected": {"count": 7, "other_report": book}}),
+            "wrong interaction mode": ({}, {"interaction_mode": "interactive"}),
+            "already signed target field": ({"expected": {
+                "count": 7, "report": {"$sha256": sha(b"previous-workbook")},
+            }}, {}),
+        }
+        for reason, (first_change, case_change) in variants.items():
+            with self.subTest(reason=reason):
+                changed = {**plan, "first": {**first, **first_change},
+                           "cases": [{**positive, **case_change}]}
+                with self.assertRaises(Invalid) as caught:
+                    service_trial.validate_workbook_sources(changed, service)
+                self.assertIn("report", caught.exception.details["location"])
 
     def test_optional_first_with_file_cannot_inherit_a_zero_file_control(self):
         raw = b"device,value\npump-03,7\n"
