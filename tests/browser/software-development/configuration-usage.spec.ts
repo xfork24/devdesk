@@ -397,7 +397,7 @@ test("Spec 检查项默认折叠，编辑与删除保持对应行", async ({ pag
 
 test("工具参数和子流程集合的 Delivery 引用可以双向定位", async ({ page }) => {
   await page.goto(
-    "/?tab=workflows&config_tab=delivery_type&config_object=software-development.delivery-test-design%3A3",
+    `/?tab=workflows&config_tab=delivery_type&config_object=${encodeURIComponent(shipped("software-development.delivery-test-design"))}`,
   );
   const usage = page.getByLabel("被引用情况", { exact: true });
   await usage
@@ -425,7 +425,7 @@ test("工具参数和子流程集合的 Delivery 引用可以双向定位", asyn
     "Test Design",
   );
   await page.goto(
-    "/?tab=workflows&config_tab=delivery_type&config_object=software-development.delivery-task-creation-report%3A3",
+    `/?tab=workflows&config_tab=delivery_type&config_object=${encodeURIComponent(shipped("software-development.delivery-task-creation-report"))}`,
   );
   await usage
     .locator(":scope > ul > li")

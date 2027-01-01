@@ -228,8 +228,10 @@ test("Standard 决定入口，项目覆盖保存来源与差异并在重载后�
     project_id: project.id,
     limit: 100,
   });
-  expect(sandbox.records).toHaveLength(1);
-  expect(sandbox.records[0].name).toBe("Docker Sandbox");
+  expect(sandbox.records.map((row: any) => row.name).sort()).toEqual([
+    "Docker Sandbox",
+    "Docker Sandbox with Rust",
+  ]);
 
   await expect(panel.getByLabel("编排 Agent", { exact: true })).toBeVisible();
   const orchestration = panel.locator(".project-orchestration-fields select");

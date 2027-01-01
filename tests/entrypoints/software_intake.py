@@ -220,7 +220,13 @@ def exercise(client, archive):
     }
     receipt = client.call("workflow.segment.dispatch", **grant)
     assert receipt == client.call("workflow.segment.dispatch", **grant)
-    assert receipt["phases"] == ["phase_delivery"] and receipt["operation_count"] == 7
+    members = [
+        step["key"]
+        for step in runtime["plan"]["document"]["steps"]
+        if step.get("stage") == "phase_delivery"
+    ]
+    assert receipt["phases"] == ["phase_delivery"], receipt
+    assert members and receipt["operation_count"] == len(members), (receipt, members)
     inbound = delegated_feature(client, scope, defaults, saved)
     return {
         "workflow": defaults["workflow_ref"],
