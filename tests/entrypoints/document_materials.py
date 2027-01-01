@@ -141,6 +141,14 @@ class Receiving(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(Invalid):
                 call("sheet_write", sheets=[{**spec, **change}])
 
+    def test_long_corrections_are_written_whole_and_repeated_short(self):
+        # 33 corrected cells of the longest text a cell may hold: the echo alone was over 4 MiB.
+        long = "\U00020000" * 32_767
+        result = call("sheet_write", sheets=[{"name": "S", "columns": ["A"], "rows": [[long]] * 33}])
+        self.assertIn("共 32767 字", result["changes"][1]["after"]["value"])
+        book = load_workbook(io.BytesIO(base64.b64decode(result["output_base64"])))
+        self.assertEqual({book["S"].cell(n, 1).value for n in range(2, 35)}, {long})
+
     def test_sheet(self):
         book = Workbook()
         sheet = book.active

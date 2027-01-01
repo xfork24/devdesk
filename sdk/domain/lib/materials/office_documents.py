@@ -28,6 +28,7 @@ W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 A = "http://schemas.openxmlformats.org/drawingml/2006/main"
 MAIN = "word/document.xml"
+ECHO = 200
 
 
 def text(value):
@@ -419,12 +420,21 @@ def write_sheets(book, opts):
         "sheets": checked.sheetnames,
         "written": len(changes),
         "changes": [
-            {"sheet": n, "address": a, "before": old, "after": new}
+            {"sheet": n, "address": a, "before": echoed(old), "after": echoed(new)}
             for n, a, old, new, _ in changes[:100]
         ],
         "partial": len(changes) > 100,
         "recalculated": False,
     }, out
+
+
+def echoed(cell):
+    """A written value as the receipt repeats it. The file holds the whole text, which was read
+    back above; repeating a hundred long ones would make the receipt too large to return."""
+    value = cell["value"] if cell else None
+    if isinstance(value, str) and len(value) > ECHO:
+        return {**cell, "value": f"{value[:ECHO]}…（共 {len(value)} 字）"}
+    return cell
 
 
 def office_job(operation, materials, opts):
