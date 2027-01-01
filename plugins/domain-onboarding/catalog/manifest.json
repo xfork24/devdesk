@@ -2367,6 +2367,9 @@
       "standard/standard-v33.json",
       "standard/standard-v34.json",
       "standard/standard-v35.json"
+    ],
+    "tool": [
+      "tool/tool.trial-acceptance-v1.json"
     ]
   },
   "defaults": "defaults.json",

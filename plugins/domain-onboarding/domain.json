@@ -133,7 +133,7 @@
   },
   "entity_types": "configurations/entity-types/model.json",
   "runtime": {
-    "entry": "runtime/worker.mjs",
+    "entry": "runtime/trial-acceptance.mjs",
     "handlers": {
       "domain-onboarding.intake": {
         "input_schema": {
@@ -206,7 +206,8 @@
           ]
         },
         "entry": "services/model-review/handler.mjs"
-      }
+      },
+      "domain-onboarding.trial-acceptance": {}
     }
   },
   "workbench": {
