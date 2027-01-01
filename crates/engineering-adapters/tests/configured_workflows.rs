@@ -6722,7 +6722,7 @@ fn preflight_project(
                 command_id: id(),
                 target: Some(owner.clone()),
                 expected_revision: Some(1),
-                payload: json!({"workflow_ref":"software-development.project-test-preflight:4",
+                payload: json!({"workflow_ref":"software-development.project-test-preflight:5",
                     "orchestration":{"mode":"rust"}, "role_agent_bindings":{},
                     "inputs":{"test_configuration":configuration}}),
             },

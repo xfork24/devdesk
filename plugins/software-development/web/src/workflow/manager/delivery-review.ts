@@ -115,7 +115,7 @@ export function deliveryReview(
 }
 
 export const preflightWorkflow =
-  "software-development.project-test-preflight:4";
+  "software-development.project-test-preflight:5";
 
 export function preflightReview(
   view: Row,

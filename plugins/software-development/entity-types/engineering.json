@@ -29,6 +29,10 @@
         "input": "repository",
         "outputs": {}
       },
+      "software-development.project-test-preflight:5": {
+        "input": "repository",
+        "outputs": {}
+      },
       "software-development.repository-preflight:2": {
         "input": "repository",
         "outputs": {
@@ -504,6 +508,10 @@
       "software-development.workflow-feature-development:37": {
         "input": "feature",
         "outputs": {}
+      },
+      "software-development.workflow-feature-development:38": {
+        "input": "feature",
+        "outputs": {}
       }
     }
   },
@@ -666,6 +674,10 @@
         "outputs": {}
       },
       "software-development.workflow-task-development:30": {
+        "input": "item",
+        "outputs": {}
+      },
+      "software-development.workflow-task-development:31": {
         "input": "item",
         "outputs": {}
       }
