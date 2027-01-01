@@ -5,6 +5,7 @@ use crate::{
         CANDIDATE_REFUSED, CANDIDATE_UNDECIDED, DELIVERY_PARENT_REF_NOT_APPLIED, DeliveryAction,
         PROJECTION_PREFLIGHT_NOT_APPLIED, PROJECTION_REF_NOT_APPLIED,
     },
+    remote_ci::RemoteCiCandidate,
     repository::awaited_workspace,
     runtime_support::*,
     testing::regression::RegressionBinding,
@@ -68,7 +69,8 @@ pub(crate) enum EngineeringPlatformAction {
     RemoteChecks {
         #[serde(flatten)]
         request: ports::RemoteChecksRequest,
-        candidate: String,
+        #[serde(flatten)]
+        candidate: RemoteCiCandidate,
     },
     Repository {
         request: RepositoryRequest,
@@ -530,13 +532,18 @@ impl Eng<'_> {
                         self.git()
                             .has_path(&context, revision, ".github/workflows")?;
                 }
+                let candidate = RemoteCiCandidate {
+                    candidate: published.revision,
+                    candidate_tree: published.tree,
+                    commit_tree: self.git().commit_tree(&context, &commit)?,
+                };
                 EngineeringPlatformAction::RemoteChecks {
                     request: ports::RemoteChecksRequest {
                         repository: published.pull_request.repository,
                         commit,
                         has_workflows,
                     },
-                    candidate: published.revision,
+                    candidate,
                 }
                 .into_platform_action(handler)?
             }
@@ -880,10 +887,7 @@ impl Eng<'_> {
                         .ok_or_else(|| err("unsupported", "宿主未配置 GitHub 适配器"))?
                         .remote_checks(&effect.definition_id, request)
                         .map(|receipt| {
-                            receipt.map(|mut receipt| {
-                                receipt["candidate_revision"] = json!(candidate);
-                                receipt
-                            })
+                            receipt.map(|receipt| candidate.receipt(&request.commit, receipt))
                         })
                 } else {
                     Err(err("cancelled", "流程已停止，不再等待远端 CI"))
@@ -1208,7 +1212,7 @@ impl Eng<'_> {
             require(
                 receipt["commit"] == request.commit
                     && receipt["repository"] == request.repository
-                    && receipt["candidate_revision"] == *candidate,
+                    && candidate.accepts(receipt),
                 "远端 CI 回执不属于冻结的候选提交",
             )?;
         }

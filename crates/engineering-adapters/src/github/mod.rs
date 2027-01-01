@@ -16,7 +16,7 @@ pub type RepositoryPolicy = GitHubRepositoryPolicy;
 #[derive(Default)]
 pub struct GitHubPullRequests {
     vault: Option<credentials::CredentialVault>,
-    root: Option<std::path::PathBuf>,
+    pub(crate) root: Option<std::path::PathBuf>,
     credential_update: Mutex<()>,
     checked_auth: Mutex<Option<auth::CheckedAuth>>,
     repository_updates: Mutex<()>,

@@ -363,7 +363,14 @@ impl PlatformCall {
                 && effect.data["request_digest"] == configuration_hash(&self.request),
             "平台结果不能替换原调用或原始请求",
         )?;
-        if self.guard != expected {
+        // A wait that was stopped changed nothing outside and has nothing left to check. It ends
+        // as cancelled, whatever moved meanwhile and whatever it might have read.
+        let stopped = only_waits(&plan.action)
+            && (self.row.data["cancel_requested"] == true
+                || matches!(result, Err(error) if error.code == "cancelled"));
+        let cancelled = Err(err("cancelled", "流程已停止，不再等待外部结果"));
+        let result = if stopped { &cancelled } else { result };
+        if !stopped && self.guard != expected {
             return self.rejected(
                 engine,
                 effect,
@@ -483,7 +490,9 @@ impl PlatformCall {
         // A proven rejected external attempt changes only its own call/fence.
         // The target moving is the expected cause of rejection, not a reason
         // to hide that negative observation behind a stale-head conflict.
-        let basis = if not_applied {
+        let basis = if stopped {
+            ReadSet::new(vec![])?
+        } else if not_applied {
             ReadSet::new(
                 plan.basis
                     .versions()

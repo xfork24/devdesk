@@ -17,6 +17,8 @@ mod platform_publish;
 #[path = "extension/ports.rs"]
 pub mod ports;
 mod prompt_contribution;
+#[path = "platform/remote_ci.rs"]
+mod remote_ci;
 pub mod repository;
 #[path = "repository/repository_ledger.rs"]
 mod repository_ledger;

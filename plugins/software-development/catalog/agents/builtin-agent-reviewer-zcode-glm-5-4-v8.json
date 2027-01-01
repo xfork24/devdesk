@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-reviewer-zcode-glm-5-4",
+  "revision": 8,
+  "name": "Independent Reviewer · ZCode · GLM 5.4",
+  "scope": "global",
+  "capability_ref": "software-development.capability-reviewer-zcode-glm-5-4:8",
+  "role_ref": "software-development.role-reviewer:2",
+  "data": {}
+}
