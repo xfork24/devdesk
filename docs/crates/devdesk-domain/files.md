@@ -27,6 +27,7 @@
 | [src/configuration/template_catalog.rs](../../../crates/domain/src/configuration/template_catalog.rs) | Directory membership is independent of immutable configuration and execution history. |
 | [src/delivery/artifact.rs](../../../crates/domain/src/delivery/artifact.rs) | Exact identity and immutable bytes for a prepared local file seal. |
 | [src/delivery/deliverable.rs](../../../crates/domain/src/delivery/deliverable.rs) | Reusable deliverable types and exact producer/consumer declarations. |
+| [src/delivery/row_coverage.rs](../../../crates/domain/src/delivery/row_coverage.rs) | `declares`、`RowCoverage`、`RowSource` |
 | [src/delivery/spec_checks.rs](../../../crates/domain/src/delivery/spec_checks.rs) | Bounded structural checks and evidence locations. No environment or execution claims. |
 | [src/error/mod.rs](../../../crates/domain/src/error/mod.rs) | Domain errors and retry disposition shared by all execution layers. |
 | [src/execution/execution.rs](../../../crates/domain/src/execution/execution.rs) | Versioned runtime definitions and concrete execution instances. |

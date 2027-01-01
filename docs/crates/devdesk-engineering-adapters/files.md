@@ -42,7 +42,9 @@
 | [tests/support/git_daemon.rs](../../../crates/engineering-adapters/tests/support/git_daemon.rs) | A loopback Git server for tests that need a `git://` remote; it stops when dropped. |
 | [tests/support/manual_retry.rs](../../../crates/engineering-adapters/tests/support/manual_retry.rs) | Isolated Host recovery tests. No provider or running project is used. |
 | [tests/support/remote_checks.rs](../../../crates/engineering-adapters/tests/support/remote_checks.rs) | The step that reads remote CI waits for it, says what it waits for, and continues by itself. |
+| [tests/support/review_matrix.rs](../../../crates/engineering-adapters/tests/support/review_matrix.rs) | The table a review and a test design share: one row for every acceptance item, one cell for every kind of input. The self-check and the submission refuse the same gaps. |
 | [tests/support/revision_exports.rs](../../../crates/engineering-adapters/tests/support/revision_exports.rs) | D03/D04/D12. No remote access, private disposable project, exact local Git objects. |
+| [tests/support/rework_from_review.rs](../../../crates/engineering-adapters/tests/support/rework_from_review.rs) | What a rejected code review sends back, on a real Git worktree: only the implementation, or the tests first. Each version is judged by what its source actually contains. |
 | [tests/support/staged_publication_contention.rs](../../../crates/engineering-adapters/tests/support/staged_publication_contention.rs) | Resume a real staged engineering action; only the remote Git port is substituted. |
 | [tests/support/workspace_waits.rs](../../../crates/engineering-adapters/tests/support/workspace_waits.rs) | A step waits for a working copy only while the platform is still making it. |
 
