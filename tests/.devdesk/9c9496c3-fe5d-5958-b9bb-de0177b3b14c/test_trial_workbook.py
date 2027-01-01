@@ -6,10 +6,12 @@ import sys
 import unittest
 from copy import deepcopy
 from contextlib import contextmanager
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType, SimpleNamespace
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
 
@@ -148,6 +150,107 @@ def read_synthetic_cells(data, _name, signed, *, reveal=True):
 
 
 class SignedWorkbookTrial(unittest.TestCase):
+    def two_workbook_downloads(self, fault=None):
+        service = {"id": "synthetic.dispatch", "version": 1, "min_files": 1, "max_files": 1}
+        attachment = original("dispatch-data", b"dock,7")
+        cells = {"sheets": [{"name": "Dispatch", "columns": ["Count"], "rows": [[7]]}]}
+        intended = output_bytes(cells, "0.0")
+        alternate = output_bytes(cells, "0.00")
+        planned = {"input": {"dock": 2}, "files": [attachment]}
+        case = {"kind": "positive", **planned, "expected": {
+            "z_manifest": {"$workbook": cells}, "a_summary": {"$workbook": cells},
+        }}
+        first = {**planned, "expected": {
+            field: {"$sha256": sha(intended)} for field in case["expected"]
+        }, "workbook_sources": {
+            field: {"kind": "generated"} for field in case["expected"]
+        }}
+
+        def handler(inputs, files):
+            self.assertEqual(inputs, planned["input"])
+            self.assertEqual(files, [b"dock,7"])
+            return (
+                {"manifest": intended, "summary": alternate if fault else intended},
+                {"z_manifest": "manifest", "a_summary": "summary"},
+            )
+
+        port = TrialPort(service, handler)
+        scope = {"project_id": port.project, "service": service["id"], "version": service["version"]}
+        client = service_trial.ServiceClient(port.admin, port.candidate, scope)
+        real_request = service_trial.ServiceClient.request
+        decoded = []
+
+        def open_download(request, timeout):
+            self.assertEqual(urlsplit(request.full_url).path, "/service/file")
+            data = port.download(client, request.full_url)
+            if port.downloads[-1][1] == "manifest":
+                if fault == "transport":
+                    raise HTTPError(request.full_url, 503, "Synthetic download unavailable", {}, None)
+                if fault == "bytes":
+                    data = data.replace(b"0.0", b"0.1")
+            return BytesIO(data)
+
+        def verify(data, *args, **kwargs):
+            decoded.append(data)
+            return read_synthetic_cells(data, *args, **kwargs)
+
+        with port.connected():
+            with (
+                patch.object(service_trial.ServiceClient, "request", real_request),
+                patch.object(client, "opener", SimpleNamespace(open=open_download)),
+                patch.object(service_trial, "verify_signed", verify),
+            ):
+                if fault is None:
+                    result = client.exercise(port.admin, case, None, first)
+                    self.assertEqual(result["actual"], case["expected"])
+                else:
+                    with self.assertRaises(Invalid) as refused:
+                        client.exercise(port.admin, case, None, first)
+                    details = refused.exception.details
+                    self.assertEqual([file for _, file, _ in port.downloads], ["manifest", "summary"])
+                    self.assertEqual(decoded, [alternate], "the summary must still be checked cell by cell")
+                    self.assertEqual(details["location"], "z_manifest")
+                    self.assertRegex(details["message"], r"(?s)z_manifest.*a_summary.*摘要")
+                    self.assertRegex(details["message"].split("a_summary")[0], "下载|取件")
+        self.assertEqual(port.downloads, [("request-1", "manifest", "1"), ("request-1", "summary", "1")])
+
+    def test_two_workbooks_with_valid_downloads_are_accepted(self):
+        self.two_workbook_downloads()
+
+    def test_download_error_does_not_hide_the_next_workbook_digest_mismatch(self):
+        self.two_workbook_downloads("transport")
+
+    def test_corrupt_download_does_not_hide_the_next_workbook_digest_mismatch(self):
+        self.two_workbook_downloads("bytes")
+
+    def test_attached_workbook_accepts_unasked_confirmation_but_rejects_unused_correction(self):
+        service = {"id": "synthetic.dispatch", "version": 1, "min_files": 1,
+                   "max_files": 1, "modes": ["interactive"]}
+        data = b"dock,7"
+        cells = {"sheets": [{"name": "Dispatch", "columns": ["Count"], "rows": [[7]]}]}
+        confirmation = {"role": "requester", "action": "confirm", "answer": {"values": {}}}
+        correction = {**confirmation, "answer": {"values": {"0:count": 8}}}
+        case = {"kind": "positive", "input": {"dock": 2},
+                "files": [original("dispatch-data", data)],
+                "expected": {"report": {"$workbook": cells}}, "responses": [confirmation]}
+
+        def handler(inputs, files):
+            self.assertEqual(inputs, case["input"])
+            self.assertEqual(files, [data])
+            return {"dispatch-file": output_bytes(cells, "0.0")}, {"report": "dispatch-file"}
+
+        port, records, error = self.run_trial(service, None, [case], handler)
+        self.assertIsNone(error)
+        self.assertEqual(records[0]["unasked"], 1)
+        self.assertEqual(records[0]["actual"], case["expected"])
+        self.assertEqual(port.downloads, [(records[0]["request_id"], "dispatch-file", "1")])
+
+        changed = {**case, "responses": [confirmation, correction]}
+        port, records, error = self.run_trial(service, None, [changed], handler)
+        self.assertIsNone(records)
+        self.assertIn("更正没有用到", error["message"])
+        self.assertEqual(port.downloads, [])
+
     def run_trial(self, service, first, cases, builder, capture=None):
         manifest = {
             "id": "synthetic", "version": "1.0.0", "requires": {}, "services": [service],
