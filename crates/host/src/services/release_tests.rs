@@ -1,5 +1,38 @@
 use super::*;
 
+/// Submit through the workbench ledger. Only the worker's file effect is
+/// represented by an already sealed file in this synthetic transport fixture.
+pub(crate) fn complete_workbench_workbook(
+    workspace: &Workspace,
+    archive: &MaterialRef,
+    input: &MaterialRef,
+    output: &MaterialRef,
+) -> Result<Value> {
+    let params = json!({"project_id":input.project_id,"service":"demo.record","version":1,
+        "request_key":uid(),"input":{"name":"trial"},"files":[input]});
+    let contract = json!({"id":"demo.record","version":1,"handler":"stock",
+        "modes":["none"],"min_files":1,"max_files":1,
+        "input_schema":{"type":"object"},"output_schema":{"type":"object"}});
+    Ledger::open(workspace)?.write(|tx| {
+        let access = Access::authorize(tx, &Credential::Local("tester".into(), true), &params)?;
+        let receipt =
+            requests::submit(tx, workspace, &access, &params, &archive.sha256, &contract)?;
+        let mut row = tx.load(text(&receipt, "request_id")?)?;
+        row["files"]
+            .as_array_mut()
+            .unwrap()
+            .push(requests::file(json!(output), "intermediate")?);
+        runner::finish(
+            tx,
+            &mut row,
+            &json!({"kind":"complete","files":[output.material_id],
+            "result":{"detail":output.material_id}}),
+        )?;
+        tx.save(&mut row, "request.completed", json!({}))?;
+        Ok(receipt["request_id"].clone())
+    })
+}
+
 fn fixture() -> Value {
     json!({"release_id":"release","installed_digest":"candidate","epoch":3,"opened_at":now(),"project":"pilot",
     "candidate":{"domain":"demo","plan":{"kind":"service","service":"demo.record","version":1,
@@ -38,12 +71,22 @@ fn managed_service_rejects_ambiguous_scope_and_unsettled_work() -> Result<()> {
 
 #[test]
 fn managed_service_pilot_tracks_the_exact_download_and_public_listing() -> Result<()> {
-    check_pilot_delivery(false)
+    check_pilot_delivery(None)
 }
 
 #[test]
 fn managed_service_pilot_checks_the_reviewed_dynamic_file() -> Result<()> {
-    check_pilot_delivery(true)
+    check_pilot_delivery(Some(WorkbookSource::Trial))
+}
+
+#[test]
+fn managed_service_pilot_checks_the_signed_generated_file_after_h2() -> Result<()> {
+    check_pilot_delivery(Some(WorkbookSource::Generated))
+}
+
+enum WorkbookSource {
+    Trial,
+    Generated,
 }
 
 #[test]
@@ -200,7 +243,7 @@ fn a_pilot_nobody_can_be_is_refused_before_h1() {
     assert!(outside(json!({"source":"other","organization":"org","subject":"x"})).is_some());
 }
 
-fn check_pilot_delivery(use_trial: bool) -> Result<()> {
+fn check_pilot_delivery(source: Option<WorkbookSource>) -> Result<()> {
     let dir = tempfile::tempdir().unwrap();
     let workspace = Workspace::open_with_adapters(dir.path(), crate::test_runtime::adapters())?;
     let mut job = fixture();
@@ -209,17 +252,26 @@ fn check_pilot_delivery(use_trial: bool) -> Result<()> {
     grant["scope"] = json!(key);
     grant["role"] = json!("requester");
     grant["expires_at"] = json!(now() + 300_000);
-    let dynamic_workbook = use_trial
-        .then(|| {
-            crate::domains::release::lifecycle::synthetic_trial_binding(
-                job["candidate"]["plan"].clone(),
-            )
+    let workbook = source
+        .as_ref()
+        .map(|source| {
+            use crate::domains::release::lifecycle::{
+                synthetic_generated_binding, synthetic_trial_binding,
+            };
+            let plan = job["candidate"]["plan"].clone();
+            match source {
+                WorkbookSource::Trial => synthetic_trial_binding(plan),
+                WorkbookSource::Generated => synthetic_generated_binding(plan),
+            }
         })
         .transpose()?;
-    let digest = dynamic_workbook
+    let digest = workbook
         .as_ref()
-        .map_or("content", |(_, trial)| {
-            trial["first_files"]["detail"].as_str().unwrap()
+        .map_or("content", |(plan, trial)| {
+            plan["first"]["expected"]["detail"]["$sha256"]
+                .as_str()
+                .or_else(|| trial["first_files"]["detail"].as_str())
+                .unwrap()
         })
         .to_owned();
     let file = json!({"file_id":"file","kind":"final","reference":{"sha256":digest,"revision":1}});
@@ -227,7 +279,7 @@ fn check_pilot_delivery(use_trial: bool) -> Result<()> {
         "digest":"candidate","owner":channel["owner"],"organization":"org","source":"client",
         "service":"demo.record","version":1,"input":{"name":"trial"},"result":{"name":"trial","detail":"file"},
         "files":[file],"status":"completed","created_at":now()});
-    if let Some((plan, _)) = &dynamic_workbook {
+    if let Some((plan, _)) = &workbook {
         job["candidate"]["plan"]["first"]["files"] = plan["first"]["files"].clone();
         job["candidate"]["plan"]["first"]["expected"]["detail"]["$sha256"] = json!(digest);
         request["files"].as_array_mut().unwrap().push(
@@ -282,7 +334,7 @@ fn check_pilot_delivery(use_trial: bool) -> Result<()> {
     assert!(first(&workspace, &dynamic)?.is_none());
     dynamic["candidate"]["trial"] =
         json!({"archive_sha256":"candidate","first_files":{"detail":"content"}});
-    if let Some((plan, trial)) = dynamic_workbook {
+    if let Some((plan, trial)) = workbook {
         dynamic["candidate"]["plan"] = plan;
         dynamic["candidate"]["trial"] = trial;
     }
@@ -302,12 +354,26 @@ fn check_pilot_delivery(use_trial: bool) -> Result<()> {
         ("/candidate/trial/first_files", json!({"name":"content"})),
     ] {
         let mut changed = dynamic.clone();
-        *changed.pointer_mut(pointer).unwrap() = bad;
-        assert!(first(&workspace, &changed).is_err(), "{pointer}");
+        if let Some(slot) = changed.pointer_mut(pointer) {
+            *slot = bad;
+            assert!(first(&workspace, &changed).is_err(), "{pointer}");
+        }
     }
     assert!(db.read().get("published", &key)?.is_none());
-    if use_trial {
+    if source.is_some() {
         job = dynamic;
+    }
+    if matches!(source, Some(WorkbookSource::Generated)) {
+        let mut changed = request.clone();
+        changed["files"][0]["reference"]["sha256"] = json!("e".repeat(64));
+        db.write(|tx| tx.replace(&changed))?;
+        assert!(
+            first(&workspace, &job)
+                .unwrap_err()
+                .message
+                .contains("detail")
+        );
+        db.write(|tx| tx.replace(&request))?;
     }
     let evidence = first(&workspace, &job)?.unwrap();
     assert_eq!(evidence["request_id"], "first");

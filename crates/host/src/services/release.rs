@@ -586,6 +586,108 @@ fn answers(expected: &Value, decisions: &Value) -> Value {
     answered.chain(skipped).collect()
 }
 
+/// Resolve a real workbench completion for pre-sign review. The lint and
+/// signing gates only read this ledger, and cannot submit a test request.
+pub(crate) fn workbook_request(
+    workspace: &Workspace,
+    engine: &devdesk_core::Engine,
+    source: &Value,
+    sample: &Value,
+    mode: &str,
+    field: &str,
+) -> Result<MaterialRef> {
+    let missing = || {
+        err(
+            "invalid_params",
+            "缺少签前试办回执或成品授权，请由已有授权的步骤补取，或交主管核对授权及服务来源",
+        )
+    };
+    let basis = &source["basis"];
+    let witness = &basis["service_trial"];
+    let project = engine.store.project_id().ok_or_else(missing)?;
+    let output = engine
+        .describe_material(&project, text(witness, "output_material_id")?)
+        .map_err(|_| missing())?;
+    let original = engine
+        .material_delivery(&output)?
+        .ok_or_else(missing)?
+        .source;
+    let request_id = text(witness, "request_id")?;
+    let ledger = Ledger::read_existing(workspace)?.ok_or_else(missing)?;
+    let row = ledger.read().load(request_id).map_err(|error| {
+        if error.code == "permission_denied" {
+            missing()
+        } else {
+            error
+        }
+    })?;
+    if row["project_id"] != original.project_id {
+        return Err(missing());
+    }
+    let result = &row["result"][field];
+    let id = result.get("file_id").unwrap_or(result);
+    let file = requests::find(&row, id)
+        .map_err(|_| err("invalid_params", "签前试办缺少目标工作簿，请重新绑定"))?;
+    require(
+        file["kind"] == "final"
+            && file["reference"] == json!(original)
+            && basis["filename"] == output.name
+            && source["sha256"] == output.sha256,
+        "签前试办的目标工作簿、授权文件或字节摘要不符，请核对实际文件",
+    )?;
+    let producer = workspace.project_engine(Some(&original.project_id))?;
+    let uploads = row["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|f| f["kind"] == "input")
+        .map(|f| &f["reference"])
+        .collect::<Vec<_>>();
+    let matching_uploads = sample["files"].as_array().is_some_and(|files| {
+        !files.is_empty()
+            && files.len() == uploads.len()
+            && files.iter().zip(uploads).all(|(expected, actual)| {
+                let pins = || -> Result<_> {
+                    let expected_pin =
+                        engine.describe_material(&project, text(expected, "material_id")?)?;
+                    let actual_pin: MaterialRef =
+                        serde_json::from_value(actual.clone()).map_err(|_| invalid())?;
+                    require(
+                        actual_pin.project_id == original.project_id
+                            && !actual_pin.purpose.starts_with("holdout:")
+                            && !expected_pin.purpose.starts_with("holdout:")
+                            && expected["name"] == actual_pin.name
+                            && expected["name"] == expected_pin.name
+                            && expected["sha256"] == expected_pin.sha256,
+                        "签前试办原件不符",
+                    )?;
+                    Ok(engine
+                        .material_delivery(&expected_pin)?
+                        .zip(producer.material_delivery(&actual_pin)?))
+                };
+                pins().ok().flatten().is_some_and(|(a, b)| a == b)
+            })
+    });
+    let answers = answers(sample, &row["decisions"]);
+    require(
+        row["source"] == LOCAL_SOURCE
+            && row["id"] == row["root_request_id"]
+            && row["pilot_release"].is_null()
+            && row["status"] == "completed"
+            && row["service"] == source["service"]
+            && row["version"] == source["version"]
+            && row["digest"] == basis["generator"]
+            && row["input"] == sample["input"]
+            && row["interaction_mode"] == mode
+            && matching_uploads
+            && answers
+                .as_array()
+                .is_some_and(|rows| rows.iter().all(|r| r["equal_to_signed"] == true)),
+        "签前试办与项目、服务版本、业务输入、附件顺序或作答不符，请重新绑定",
+    )?;
+    Ok(output)
+}
+
 fn verify_first(tx: &Tx<'_>, job: &Value, key: &str, channel: &Value) -> Result<Option<Value>> {
     let release = text(job, "release_id")?;
     let expected = &job["candidate"]["plan"]["first"];
@@ -819,6 +921,9 @@ pub(crate) fn discovered(w: &Workspace, job: &Value) -> Result<Option<Value>> {
         Ok(Some(proof))
     })
 }
+
+#[cfg(test)]
+pub(crate) use tests::complete_workbench_workbook;
 
 #[cfg(test)]
 #[path = "release_tests.rs"]

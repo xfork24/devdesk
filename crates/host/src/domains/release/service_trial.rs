@@ -341,8 +341,7 @@ pub(super) fn bound_workbooks(
     sealed: bool,
 ) -> Result<serde_json::Map<String, Value>> {
     let first = &plan["first"];
-    let mut dynamic = serde_json::Map::new();
-    for (field, source) in first["workbook_sources"].as_object().into_iter().flatten() {
+    let check = |field: &str, source: &Value| -> Result<Option<Value>> {
         let error = |why: &str| Rule::E4.issue(format!("H2 工作簿 {field} {why}"));
         let index = source["case_index"]
             .as_u64()
@@ -356,25 +355,43 @@ pub(super) fn bound_workbooks(
         Rule::E4.require(
             !uploads.is_empty()
                 && super::case_files::same_first(first, sample)
-                && source["service"] == plan["service"] && source["version"] == plan["version"]
-                && row["service"] == source["service"] && row["version"] == source["version"]
-                && row["input"] == first["input"] && row["digest"] == trial["archive_sha256"]
-                && row["project"] == trial["project"] && row["kind"] == "positive"
-                && row["status"] == "completed" && row["passed"] == true
+                && source["service"] == plan["service"]
+                && source["version"] == plan["version"]
+                && row["service"] == source["service"]
+                && row["version"] == source["version"]
+                && row["input"] == first["input"]
+                && row["digest"] == trial["archive_sha256"]
+                && row["project"] == trial["project"]
+                && row["kind"] == "positive"
+                && row["status"] == "completed"
+                && row["passed"] == true
                 && row["request_id"].as_str().is_some_and(|id| !id.is_empty())
                 && row["input_sha256"] == json!(uploads.iter().map(|f| f.2).collect::<Vec<_>>())
-                && row["operations"].as_array().is_some_and(|ops| ops.iter().any(|op| op == "service.file"))
+                && row["operations"]
+                    .as_array()
+                    .is_some_and(|ops| ops.iter().any(|op| op == "service.file"))
                 && sample["expected"][field]["$workbook"].is_object()
                 && row["actual"][field] == sample["expected"][field]
-                && product["kind"] == "final" && product["file_id"].as_str().is_some_and(|id| !id.is_empty())
-                && product["revision"].as_u64().is_some_and(|revision| revision > 0)
+                && product["kind"] == "final"
+                && product["file_id"].as_str().is_some_and(|id| !id.is_empty())
+                && product["revision"]
+                    .as_u64()
+                    .is_some_and(|revision| revision > 0)
                 && sha.as_str().is_some_and(is_digest)
                 && (!sealed || row["products"][field]["sha256"] == *sha)
-                && row["workbooks"].as_array().is_some_and(|workbooks| workbooks.iter().any(|book| {
-                    book["field"] == *field && book["basis"] == "signed" && book["sha256"] == *sha
-                        && book["verified_cells"].as_u64().is_some_and(|count| count > 0)
-                })),
-            format!("工作簿 {field} 缺少相符的 H2 正例、上传原件、逐格核对或下载封存凭据，请重新绑定或补取"),
+                && row["workbooks"].as_array().is_some_and(|workbooks| {
+                    workbooks.iter().any(|book| {
+                        book["field"] == field
+                            && book["basis"] == "signed"
+                            && book["sha256"] == *sha
+                            && book["verified_cells"]
+                                .as_u64()
+                                .is_some_and(|count| count > 0)
+                    })
+                }),
+            format!(
+                "工作簿 {field} 缺少相符的 H2 正例、上传原件、逐格核对或下载封存凭据，请重新绑定或补取"
+            ),
         )?;
         match source["kind"].as_str() {
             Some("generated") => Rule::E4.require(
@@ -387,11 +404,24 @@ pub(super) fn bound_workbooks(
                     first["expected"].get(field).is_none() && row["first_files"][field] == *sha,
                     format!("H2 工作簿 {field} 缺少同字段动态摘要，请补取"),
                 )?;
-                dynamic.insert(field.clone(), sha.clone());
+                return Ok(Some(sha.clone()));
             }
             _ => return Err(err("invalid_params", error("来源类型无效"))),
         }
+        Ok(None)
+    };
+    let mut dynamic = serde_json::Map::new();
+    let mut errors = Vec::new();
+    for (field, source) in first["workbook_sources"].as_object().into_iter().flatten() {
+        match check(field, source) {
+            Ok(Some(sha)) => {
+                dynamic.insert(field.clone(), sha);
+            }
+            Ok(None) => {}
+            Err(error) => errors.push(error.message),
+        }
     }
+    require(errors.is_empty(), errors.join("；"))?;
     Ok(dynamic)
 }
 
@@ -599,6 +629,53 @@ mod tests {
         plan["first"]["expected"]["report"]["$sha256"] = json!("c".repeat(64));
         let error = bound_workbooks(&plan, &trial, true).unwrap_err();
         assert!(error.message.contains("H2") && error.message.contains("report"));
+        Ok(())
+    }
+
+    #[test]
+    fn workbook_h2_reports_both_fields_in_order() -> Result<()> {
+        let sha = "a".repeat(64);
+        let other = "c".repeat(64);
+        let input_sha = "b".repeat(64);
+        let files = json!([{"material_id":"input","name":"stock.csv","sha256":input_sha}]);
+        let book =
+            json!({"$workbook":{"sheets":[{"name":"Stock","columns":["Count"],"rows":[[7]]}]}});
+        let case = json!({"kind":"positive","input":{"bin":"B7"},"files":files,
+            "expected":{"report":book,"summary":book}});
+        let source =
+            json!({"kind":"generated","case_index":0,"service":"synthetic.stock","version":1});
+        let plan = json!({"service":"synthetic.stock","version":1,"cases":[case],
+            "first":{"input":case["input"],"files":files,
+                "workbook_sources":{"report":source,"summary":source},
+                "expected":{"report":{"$sha256":sha},"summary":{"$sha256":sha}}}});
+        let mut trial = json!({"archive_sha256":"candidate","project":"isolated",
+            "cases":[{"request_id":"request","project":"isolated","kind":"positive",
+                "service":"synthetic.stock","version":1,"digest":"candidate","status":"completed",
+                "input":case["input"],"input_sha256":[input_sha],"operations":["service.file"],
+                "passed":true,"actual":case["expected"],
+                "workbook_products":{"summary":{"kind":"final","file_id":"output","revision":1,"sha256":other}},
+                "products":{"summary":{"sha256":other}},
+                "workbooks":[{"field":"summary","basis":"signed","sha256":other,"verified_cells":2}]}]});
+        let definition = json!({"verification":plan});
+        let error = first_files(&definition, &trial).unwrap_err();
+        let messages: Vec<_> = error.message.split('；').collect();
+        assert_eq!(messages.len(), 2);
+        assert!(messages[0].contains("report") && messages[0].contains("补取"));
+        assert!(messages[1].contains("summary") && messages[1].contains("摘要与签署不同"));
+        assert_eq!(
+            bound_workbooks(&plan, &trial, false).unwrap_err().message,
+            error.message
+        );
+
+        trial["cases"][0]["workbook_products"]["report"] =
+            json!({"kind":"final","file_id":"report","revision":2,"sha256":sha});
+        trial["cases"][0]["products"]["report"] = json!({"sha256":sha});
+        trial["cases"][0]["workbooks"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"field":"report","basis":"signed","sha256":sha,"verified_cells":2}));
+        let error = first_files(&definition, &trial).unwrap_err();
+        assert!(error.message.contains("summary") && !error.message.contains("report"));
         Ok(())
     }
 

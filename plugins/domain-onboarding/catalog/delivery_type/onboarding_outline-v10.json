@@ -516,21 +516,48 @@
                                 ]
                               },
                               "service_trial": {
-                                "type": "object",
-                                "additionalProperties": false,
-                                "properties": {
-                                  "build_id": {
-                                    "type": "string",
-                                    "pattern": "^build:"
+                                "oneOf": [
+                                  {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "build_id": {
+                                        "type": "string",
+                                        "pattern": "^build:"
+                                      },
+                                      "case_index": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                      }
+                                    },
+                                    "required": [
+                                      "build_id",
+                                      "case_index"
+                                    ]
                                   },
-                                  "case_index": {
-                                    "type": "integer",
-                                    "minimum": 0
+                                  {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "request_id": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "archive_material_id": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      },
+                                      "output_material_id": {
+                                        "type": "string",
+                                        "minLength": 1
+                                      }
+                                    },
+                                    "required": [
+                                      "request_id",
+                                      "archive_material_id",
+                                      "output_material_id"
+                                    ]
                                   }
-                                },
-                                "required": [
-                                  "build_id",
-                                  "case_index"
                                 ]
                               },
                               "service_material_id": {

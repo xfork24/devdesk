@@ -133,7 +133,11 @@ impl DomainReader for ProjectReader {
         engine: &devdesk_core::Engine,
         resources: &devdesk_core::extension_runtime::WorkflowResources,
     ) -> devdesk_domain::Result<Option<Value>> {
-        release::lifecycle::result_facts(engine, resources)
+        let workspace = self
+            .workspace
+            .upgrade()
+            .ok_or_else(|| err("storage", "项目已关闭"))?;
+        release::lifecycle::result_facts(&workspace, engine, resources)
     }
 
     fn input_facts(
@@ -337,7 +341,11 @@ impl DomainReader for ProjectReader {
         delivery_ref: &str,
         value: &Value,
     ) -> devdesk_domain::Result<Vec<String>> {
-        release::lifecycle::lint_delivery(engine, resources, delivery_ref, value)
+        let workspace = self
+            .workspace
+            .upgrade()
+            .ok_or_else(|| err("storage", "项目已关闭"))?;
+        release::lifecycle::lint_delivery(&workspace, engine, resources, delivery_ref, value)
     }
 
     fn project_service_receipt_key(

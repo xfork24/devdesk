@@ -31,7 +31,7 @@ pub(super) use definition_check::{
     check_public_rejection_reasons, relevant, validate_cases, validate_definition,
 };
 #[cfg(test)]
-pub(crate) use signed_workbook::synthetic_trial_binding;
+pub(crate) use signed_workbook::{synthetic_generated_binding, synthetic_trial_binding};
 
 pub(in crate::domains) fn prepare_delivery_lint(
     resources: &devdesk_core::extension_runtime::WorkflowResources,
@@ -122,6 +122,7 @@ fn check_release_plan(
 }
 
 pub(in crate::domains) fn lint_delivery(
+    workspace: &Workspace,
     engine: &Engine,
     resources: &devdesk_core::extension_runtime::WorkflowResources,
     delivery_ref: &str,
@@ -149,6 +150,7 @@ pub(in crate::domains) fn lint_delivery(
         return review_issues(engine, resources, value);
     }
     Ok(definition_check::checked_issues(
+        workspace,
         engine,
         &resources.instance.project_id,
         steps,
@@ -161,6 +163,7 @@ pub(in crate::domains) fn lint_delivery(
 /// H1 rules, and the private cases in it are required there. A manager who does not know
 /// that they never reach the implementer refuses a correct design.
 pub(in crate::domains) fn result_facts(
+    workspace: &Workspace,
     engine: &Engine,
     resources: &devdesk_core::extension_runtime::WorkflowResources,
 ) -> Result<Option<Value>> {
@@ -179,6 +182,7 @@ pub(in crate::domains) fn result_facts(
     Ok(Some(design_facts(
         value,
         &definition_check::checked_issues(
+            workspace,
             engine,
             &resources.instance.project_id,
             steps,

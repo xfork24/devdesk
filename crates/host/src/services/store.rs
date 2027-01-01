@@ -87,6 +87,17 @@ impl Ledger {
         Ok(Self(db))
     }
 
+    pub(super) fn read_existing(w: &Workspace) -> Result<Option<Self>> {
+        let path = std::path::Path::new(&w.global.root()).join("domain-services.sqlite3");
+        if !path.is_file() {
+            return Ok(None);
+        }
+        let mut db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .map_err(db_error)?;
+        db.busy_handler(Some(ledger_busy)).map_err(db_error)?;
+        Ok(Some(Self(db)))
+    }
+
     fn schema_version(db: &Connection) -> Result<u32> {
         let version = db
             .query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))

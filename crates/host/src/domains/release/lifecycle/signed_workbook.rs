@@ -190,6 +190,7 @@ fn source_issues(definition: &Value, trial_source: bool) -> Vec<String> {
 }
 
 pub(super) fn sealed_sources(
+    workspace: &Workspace,
     engine: &Engine,
     project: &str,
     instance: &str,
@@ -252,7 +253,7 @@ pub(super) fn sealed_sources(
                             && source["generation_command"] != source["replay_command"],
                         "封存工作簿与生成或重放回执不符，请重新生成",
                     )?;
-                    service_output(engine, project, plan, field, source)
+                    service_output(workspace, engine, project, definition, field, source)
                 };
                 check().err().map(|e| {
                     Rule::S19.issue(format!("first.workbook_sources.{field} {}", e.message))
@@ -262,27 +263,40 @@ pub(super) fn sealed_sources(
     found
 }
 
-/// The referenced build is a previously sealed Host observation in this project.
-/// It is evidence of the service's own output, independently of workbook generation.
+/// Pre-sign checks may use a completed test request from the same project.
+/// The managed build form remains readable for already prepared handoffs.
 fn service_output(
+    workspace: &Workspace,
     engine: &Engine,
     project: &str,
-    plan: &Value,
+    definition: &Value,
     field: &str,
     source: &Value,
 ) -> Result<()> {
     let basis = &source["basis"];
     let witness = &basis["service_trial"];
+    let plan = &definition["verification"];
     let missing = "缺少可追溯的同版服务实际输出凭据，请交主管补齐签前服务字节复现依据";
-    let build_id = witness["build_id"]
-        .as_str()
-        .filter(|id| id.starts_with("build:"))
-        .ok_or_else(|| err("invalid_params", missing))?;
-    let candidate = engine
-        .store
-        .extension_state_get(NS, build_id)?
-        .ok_or_else(|| err("invalid_params", missing))?
-        .value;
+    if witness.get("request_id").is_some() {
+        let archive = engine.describe_material(project, text(witness, "archive_material_id")?)?;
+        let sample = source["case_index"]
+            .as_u64()
+            .and_then(|i| usize::try_from(i).ok())
+            .and_then(|i| plan["cases"].get(i))
+            .filter(|case| case["kind"] == "positive")
+            .ok_or_else(|| err("invalid_params", missing))?;
+        check_handler(engine, project, &archive, source)?;
+        let output = crate::services::release::workbook_request(
+            workspace,
+            engine,
+            source,
+            sample,
+            super::super::case_files::mode(sample, &definition["contract"]["delivery_modes"]),
+            field,
+        )?;
+        return output.verify(&engine.read_material(&output)?);
+    }
+    let candidate = stored_service_build(engine, witness, missing)?;
     let archive: MaterialRef =
         serde_json::from_value(candidate["archive"].clone()).map_err(storage)?;
     let trial = &candidate["trial"];
@@ -292,7 +306,7 @@ fn service_output(
         archive.project_id == project
             && sample.project_id == project
             && sample.purpose == "trial"
-            && candidate["build_id"] == build_id
+            && candidate["build_id"] == witness["build_id"]
             && trial["archive_sha256"] == archive.sha256
             && basis["generator"] == archive.sha256,
         "服务输出凭据与项目或冻结构建不符，请重新绑定",
@@ -303,29 +317,7 @@ fn service_output(
         serde_json::from_slice::<Value>(&report).ok().as_ref() == Some(trial),
         missing,
     )?;
-    let bytes = engine.read_material(&archive)?;
-    archive.verify(&bytes)?;
-    let manifest = devdesk_adapters::domain_packages::ServiceBundle::manifest(&bytes)?;
-    let service = manifest["services"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .find(|service| {
-            service["id"] == source["service"] && service["version"] == source["version"]
-        })
-        .ok_or_else(|| err("invalid_params", missing))?;
-    let runtime = &manifest["runtime"];
-    let handler = text(service, "handler")?;
-    let entry = runtime["handlers"][&handler]
-        .get("entry")
-        .unwrap_or(&runtime["entry"]);
-    require(
-        entry == &basis["output_path"]
-            && entry
-                .as_str()
-                .is_some_and(|path| manifest["files"][path] == basis["service_source"]),
-        "封存构建的服务处理器路径或摘要不符，请重新绑定",
-    )?;
+    check_handler(engine, project, &archive, source)?;
     let index = |value: &Value| {
         value
             .as_u64()
@@ -374,6 +366,56 @@ fn service_output(
     file.verify(&engine.read_material(&file)?)
 }
 
+fn stored_service_build(engine: &Engine, witness: &Value, missing: &str) -> Result<Value> {
+    let build_id = witness["build_id"]
+        .as_str()
+        .filter(|id| id.starts_with("build:"))
+        .ok_or_else(|| err("invalid_params", missing))?;
+    engine
+        .store
+        .extension_state_get(NS, build_id)?
+        .map(|record| record.value)
+        .ok_or_else(|| err("invalid_params", missing))
+}
+
+fn check_handler(
+    engine: &Engine,
+    project: &str,
+    archive: &MaterialRef,
+    source: &Value,
+) -> Result<()> {
+    let basis = &source["basis"];
+    require(
+        archive.project_id == project
+            && !archive.purpose.starts_with("holdout:")
+            && basis["generator"] == archive.sha256,
+        "封存构建归属或生成版本不符，请重新绑定",
+    )?;
+    let bytes = engine.read_material(archive)?;
+    archive.verify(&bytes)?;
+    let manifest = devdesk_adapters::domain_packages::ServiceBundle::manifest(&bytes)?;
+    let service = manifest["services"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|service| {
+            service["id"] == source["service"] && service["version"] == source["version"]
+        })
+        .ok_or_else(|| err("invalid_params", "封存构建不含同版服务，请重新绑定"))?;
+    let runtime = &manifest["runtime"];
+    let handler = text(service, "handler")?;
+    let entry = runtime["handlers"][&handler]
+        .get("entry")
+        .unwrap_or(&runtime["entry"]);
+    require(
+        entry == &basis["output_path"]
+            && entry
+                .as_str()
+                .is_some_and(|path| manifest["files"][path] == basis["service_source"]),
+        "封存构建的服务处理器路径或摘要不符，请重新绑定",
+    )
+}
+
 /// Exercise the same declaration and binding that the H1 and H2 gates use.
 /// The caller feeds the result into the formal first-use ledger test.
 #[cfg(test)]
@@ -406,6 +448,37 @@ pub(crate) fn synthetic_trial_binding(mut plan: Value) -> Result<(Value, Value)>
     missing["cases"][0]["products"] = Value::Null;
     assert!(bound(&missing).is_err());
     trial["first_files"] = bound(&trial)?;
+    Ok((plan, trial))
+}
+
+#[cfg(test)]
+pub(crate) fn synthetic_generated_binding(plan: Value) -> Result<(Value, Value)> {
+    let (mut plan, mut trial) = synthetic_trial_binding(plan)?;
+    let sha = trial["first_files"]["detail"].clone();
+    plan["first"]["workbook_sources"]["detail"]["kind"] = json!("generated");
+    plan["first"]["expected"]["detail"] = json!({"$sha256":sha});
+    trial["cases"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("first_files");
+    let definition = json!({"verification":plan});
+    let first_files = |trial| super::super::service_trial::first_files(&definition, trial);
+    let mut changed = trial.clone();
+    let wrong_sha = json!("f".repeat(64));
+    for pointer in [
+        "/cases/0/workbook_products/detail/sha256",
+        "/cases/0/workbooks/0/sha256",
+        "/cases/0/products/detail/sha256",
+    ] {
+        *changed.pointer_mut(pointer).unwrap() = wrong_sha.clone();
+    }
+    assert!(
+        first_files(&changed)
+            .unwrap_err()
+            .message
+            .contains("摘要与签署不同")
+    );
+    trial["first_files"] = first_files(&trial)?;
     Ok((plan, trial))
 }
 
@@ -477,18 +550,139 @@ mod tests {
         source["basis"] = json!({"generator":archive.sha256,"output_path":path,
             "service_source":code,"filename":product.name});
         let fail = |source: &Value| {
-            service_output(&engine, project, &plan, "detail", source)
-                .unwrap_err()
-                .message
+            service_output(
+                &workspace,
+                &engine,
+                project,
+                &json!({"verification":plan}),
+                "detail",
+                source,
+            )
+            .unwrap_err()
+            .message
         };
         assert!(fail(&source).contains("缺少可追溯"));
         source["basis"]["service_trial"] = json!({"build_id":build_id,"case_index":0});
-        service_output(&engine, project, &plan, "detail", &source)?;
+        service_output(
+            &workspace,
+            &engine,
+            project,
+            &json!({"verification":plan}),
+            "detail",
+            &source,
+        )?;
         source["basis"]["output_path"] = json!("other.mjs");
         assert!(fail(&source).contains("处理器路径"));
         source["basis"]["output_path"] = json!(path);
         source["sha256"] = json!("c".repeat(64));
         assert!(fail(&source).contains("字节摘要"));
+        Ok(())
+    }
+
+    #[test]
+    fn signing_reads_workbench_output_before_any_managed_candidate_exists() -> Result<()> {
+        let root = tempfile::tempdir().unwrap();
+        let workspace =
+            crate::Workspace::open_with_adapters(root.path(), crate::test_runtime::adapters())?;
+        let project = workspace.dispatch(
+            "project.create",
+            json!({"command_id":devdesk_core::id(),"payload":{"title":"Workbook pre-sign handoff"}}),
+        )?;
+        let project = project["id"].as_str().unwrap();
+        let engine = workspace.project_engine(Some(project))?;
+        let testing = workspace.dispatch(
+            "project.create",
+            json!({"command_id":devdesk_core::id(),"payload":{"title":"Authorized test project"}}),
+        )?;
+        let testing = testing["id"].as_str().unwrap();
+        let test_engine = workspace.project_engine(Some(testing))?;
+        let path = "services/stock/handler.mjs";
+        let handler = b"synthetic workbook-producing handler";
+        let code = engine.seal_material(project, "handler.mjs", "source", handler)?;
+        let manifest = json!({"services":[{"id":"demo.record","version":1,"handler":"stock"}],
+            "runtime":{"handlers":{"stock":{"entry":path}}},"files":{(path):code.sha256}});
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, bytes) in [
+            ("manifest.json", serde_json::to_vec(&manifest).unwrap()),
+            (path, handler.to_vec()),
+        ] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(&bytes).unwrap();
+        }
+        let archive = engine.seal_material(
+            project,
+            "stock.zip",
+            "package",
+            &zip.finish().unwrap().into_inner(),
+        )?;
+        let input = engine.seal_material(project, "stock.csv", "input", b"Count\n7\n")?;
+        let test_input = engine.share_material(&test_engine, &input, "grant-input", "operator")?;
+        let output = test_engine.seal_material(
+            testing,
+            "stock.txt",
+            "output",
+            br#"{"format":"0.0","value":7}"#,
+        )?;
+        let files =
+            json!([{"material_id":input.material_id,"name":input.name,"sha256":input.sha256}]);
+        let sample = json!({"kind":"positive","input":{"name":"trial"},"files":files,
+            "expected":{"detail":{"$workbook":{"sheets":[{"name":"Stock","columns":["Count"],"rows":[[7]]}]}}}});
+        let definition =
+            json!({"verification":{"cases":[sample]},"contract":{"delivery_modes":["none"]}});
+        let mut source = json!({"service":"demo.record","version":1,"case_index":0,"sha256":output.sha256,
+            "basis":{"generator":archive.sha256,"output_path":path,"service_source":code.sha256,
+                "filename":output.name,"service_trial":{"archive_material_id":archive.material_id,
+                    "output_material_id":output.material_id,"request_id":"missing"}}});
+        let check = |definition: &Value, source: &Value| {
+            service_output(&workspace, &engine, project, definition, "detail", source)
+        };
+        assert!(
+            check(&definition, &source)
+                .unwrap_err()
+                .message
+                .contains("交主管")
+        );
+        source["basis"]["service_trial"]["request_id"] =
+            crate::services::release::complete_workbench_workbook(
+                &workspace,
+                &archive,
+                &test_input,
+                &output,
+            )?;
+        assert!(
+            check(&definition, &source)
+                .unwrap_err()
+                .message
+                .contains("成品授权")
+        );
+        let grant = test_engine.share_material(&engine, &output, "grant-output", "operator")?;
+        source["basis"]["service_trial"]["output_material_id"] = json!(grant.material_id);
+        check(&definition, &source)?;
+        for (pointer, replacement) in [
+            ("/verification/cases/0/input/name", json!("other")),
+            ("/verification/cases/0/files/0/material_id", json!("other")),
+            (
+                "/verification/cases/0/files/0/sha256",
+                json!("e".repeat(64)),
+            ),
+        ] {
+            let mut changed = definition.clone();
+            *changed.pointer_mut(pointer).unwrap() = replacement;
+            assert!(
+                check(&changed, &source)
+                    .unwrap_err()
+                    .message
+                    .contains("重新绑定")
+            );
+        }
+        source["sha256"] = json!("c".repeat(64));
+        assert!(
+            check(&definition, &source)
+                .unwrap_err()
+                .message
+                .contains("摘要不符")
+        );
         Ok(())
     }
 

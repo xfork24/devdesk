@@ -120,6 +120,7 @@ pub(super) fn issues(
 }
 
 pub(super) fn checked_issues(
+    workspace: &Workspace,
     engine: &Engine,
     project: &str,
     steps: &[StepDefinition],
@@ -129,6 +130,7 @@ pub(super) fn checked_issues(
     let mut found = issues(steps, &step.step, &step.inputs, value);
     if selected(steps, "signed-workbook-source") {
         found.extend(signed_workbook::sealed_sources(
+            workspace,
             engine,
             project,
             &step.workflow_instance_id,
@@ -185,7 +187,7 @@ pub(in crate::domains::release) fn validate_definition(
     definition: &Value,
 ) -> Result<()> {
     let project = engine.store.project_id().unwrap_or_default();
-    let found = checked_issues(engine, &project, steps, step, definition);
+    let found = checked_issues(workspace, engine, &project, steps, step, definition);
     require(found.is_empty(), found.join("；"))?;
     if definition.get("extension").is_some() {
         Rule::S7.cite(extension::preconfirm(workspace, engine, step, definition))?;
@@ -925,7 +927,7 @@ mod tests {
         let step = serde_json::from_value(json!({"id":"test","workflow_instance_id":"test",
             "workflow_revision_id":"test","path":"/outline","step":"outline","round":1,
             "sequence":1,"status":"running","input_digest":"","inputs":{},"outputs":{},"reason":""})).unwrap();
-        let found = checked_issues(&engine, project, &steps, &step, &value);
+        let found = checked_issues(&workspace, &engine, project, &steps, &step, &value);
         assert!(
             found
                 .iter()
