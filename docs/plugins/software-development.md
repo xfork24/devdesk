@@ -67,10 +67,10 @@
 
 | 对象类型 | 关系（Relations） | 关键字段 | 绑定工作流 |
 | --- | --- | --- | --- |
-| `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:3`（只读发现）与 `project-test-preflight:3`（执行正式配方） |
+| `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:3`（只读发现）与 `project-test-preflight:4`（执行正式配方） |
 | `software-development.test-configuration:1` | 无 | `revision`、`source`（`repository`/`unconfigured`）、`files`、`notes`、`configuration`（`language`、`independent_runner`、`regression` 配方及 `preparation`） | 无（作为预检产物持久化） |
-| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:36`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
-| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:29`（输入 `item`），保留 `:23`、`:24` |
+| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:37`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
+| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:30`（输入 `item`），保留 `:23`、`:24` |
 
 ### Feature Request 与委托接单
 
@@ -98,7 +98,7 @@
 
 ### 岗位与默认绑定
 
-项目按岗位（Role）、Agent、Capability 三级绑定，Capability 引用 Harness、模型、工具与 Spec。新项目默认采用 `software-development.standard-engineering-delivery:36`。工作流启动时冻结本次采用的 Agent 修订和运行时。各岗位的默认 Agent 修订见 `catalog/defaults.json`。
+项目按岗位（Role）、Agent、Capability 三级绑定，Capability 引用 Harness、模型、工具与 Spec。新项目默认采用 `software-development.standard-engineering-delivery:37`。工作流启动时冻结本次采用的 Agent 修订和运行时。各岗位的默认 Agent 修订见 `catalog/defaults.json`。
 
 | 岗位（Role） | 职责 | 默认 Harness 与模型 |
 | --- | --- | --- |
@@ -125,7 +125,7 @@ Host 受理申请时按 `scripts/check/role-coverage.json` 中的最低修订检
 
 ## 交付与仓库预检工作流
 
-默认 Standard 将 `workflow-feature-development:36` 与 `workflow-task-development:29` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
+默认 Standard 将 `workflow-feature-development:37` 与 `workflow-task-development:30` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
 
 ### 1. Feature Development（v30）
 
@@ -159,7 +159,7 @@ Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.
 
 绑定在 `software-development.repository:1` 上，执行单步 `discover`（调用领域工具 `software-development.detect-test-entry:3` → Worker 处理器 `software-development.tests.discover`），在指定提交 SHA 的只读 Git 快照上生成并持久化 `software-development.test-configuration:1`。
 
-### 4. Project Test Preflight `v3`（1 阶段 / 2 步骤）
+### 4. Project Test Preflight `v4`（1 阶段 / 2 步骤）
 
 `workspace` 核对项目主线是否仍指向选定提交，`regression` 使用 `engineering.tests/1` 提供的冻结配方执行。保留流程和测试回执，重复预检同一份项目配置与提交会复用原仓库版本对象。详见[项目回归与测试入口发现](#项目回归与测试入口发现)。
 
@@ -204,7 +204,7 @@ Task 验收时尚未合入，验收 Agent 通过本轮 `candidate_test_evidence.
 
 项目设置中保存的测试配置优先于自动发现。启动时从同一配置解析并冻结，之后修改项目设置仅影响新工作流。独立测试和独立评审始终必需。
 
-在「项目设置 → 项目测试」保存正式配方后，点击「运行已保存配方预检」。系统按已登记的主线提交和配置版本复用仓库版本对象，启动 `software-development.project-test-preflight:3`。流程先核对主线提交，再调用 `tests.project` 在断网容器执行准备步骤和回归。项目没有配置回归时返回跳过回执，预检照常通过。它沿用项目权限，项目默认工作流保持不变。`node_test` 配方不能包含 `preparation`，需要准备依赖时请使用 `command` 和受支持的测试命令。
+在「项目设置 → 项目测试」保存正式配方后，点击「运行已保存配方预检」。系统按已登记的主线提交和配置版本复用仓库版本对象，启动 `software-development.project-test-preflight:4`。流程先核对主线提交，再调用 `tests.project` 在断网容器执行准备步骤和回归。项目没有配置回归时返回跳过回执，预检照常通过。它沿用项目权限，项目默认工作流保持不变。`node_test` 配方不能包含 `preparation`，需要准备依赖时请使用 `command` 和受支持的测试命令。
 
 回到项目设置可查看提交、镜像摘要和通过数量。修改配方、切换提交或移除对应镜像后，旧结果失效。发生阻断时可选择「结束本次预检」，修复镜像、运行器、离线依赖或失败用例后重试。此操作只验证项目回归，独立测试、源分支和合入候选回归仍需各自核对。
 

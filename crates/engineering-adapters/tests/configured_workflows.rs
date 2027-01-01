@@ -6455,7 +6455,7 @@ fn preflight_project(
                 command_id: id(),
                 target: Some(owner.clone()),
                 expected_revision: Some(1),
-                payload: json!({"workflow_ref":"software-development.project-test-preflight:3",
+                payload: json!({"workflow_ref":"software-development.project-test-preflight:4",
                     "orchestration":{"mode":"rust"}, "role_agent_bindings":{},
                     "inputs":{"test_configuration":configuration}}),
             },
@@ -12843,7 +12843,7 @@ fn actual_defaults_compile_the_streamlined_suite_and_freeze_project_tests() {
     for key in ["red", "green"] {
         let step = task.steps.iter().find(|s| s.key == key).unwrap();
         let reference = &step.outputs["result"].delivery_ref;
-        for runner in ["node_test", "python_unittest"] {
+        for runner in ["node_test", "python_unittest", "cargo_test"] {
             let mut report = json!({"operation_id":"schema-test","status":"succeeded",
                 "candidate":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","environment":"schema-test",
                 "origin":"external","assertion_failed":false,"expected_failure":false,"failure_type":null,
