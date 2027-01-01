@@ -187,6 +187,7 @@ pub(crate) fn prepared_dependencies(
 fn collect_dependency_caches(execution: &Path) -> Result<()> {
     const RETENTION: std::time::Duration = std::time::Duration::from_secs(30 * 24 * 60 * 60);
     let root = cache_subdir(execution, "isolated-dependency-cache")?;
+    let mut failed = None;
     for owner in entries(&root)? {
         if !owner.file_type().map_err(storage)?.is_dir() {
             continue;
@@ -205,16 +206,39 @@ fn collect_dependency_caches(execution: &Path) -> Result<()> {
                         .is_some_and(|age| age >= RETENTION)
             });
             if stale {
-                remove_scratch(&image.path())?;
+                keep_first(&mut failed, remove_scratch(&image.path()));
             }
         }
     }
-    Ok(())
+    failed.map_or(Ok(()), Err)
 }
 
+/// Removes a directory the Host made for a container.
+///
+/// Docker Desktop for Mac can leave "deny delete" on the directories it mounted something into.
+/// The entry never goes away by itself, so without lifting it the directory stays for good.
 pub(crate) fn remove_scratch(path: &Path) -> Result<()> {
     reject_symlink(path)?;
-    match fs::remove_dir_all(path) {
+    let removed = fs::remove_dir_all(path);
+    #[cfg(target_os = "macos")]
+    let removed = match removed {
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            // Entry by entry with -h: -R would follow a link the container left and lift the
+            // protection of what it points to.
+            let lifted = std::process::Command::new("/usr/bin/find")
+                .arg(path)
+                .args(["-exec", "/bin/chmod", "-h", "-N", "{}", "+"])
+                .output()
+                .map_err(storage)?;
+            if lifted.status.success() {
+                fs::remove_dir_all(path)
+            } else {
+                Err(e)
+            }
+        }
+        removed => removed,
+    };
+    match removed {
         Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(storage(e)),
@@ -340,7 +364,9 @@ pub(crate) fn maintain(data: &Path, root: &Path, connection: &Connection) -> Res
         return Ok(());
     }
     retire_sealed_protocols(root, connection)?;
-    collect_dependency_caches(&execution)?;
+    // One directory that cannot be removed now must not keep the others.
+    let mut failed = None;
+    keep_first(&mut failed, collect_dependency_caches(&execution));
     let mut completed = connection
         .prepare(
             "SELECT json_extract(data,'$.request.operation_id') FROM governance_records
@@ -356,7 +382,7 @@ pub(crate) fn maintain(data: &Path, root: &Path, connection: &Connection) -> Res
             uuid::Uuid::parse_str(&operation).is_ok(),
             "无效测试清理操作 ID",
         )?;
-        retire_test(&tests.join(operation))?;
+        keep_first(&mut failed, retire_test(&tests.join(operation)));
     }
     let cache = CodexCache::new(data);
     let mut query = connection.prepare(
@@ -371,26 +397,44 @@ pub(crate) fn maintain(data: &Path, root: &Path, connection: &Connection) -> Res
     for row in rows {
         let (session, credential) = row.map_err(storage)?;
         require(uuid::Uuid::parse_str(&session).is_ok(), "无效会话目录 ID")?;
-        let base = sessions.join(session);
-        for entry in entries(&cache_subdir(&base, "coordinator")?)? {
-            let name = entry.file_name();
-            if entry.file_type().map_err(storage)?.is_dir()
-                && name
-                    .to_str()
-                    .and_then(|name| name.strip_prefix("view-"))
-                    .is_some_and(|operation| uuid::Uuid::parse_str(operation).is_ok())
-            {
-                remove_scratch(&entry.path())?;
-            }
-        }
-        remove_scratch(&cache_subdir(&base, "state/runtime/tmp")?)?;
-        let home = cache_subdir(&base, "state/codex")?;
-        checkpoint_provider(&home)?;
-        if let Some(account) = credential.filter(|s| s.starts_with("codex:")) {
-            cache.retire(&home, &account)?;
+        keep_first(
+            &mut failed,
+            retire_session(&cache, &sessions.join(session), credential),
+        );
+    }
+    failed.map_or(Ok(()), Err)
+}
+
+fn keep_first(failed: &mut Option<Error>, result: Result<()>) {
+    if let Err(error) = result {
+        eprintln!("运行目录清理未完成：{}", error.message);
+        failed.get_or_insert(error);
+    }
+}
+
+fn retire_session(cache: &CodexCache, base: &Path, credential: Option<String>) -> Result<()> {
+    let mut failed = None;
+    for entry in entries(&cache_subdir(base, "coordinator")?)? {
+        let name = entry.file_name();
+        if entry.file_type().map_err(storage)?.is_dir()
+            && name
+                .to_str()
+                .and_then(|name| name.strip_prefix("view-"))
+                .is_some_and(|operation| uuid::Uuid::parse_str(operation).is_ok())
+        {
+            keep_first(&mut failed, remove_scratch(&entry.path()));
         }
     }
-    Ok(())
+    keep_first(
+        &mut failed,
+        remove_scratch(&cache_subdir(base, "state/runtime/tmp")?),
+    );
+    let home = cache_subdir(base, "state/codex")?;
+    checkpoint_provider(&home)?;
+    if let Some(account) = credential.filter(|s| s.starts_with("codex:")) {
+        cache.retire(&home, &account)?;
+    }
+    failed.map_or(Ok(()), Err)
 }
 
 #[cfg(test)]
@@ -515,5 +559,41 @@ mod tests {
         assert!(!dir.path().join("reporter.mjs").exists());
         assert!(!dir.path().join("work").exists());
         assert!(!dir.path().join("state").exists());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_directory_docker_desktop_left_protected_is_removed() {
+        let protect = |path: &Path| {
+            let done = std::process::Command::new("/bin/chmod")
+                .args(["+a", "everyone deny delete"])
+                .arg(path)
+                .status()
+                .unwrap();
+            assert!(done.success());
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let scratch = dir.path().join("state");
+        let mounted = scratch.join("runtime/cache");
+        fs::create_dir_all(&mounted).unwrap();
+        protect(&mounted);
+        // A container can leave a link to anywhere. What it points to stays as it was.
+        let outside = dir.path().join("outside");
+        fs::create_dir(&outside).unwrap();
+        protect(&outside);
+        std::os::unix::fs::symlink(&outside, mounted.join("link")).unwrap();
+
+        remove_scratch(&scratch).unwrap();
+        assert!(!scratch.exists());
+        assert!(
+            fs::remove_dir(&outside).is_err(),
+            "the protection of a directory outside was lifted"
+        );
+        let lifted = std::process::Command::new("/bin/chmod")
+            .arg("-N")
+            .arg(&outside)
+            .status()
+            .unwrap();
+        assert!(lifted.success());
     }
 }
