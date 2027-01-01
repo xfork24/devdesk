@@ -582,6 +582,9 @@ impl Engine {
     }
 }
 
+/// How the note of a silent run that needs a person begins.
+pub(crate) const SILENT_STOP: &str = "静默流程停在需要人决定的事项";
+
 /// The reasons a silent run cannot go on without a person, when nothing else moves it.
 fn silent_stop(waiting: &[Value]) -> Option<String> {
     let reasons = waiting
@@ -592,7 +595,7 @@ fn silent_stop(waiting: &[Value]) -> Option<String> {
                 .flatten()
         })
         .collect::<Option<Vec<_>>>()?;
-    (!reasons.is_empty()).then(|| format!("静默流程停在需要人决定的事项：{}", reasons.join("；")))
+    (!reasons.is_empty()).then(|| format!("{SILENT_STOP}：{}", reasons.join("；")))
 }
 
 /// The platform refused every move that was left and nothing runs: no event will change that.

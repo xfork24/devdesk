@@ -167,6 +167,10 @@ fn error(value: &Value) -> Value {
     shown
 }
 
+/// A run that stops for a person is recorded because a person was needed, and was read as the
+/// platform mistaking the wait for a hang.
+const ASKED: &str = "这不是平台把等待误判为停滞或失败：流程按设计停下来等人答复。记录它是因为本该自动走完的流程需要了人。要判断的是为什么需要这次答复：答案是否已在已给的材料里而岗位没有找到、材料是否缺了应随附的内容、还是业务上确实没有说明";
+
 /// The part of one stored record that says what went wrong.
 fn excerpt(kind: &str, data: &Value) -> Value {
     let words = |value: &Value| json!(plain(value.as_str().unwrap_or_default()));
@@ -185,16 +189,29 @@ fn excerpt(kind: &str, data: &Value) -> Value {
         }
         "workflow_step" | "workflow_execution_history" => {
             let retried = data["retry_of"].is_string();
-            json!({"step":data["step"],"status":data["status"],"reason":words(&data["reason"]),
+            let mut row = json!({"step":data["step"],"status":data["status"],"reason":words(&data["reason"]),
                 "failure":error(&data["failure"]),"is_retry":retried,
-                "rework_reason":words(&data["rework"]["reason"])})
+                "rework_reason":words(&data["rework"]["reason"])});
+            if data["status"] == "waiting_input" {
+                row["how_to_read"] = json!(ASKED);
+            }
+            row
         }
         "workflow_decision" => json!({"operation":data["operation"],"by":data["actor"]["kind"],
             "reason":words(&data["reason"])}),
         "workflow_reconciliation" => json!({"operation":"reconcile",
             "step":data["command"]["payload"]["step"],"error":error(&data["error"])}),
-        "workflow_controller" => json!({"run_state":data["run_state"],"status":data["status"],
-            "turns_without_change":data["wakeup_turns"],"reason":words(&data["reason"])}),
+        "workflow_controller" => {
+            let mut row = json!({"run_state":data["run_state"],"status":data["status"],
+                "turns_without_change":data["wakeup_turns"],"reason":words(&data["reason"])});
+            if data["reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains(crate::possible_actions::SILENT_STOP))
+            {
+                row["how_to_read"] = json!(ASKED);
+            }
+            row
+        }
         "runtime_evidence" => json!({"event":data["id"],"kind":data["kind"],
             "scope":data["scope"],"place":data["place"],"release":data["release"]}),
         FAULT => json!({"place":data["place"],"error":error(&data["error"])}),

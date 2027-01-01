@@ -469,7 +469,7 @@ fn a_stall_tells_what_was_asked_answered_and_passed_on_without_the_words() {
         manager,
         manager,
         json!({"run_state":"needs_attention","status":"active","epoch":1,"wakeup_turns":8,
-            "root_instance_id":run,"reason":"停在需要人决定的事项"}),
+            "root_instance_id":run,"reason":"静默流程停在需要人决定的事项：需申请人答复"}),
     );
     assert!(engine.observe_before_archive());
     let found = findings(&engine);
@@ -487,6 +487,13 @@ fn a_stall_tells_what_was_asked_answered_and_passed_on_without_the_words() {
     assert_eq!(
         given["evidence"][0]["manager_calls"][0]["operation"],
         "workflow.decision.request"
+    );
+    // Read as "the platform mistook the wait for a hang" before it was said what the record is.
+    assert!(
+        given["evidence"][0]
+            .to_string()
+            .contains("按设计停下来等人答复"),
+        "{given:#}"
     );
     let text = given.to_string();
     assert!(!text.contains("甲方") && !text.contains("最小宽度"));

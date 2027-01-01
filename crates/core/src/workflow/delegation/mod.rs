@@ -122,7 +122,7 @@ pub fn list(engine: &Engine, prefix: &str) -> Result<Vec<ExtensionRecord>> {
         .extension_state_list(NAMESPACE, Some(prefix), 500)
 }
 pub fn item(engine: &Engine, key: &str) -> Result<ExtensionRecord> {
-    get(engine, key)?.ok_or_else(|| err("not_found", "找不到委托或接单入口"))
+    get(engine, key)?.ok_or_else(|| err("not_found", "找不到这个编号的委托或接单入口。委托编号（delegation_id）以台账为准：调用 query.workflow_delegation 不填参数，返回本流程的全部委托及编号"))
 }
 
 /// A recipient may already have reported and been accepted before the
