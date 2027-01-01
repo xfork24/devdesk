@@ -7147,10 +7147,11 @@ fn a_refused_step_does_not_hold_back_the_others_and_is_noted_once() {
     for other in [1, 2] {
         assert_eq!(steps[other]["status"], "waiting_confirmation", "{steps}");
     }
+    // What the finished steps left to do is done once. After that nothing is written. Steps take
+    // turns by their random ids, so the refused one is reached by the third visit at the latest.
+    e.drive_rust_visit(&driver, || Ok(true)).unwrap();
     let reason = row(&driver)["reason"].clone();
     assert!(reason["message"].as_str().is_some(), "{reason}");
-    // What the finished steps left to do is done once. After that nothing is written.
-    e.drive_rust_visit(&driver, || Ok(true)).unwrap();
     let written = e.store.work_generation();
     for _ in 0..3 {
         e.drive_rust_visit(&driver, || Ok(true)).unwrap();
