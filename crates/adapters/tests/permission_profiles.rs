@@ -1062,7 +1062,7 @@ fn frozen_feature_pins_followed_bindings_before_the_target_default_changes() {
 #[test]
 fn uncertain_stop_retains_the_intent_and_retry_uses_the_original_binding() {
     use std::sync::atomic::{AtomicUsize, Ordering};
-    struct StopOnce(AtomicUsize, std::sync::atomic::AtomicBool);
+    struct StopOnce(AtomicUsize, std::sync::atomic::AtomicBool, AtomicUsize);
     impl ports::Harness for StopOnce {
         fn stop_session(&self, _: &Session, e: &RuntimeExecution) -> Result<ports::WorkerStop> {
             if self.0.fetch_add(1, Ordering::SeqCst) == 0 {
@@ -1074,6 +1074,10 @@ fn uncertain_stop_retains_the_intent_and_retry_uses_the_original_binding() {
                 mode: "fixture-stop".into(),
                 requires_successor: true,
             })
+        }
+        fn restore_prepared_worker_fence(&self, _: &Session, _: &RuntimeExecution) -> Result<()> {
+            self.2.fetch_add(1, Ordering::SeqCst);
+            Ok(())
         }
         fn inspect_worker_stop(
             &self,
@@ -1096,6 +1100,7 @@ fn uncertain_stop_retains_the_intent_and_retry_uses_the_original_binding() {
     let stopper = Arc::new(StopOnce(
         AtomicUsize::new(0),
         std::sync::atomic::AtomicBool::new(false),
+        AtomicUsize::new(0),
     ));
     adapters.harness = stopper.clone();
     let e = Engine::new(
@@ -1159,6 +1164,10 @@ fn uncertain_stop_retains_the_intent_and_retry_uses_the_original_binding() {
             .unwrap()
             .data["status"],
         "needs_reconciliation"
+    );
+    assert!(
+        stopper.2.load(Ordering::SeqCst) > 0,
+        "a stop that failed early may have left no fence to prove it by"
     );
     stopper.1.store(true, Ordering::SeqCst);
     let mut changed = next.clone();

@@ -155,7 +155,8 @@ function Repairs({ data }: { data: Row }) {
               : "直接在源码修复"}
           {repair.version &&
             ` · 版本 ${repair.version}，${findingTime(repair.deployed_at)} 上线，之后正常 ${repair.clean || 0} 次`}
-          {repair.closed && ` · 人工结束：${repair.closed.reason}`}
+          {repair.closed &&
+            ` · ${repair.closed.by?.kind === "improvement_request" ? "核查后无需改动" : "人工结束"}：${repair.closed.reason}`}
         </p>
       )}
     </>

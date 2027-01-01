@@ -102,7 +102,10 @@ impl RuntimeWorkers {
             Err(TryLockError::WouldBlock) => return Ok(()),
             Err(error) => return Err(storage(error)),
         };
-        if slot.is_some() || self.starts.lock().map_err(storage)?.contains_key(&s.id) {
+        let starting = (self.starts.lock().map_err(storage)?)
+            .get(&s.id)
+            .is_some_and(|start| start.covers(&e.operation_id));
+        if slot.is_some() || starting {
             return Ok(());
         }
         let base = self.location(s)?;

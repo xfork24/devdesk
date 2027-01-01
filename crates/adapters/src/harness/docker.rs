@@ -1899,6 +1899,34 @@ done"#;
     }
 }
 
+/// The memory limit in MiB, if the container ended because it reached it. The client of a container
+/// can see the end before the daemon has written it down.
+pub(super) fn killed_for_memory(container: &str) -> Option<u64> {
+    for _ in 0..5 {
+        let output = capture(
+            "docker",
+            &[
+                "container".into(),
+                "inspect".into(),
+                "--format".into(),
+                "{{.State.Running}} {{.State.OOMKilled}} {{.HostConfig.Memory}}".into(),
+                container.into(),
+            ],
+            Duration::from_secs(10),
+        )
+        .ok()
+        .filter(|output| output.code == 0)?;
+        let text = String::from_utf8_lossy(&output.stdout).into_owned();
+        let state: Vec<_> = text.split_whitespace().collect();
+        match state[..] {
+            ["true", ..] => std::thread::sleep(Duration::from_millis(200)),
+            [_, "true", limit] => return limit.parse::<u64>().ok().map(|bytes| bytes >> 20),
+            _ => return None,
+        }
+    }
+    None
+}
+
 /// Removes stopped containers whose data set was deleted. No Host will ever ask for them again.
 pub(crate) fn sweep() {
     // Another engine may hold the containers of another machine, whose directories we cannot see.

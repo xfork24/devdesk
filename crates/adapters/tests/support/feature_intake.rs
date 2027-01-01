@@ -1165,6 +1165,46 @@ fn a_fault_of_a_business_project_is_repaired_in_the_project_that_holds_the_sourc
     authorize(true);
     assert!(offers().is_empty(), "older than the grant");
     fault("after");
+    let rewrite = |finding: &Value, field: &str, value: Value| {
+        let key = concurrency::ResourceKey::new("governance", finding.as_str().unwrap());
+        let stored = business.store.read_resources(&[key.clone()]).unwrap();
+        let mut row = stored[0].value.clone().unwrap();
+        row["data"][field] = value;
+        row["revision"] = json!(stored[0].revision + 1);
+        let name = id();
+        business
+            .store
+            .commit_changes(&concurrency::PreparedChangeSet {
+                command_id: name.clone(),
+                fingerprint: name,
+                read_set: concurrency::ReadSet::new(vec![concurrency::ResourceVersion {
+                    resource: key.clone(),
+                    revision: stored[0].revision,
+                }])
+                .unwrap(),
+                changes: vec![concurrency::ResourceChange {
+                    resource: key,
+                    value: row,
+                }],
+                result: json!({}),
+                time: 1,
+            })
+            .unwrap();
+    };
+    // Two findings of one cause ask for one repair, whichever is read first.
+    fault("twin");
+    let both = offers();
+    assert_eq!(both.len(), 2, "two causes, two repairs");
+    let (one, twin) = (&both[0]["finding_id"], &both[1]["finding_id"]);
+    rewrite(one, "same_cause", json!([twin]));
+    rewrite(twin, "same_cause", json!([one]));
+    let asked = offers();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0]["issue"]["members"].as_array().unwrap().len(), 1);
+    assert_eq!(asked[0]["finding_id"], offers()[0]["finding_id"]);
+    rewrite(one, "same_cause", json!([]));
+    rewrite(twin, "same_cause", json!([]));
+    rewrite(twin, "status", json!("closed"));
     let offer = offers().remove(0);
     assert_eq!(offer["issue"]["source"]["project_id"], business_id);
     let mut changed = offer.clone();

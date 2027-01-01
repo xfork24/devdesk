@@ -12,7 +12,7 @@
     }
   },
   "platform_agents": {
-    "finding_diagnosis": "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:3",
+    "finding_diagnosis": "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:4",
     "source_repair": "builtin-devdesk-agent-administrator-codex-gpt-6-3-astra:4"
   },
   "tool_selections": {

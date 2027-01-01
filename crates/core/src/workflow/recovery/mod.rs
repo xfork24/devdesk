@@ -20,8 +20,10 @@ pub use provider_waits::{
     ProviderWaitEntry, controller_provider_wait, provider_wait_view, step_operation,
     step_provider_wait,
 };
-pub use reconciliation::interrupted_agent_retry_safe;
-pub(crate) use reconciliation::{cut_off, result_kept_after_stop, retry_pending};
+pub(crate) use reconciliation::{
+    CHECKING_STOP, cut_off, ended_with_host, result_kept_after_stop, retry_pending,
+};
+pub use reconciliation::{WORKER_OUT_OF_MEMORY, interrupted_agent_retry_safe};
 #[cfg(test)]
 pub(crate) use repair_attempts::example_step;
 pub(crate) use repair_attempts::{

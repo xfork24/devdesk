@@ -87,7 +87,7 @@ Host 写入和读取验收标准时都按 `delegation-acceptance-criteria.schema
 | S16 | 状态读写成对 | service_schema.operations、requires_rpc | 声明了平台 RPC 却没有对应的命名操作，或读取与写入指向不同的实体类型 | 接入 outline | 读取和写入各写一个操作，两者的 fixed.type_ref 取同一个值 |
 | S17 | 签署稿与复核稿一致 | blueprint、contract、verification、extension、model_revision、changes、delivery_route | 签署稿改动了已通过独立复核的内容 | 接入 definition | 用 $reviewed_draft 引用原稿，只补 coverage、resolutions、complete、open |
 | S18 | 质量政策 | verification.quality_policy | 服务会调用结果不确定的能力（如 OCR）却未签署质量政策，或政策字段不完整、阈值无法达成 | 接入 outline，取值由业务方确认 | 向业务方确认三项指标：最少核对留验样本数 min_samples、字段准确率下限 min_field_accuracy、允许未提示错误数上限 max_unflagged_errors |
-| S19 | 签署的工作簿 | cases[].expected.<字段>.$workbook | 工作簿预期错写在 first 或与首单同输入且无附件的正例中，或 sheets 的 name、columns、rows 不完整 | 接入 outline | 按 {"$workbook":{"sheets":[{"name","columns","rows"}]}} 填写，放入带文件的正例或回归用例，每行列数与 columns 一致；output_schema 须说明该字段值为文件 file_id 并另写文件名格式；首单文件由平台按公开正例的交付摘要核对 |
+| S19 | 签署的工作簿 | cases[].expected.<字段>.$workbook | 工作簿预期错写在 first 或与首单同输入且无附件的正例中，或 sheets 的 name、columns、rows 不完整 | 接入 outline | 按 {"$workbook":{"sheets":[{"name","columns","rows"}]}} 填写，放入带文件的正例或回归用例，每行列数与 columns 一致；output_schema 须说明该字段值为文件 file_id 并另写文件名格式；不带附件的首单，文件由平台按同输入公开正例的交付摘要核对；首单要上传附件时按首单文件的写法 |
 | S20 | 写明结果主表和置信度列表 | service_schema.ui.result.table、service_schema.ui.result.confidence | output_schema 除置信度列表外存在多个对象数组，但未指定主表；或者主表、置信度列表写的不是 output_schema 里的字段名 | 接入 outline | 在 service_schema.ui.result.table 中指定面向用户展示的主表字段名，service_schema.ui.result.confidence 只写逐格置信度列表的字段名，说明文字写在 ui.result.labels；平台页面与留验核对均据此取数 |
 <!-- rules-design:end -->
 
@@ -211,7 +211,7 @@ S13 判断留验是否需要文件的方法：公开的成功用例里，与留�
 | E1 | 复用验收回执 | report.package.acceptance_receipt | 验收回执与当前标准、交付包、源码树或试装器版本不一致 | 接入 build | 无需人工处理，build 会自动完整重跑公开用例 |
 | E2 | 试装证据绑定一致 | candidate.trial | 试装记录未绑定本次归档、签署、输入及操作序列 | 接入 build | 重新执行 build，不能沿用其他候选的试装记录 |
 | E3 | 留验达到质量政策 | candidate.holdout_cases | 留验没有达到已签质量政策，没有政策时为逐字段不一致 | 接入 implement | 由主管退回 implement，工程岗发修复委托，按判据附录里的脱敏场景说明缺陷。不重做试装，不重签 H1 |
-| E4 | 首单文件 | trial.first_files | 首单动态生成的文件并非来自同输入公开正例的交付文件 | 接入 build | 在 cases 中保留一条与 first.input 相同且不带附件的公开正例 |
+| E4 | 首单文件 | trial.first_files | 首单动态生成的文件并非来自同输入公开正例的交付文件 | 接入 build | 首单不带附件时，在 cases 中保留一条与 first.input 相同且不带附件的公开正例；首单要上传附件时没有这一项，不传取件摘要，也不为此退回设计 |
 | E5 | 签署引用当前候选 | build_id、archive_sha256、sample_sha256 | H2 或 H3 引用了其他构建或摘要 | 接入 acceptance、release | 逐字沿用 inputs.candidate 中的 build_id、archive.sha256、sample.sha256 |
 | E6 | 评审逐条结论 | delivery_review.criteria | 没有对每条验收标准给出结论和依据 | 独立评审岗 | criteria 逐条写 {id, verdict, evidence}，verdict 取 passed、failed、not_reviewed，未审也要写明原因 |
 | E7 | 验收标准的格式 | source_basis.acceptance_criteria | 写入或读取的验收标准不符合 delegation-acceptance-criteria.schema.json | 平台 | 委托方重新发起委托，由 Host 按当前格式写入 |

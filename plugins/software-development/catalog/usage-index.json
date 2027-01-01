@@ -3821,10 +3821,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-platform-improvement-proposal:5",
+        "reference": "software-development.workflow-platform-improvement-proposal:6",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/data/steps/1/executor/tool_ref",
         "kind": "step_tool",
@@ -42836,12 +42836,12 @@
         "port": "feedback"
       }
     ],
-    "software-development.delivery-platform-improvement-proposal:3": [
+    "software-development.delivery-platform-improvement-proposal:4": [
       {
-        "reference": "software-development.workflow-platform-improvement-proposal:5",
+        "reference": "software-development.workflow-platform-improvement-proposal:6",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/data/steps/0/outputs/candidate/delivery_ref",
         "kind": "step_output",
@@ -42856,10 +42856,10 @@
         "port": "candidate"
       },
       {
-        "reference": "software-development.workflow-platform-improvement-proposal:5",
+        "reference": "software-development.workflow-platform-improvement-proposal:6",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/data/steps/1/executor/arguments/items",
         "kind": "step_argument",
@@ -61269,10 +61269,10 @@
         }
       },
       {
-        "reference": "software-development.workflow-platform-improvement-proposal:5",
+        "reference": "software-development.workflow-platform-improvement-proposal:6",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/data/steps/1/outputs/result/delivery_ref",
         "kind": "step_output",
@@ -68251,20 +68251,20 @@
     ],
     "software-development.delivery-workflow-feedback:1": [
       {
-        "reference": "software-development.workflow-improvement-proposal:3",
+        "reference": "software-development.workflow-improvement-proposal:4",
         "name": "Propose Project Workflow Improvement",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/inputs/request/delivery_ref",
         "kind": "workflow_input",
         "port": "request"
       },
       {
-        "reference": "software-development.workflow-improvement-proposal:3",
+        "reference": "software-development.workflow-improvement-proposal:4",
         "name": "Propose Project Workflow Improvement",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/0/inputs/request",
         "kind": "step_input",
@@ -68279,20 +68279,20 @@
         "port": "request"
       },
       {
-        "reference": "software-development.workflow-platform-improvement-proposal:5",
+        "reference": "software-development.workflow-platform-improvement-proposal:6",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/data/inputs/request/delivery_ref",
         "kind": "workflow_input",
         "port": "request"
       },
       {
-        "reference": "software-development.workflow-platform-improvement-proposal:5",
+        "reference": "software-development.workflow-platform-improvement-proposal:6",
         "name": "Propose and Register Platform Improvement",
         "type": "workflow",
-        "version": 5,
+        "version": 6,
         "scope": "global",
         "path": "/data/steps/0/inputs/request",
         "kind": "step_input",
@@ -68365,12 +68365,12 @@
         "port": "feedback"
       }
     ],
-    "software-development.delivery-workflow-improvement:1": [
+    "software-development.delivery-workflow-improvement:2": [
       {
-        "reference": "software-development.workflow-improvement-proposal:3",
+        "reference": "software-development.workflow-improvement-proposal:4",
         "name": "Propose Project Workflow Improvement",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/0/outputs/candidate/delivery_ref",
         "kind": "step_output",
@@ -84072,10 +84072,10 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.delivery-platform-improvement-proposal:3",
+        "reference": "software-development.delivery-platform-improvement-proposal:4",
         "name": "Platform Improvement Proposal",
         "type": "delivery_type",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
@@ -87750,19 +87750,19 @@
         "kind": "reference"
       },
       {
-        "reference": "software-development.delivery-workflow-improvement:1",
+        "reference": "software-development.delivery-workflow-improvement:2",
         "name": "Workflow Improvement Candidate",
         "type": "delivery_type",
-        "version": 1,
+        "version": 2,
         "scope": "global",
         "path": "/spec_refs/0",
         "kind": "reference"
       },
       {
-        "reference": "software-development.workflow-improvement-proposal:3",
+        "reference": "software-development.workflow-improvement-proposal:4",
         "name": "Propose Project Workflow Improvement",
         "type": "workflow",
-        "version": 3,
+        "version": 4,
         "scope": "global",
         "path": "/data/steps/0/spec_refs/0",
         "kind": "step_spec",

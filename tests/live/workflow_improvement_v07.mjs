@@ -293,7 +293,7 @@ async function setup() {
       enabled: true,
       baseline_ref: base,
       proposer_ref: proposer,
-      proposal_workflow_ref: "software-development.workflow-improvement-proposal:3",
+      proposal_workflow_ref: "software-development.workflow-improvement-proposal:4",
       required_skill_refs: [
         "builtin-skill-agent-improvement:1",
         "software-development.skill-workflow-improvement:1",

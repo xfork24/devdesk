@@ -49,7 +49,7 @@ pub(super) fn issues(definition: &Value) -> Vec<String> {
     let mut found: Vec<String> = workbooks(&first["expected"])
         .map(|(field, _)| {
             Rule::S19.issue(format!(
-                "first.expected.{field} 不能写 $workbook。首单的文件由平台按公开正例的取件摘要核对，请从 first 删去该字段的工作簿，写在带文件的正例或回归用例里"
+                "first.expected.{field} 不能写 $workbook。请从 first 删去该字段的工作簿，写在带文件的正例或回归用例里。不带附件的首单由平台按同输入公开正例的取件摘要核对文件，要上传附件的首单只核对确定的结果字段和取件回执"
             ))
         })
         .collect();

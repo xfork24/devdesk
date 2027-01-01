@@ -13,7 +13,7 @@
 | [`links.rs`](../../../crates/core/src/workflow/improvement/links.rs) | 核对诊断给出的关联与更正，把同因的问题并成一组，同时改写双方 |
 | [`repair.rs`](../../../crates/core/src/workflow/improvement/repair.rs)、[`handoff.rs`](../../../crates/core/src/workflow/improvement/handoff.rs)、[`routing.rs`](../../../crates/core/src/workflow/improvement/routing.rs)、[`handover.rs`](../../../crates/core/src/workflow/improvement/handover.rs) | 把平台类与流程类问题转交给持有源码的项目，无副作用重演转交参数校验，在单事务内按常驻授权路由本项目的问题，以及按源码项目的授权接收其他项目的问题；修复上线后持续观察 |
 | [`receiver.rs`](../../../crates/core/src/workflow/improvement/receiver.rs)、[`discovery.rs`](../../../crates/core/src/workflow/improvement/discovery.rs)、[`coverage.rs`](../../../crates/core/src/workflow/improvement/coverage.rs)、[`sampling.rs`](../../../crates/core/src/workflow/improvement/sampling.rs) | 从源码项目推导接收策略、受预算约束地发现已注册平台调用、计算项目级预检覆盖视图，以及对独立观测任务抽样 |
-| [`learn.rs`](../../../crates/core/src/workflow/improvement/learn.rs) | 把智能体类问题变成经人确认的经验教训，并按用后的结果评判 |
+| [`learn.rs`](../../../crates/core/src/workflow/improvement/learn.rs) | 把智能体类问题变成经验教训（经人逐条确认，或按项目的常设授权），并按用后的结果评判 |
 | [`replay.rs`](../../../crates/core/src/workflow/improvement/replay.rs) | 把出问题的那一步还原成单步流程和一个用例 |
 | [`runtime_evidence.rs`](../../../crates/core/src/workflow/improvement/runtime_evidence.rs) | 把领域服务集群导出的脱敏运行证据导入当前项目 |
 
@@ -156,7 +156,7 @@
 
 平台不能证明“没有再出问题”，只能数同一步骤或同一工具正常工作的次数。停顿、内部错误这类没有对应步骤和工具的问题，不会自动关闭，由人结束观察。
 
-**智能体类**形成经验教训。平台按诊断的建议给出草稿，写明是哪个岗位、依据哪些经验快照。操作员改写并确认后才保存和启用，此前不会提供给任何岗位。模型自报的置信度和引用数量不作为生效依据。
+**智能体类**形成经验教训。平台按诊断的建议给出草稿，写明是哪个岗位、依据哪些经验快照。操作员改写并确认后才保存和启用，此前不会提供给任何岗位。操作员也可以在诊断设置里授权一次（`auto_learn`，默认关闭）：之后草稿按诊断的原文直接启用，好坏仍按用后的结果评判，有害的自动停用；同一问题在记过经验后复发，说明经验不管用，不再自动补记，留给人判断。模型自报的置信度和引用数量不作为生效依据。
 
 - 岗位的某次执行用过的经验教训，在该步骤被退回或因自身原因失败时记为有害，它自己办结且整条流程也办结时记为有用。外部服务造成的失败、取消和已被清除的执行不计好坏。主管没有自己的步骤，它用过的经验教训按所管流程的结果判断：流程办结记为有用，取消不计好坏。
 - 用过五次以上且有害占四成，自动停用。操作员可以随时停用、恢复或退役。

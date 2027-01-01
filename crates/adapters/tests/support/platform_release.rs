@@ -109,12 +109,14 @@ impl Trial {
             "executor":{"type":"tool","tool_ref":"builtin-tool-entities-create:1",
               "arguments":{"type_ref":{"type":"constant","value":WORK},
                 "items":{"type":"source","source":{"step":"propose","port":"candidate","pointer":"/items"}}}},
+            "condition":{"op":"exists","source":{"step":"propose","port":"candidate","pointer":"/items"}},
             "outputs":{"result":{"delivery_ref":"fixture-delivery-object:1"}}});
         doc["steps"][0]["harness_permission_ref"] = json!("builtin-permission-harness-read-only:2");
         doc["steps"][0]["sandbox_permission_ref"] = json!("builtin-permission-sandbox-read-only:1");
         doc["steps"].as_array_mut().unwrap().push(register.clone());
         let proposal = publish("Platform proposal", doc);
         register["dependencies"] = json!([]);
+        register.as_object_mut().unwrap().remove("condition");
         register["executor"]["arguments"]["items"] =
             json!({"type":"constant","value":[{"key":"","title":"invalid"}]});
         let mut doc = json!({"schema_version":6,"stages":[{"key":"work","name":"Work"}],
@@ -284,6 +286,30 @@ fn v08_existing_capability_prevents_registration() {
     let row = t.read();
     assert_eq!(row["data"]["reason_code"], "existing_capability");
     assert!(row["data"]["proposal_execution_id"].is_null());
+}
+
+#[test]
+fn a_proposer_that_finds_nothing_to_change_ends_the_request_without_a_person() {
+    let mut t = Trial::new();
+    t.assess("platform");
+    t.engine.harness = Arc::new(Acknowledgement(
+        t.request.clone(),
+        ReplyState {
+            nothing_to_change: true,
+            ..Default::default()
+        },
+    ));
+    for _ in 0..30 {
+        drive_manager(&t.engine);
+        if t.read()["data"]["status"] == "blocked" {
+            break;
+        }
+    }
+    let data = &t.read()["data"];
+    assert_eq!(data["reason_code"], "existing_capability", "{data}");
+    assert_eq!(data["reason"], "现有流程已覆盖");
+    assert!(data["proposal_output"]["output_id"].is_string());
+    assert!(data["delivery_work"].is_null() && data["registration_receipt"].is_null());
 }
 
 impl Trial {

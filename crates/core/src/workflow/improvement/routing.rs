@@ -211,6 +211,8 @@ impl Engine {
                 }
                 let progress = if status == "repairing" {
                     self.observe_applied_request(&project, &row, data)
+                } else if settings.auto_learn && learn::learnable(&data) {
+                    self.learn_unasked(&project, &prefs, &row, data)
                 } else {
                     self.route_one(&project, authorized.as_ref(), &prefs, &row, data)
                 };
@@ -414,7 +416,7 @@ impl Engine {
         let facts = &request.data;
         if let Some(stop) = stopped(facts) {
             return Some(json!({"kind":"stopped","request_revision":request.revision,
-                "reason_code":stop}));
+                "reason_code":stop,"reason":facts["reason"],"request_id":request.id}));
         }
         let Some(revision) = applied(facts) else {
             return (facts["status"] == "finished" && facts["outcome"] == "delivered")

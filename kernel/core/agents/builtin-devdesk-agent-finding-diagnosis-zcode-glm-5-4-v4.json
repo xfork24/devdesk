@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-finding-diagnosis-zcode-glm-5-4",
+  "revision": 4,
+  "name": "Finding Diagnosis · ZCode · GLM 5.4",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:2",
+  "capability_ref": "builtin-devdesk-capability-finding-diagnosis-zcode-glm-5-4:4",
+  "data": {}
+}

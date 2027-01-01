@@ -299,7 +299,7 @@
       "field": "cases[].expected.<字段>.$workbook",
       "reason": "工作簿预期错写在 first 或与首单同输入且无附件的正例中，或 sheets 的 name、columns、rows 不完整",
       "owner": "接入 outline",
-      "fix": "按 {\"$workbook\":{\"sheets\":[{\"name\",\"columns\",\"rows\"}]}} 填写，放入带文件的正例或回归用例，每行列数与 columns 一致；output_schema 须说明该字段值为文件 file_id 并另写文件名格式；首单文件由平台按公开正例的交付摘要核对",
+      "fix": "按 {\"$workbook\":{\"sheets\":[{\"name\",\"columns\",\"rows\"}]}} 填写，放入带文件的正例或回归用例，每行列数与 columns 一致；output_schema 须说明该字段值为文件 file_id 并另写文件名格式；不带附件的首单，文件由平台按同输入公开正例的交付摘要核对；首单要上传附件时按首单文件的写法",
       "checked_by": "release/lifecycle/signed_workbook.rs"
     },
     {
@@ -379,7 +379,7 @@
       "field": "trial.first_files",
       "reason": "首单动态生成的文件并非来自同输入公开正例的交付文件",
       "owner": "接入 build",
-      "fix": "在 cases 中保留一条与 first.input 相同且不带附件的公开正例",
+      "fix": "首单不带附件时，在 cases 中保留一条与 first.input 相同且不带附件的公开正例；首单要上传附件时没有这一项，不传取件摘要，也不为此退回设计",
       "checked_by": "release/service_trial.rs"
     },
     {

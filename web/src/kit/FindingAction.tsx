@@ -134,6 +134,9 @@ function Learn({ request, projectId, finding, send }: ActionProps) {
         });
       }}
     >
+      {finding.data.lesson_blocked && (
+        <p role="status">没有自动启用：{finding.data.lesson_blocked}</p>
+      )}
       <p>
         确认后，{draft.agent_ref}{" "}
         在本项目的同类任务里会读到它。这里只写做法，业务验收规则请写进需求。

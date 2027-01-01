@@ -273,11 +273,10 @@ impl Engine {
             )?;
             if known[0].value.is_none() {
                 // A process may have died between the durable stop intent and
-                // the launch fence. Only the original, still-prepared worker
-                // with no stop observation can restore that local fence. The
-                // read-only proof below remains mandatory before any release.
+                // the launch fence, or the stop failed before it got that far. Only
+                // the original, still-prepared worker can restore that local fence.
+                // The read-only proof below remains mandatory before any release.
                 if !granted
-                    && observations[0].value.is_none()
                     && execution.kind == RuntimeExecutionKind::Harness
                     && execution.status == Status::Prepared
                     && execution.container_id.is_none()

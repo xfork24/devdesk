@@ -163,7 +163,7 @@ def configure(client, project, baseline, fields, cases, evaluation):
     existing = client.rpc("query.workflow_improvement")
     return client.command("workflow.improvement.configure", project, existing["revision"], {
         "enabled": True, "baseline_ref": baseline, "proposer_ref": PROPOSER,
-        "proposal_workflow_ref": "software-development.workflow-improvement-proposal:3",
+        "proposal_workflow_ref": "software-development.workflow-improvement-proposal:4",
         "required_skill_refs": ["builtin-skill-agent-improvement:1", "software-development.skill-workflow-improvement:1"],
         "feedback_workflow_ref": "software-development.workflow-improvement-feedback:4",
         "failure_step": "compare", "failure_code": "domain_handler_rejected", "editable_fields": {PATCH: fields},

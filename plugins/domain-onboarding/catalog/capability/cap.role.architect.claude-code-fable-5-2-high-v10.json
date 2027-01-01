@@ -1,0 +1,32 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.architect.claude-code-fable-5-2-high",
+  "revision": 10,
+  "scope": "global",
+  "name": "Domain Architecture Capability · Claude Code · Claude Fable 5.2 High",
+  "role_refs": [
+    "domain-onboarding.role.architect:1"
+  ],
+  "model_ref": "builtin-model-claude-fable-5-2-high:1",
+  "harness_ref": "builtin-harness-claude-code-managed:1",
+  "skills": [
+    "domain-onboarding.skill.architect:20"
+  ],
+  "tools": [
+    "builtin-tool-material-process:7",
+    "builtin-tool-workflow-outputs-read:4",
+    "builtin-tool-spec-lint:4"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  },
+  "spec_refs": [
+    "domain-onboarding.spec.onboarding_outline:8"
+  ]
+}

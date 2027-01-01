@@ -54,6 +54,15 @@ export function DiagnosisSettings({
         />
         自动诊断问题
       </label>
+      <label className="improvement-check">
+        <input
+          type="checkbox"
+          checked={Boolean(data.observe && data.diagnose && data.auto_learn)}
+          disabled={busy || !allowed || !data.observe || !data.diagnose}
+          onChange={(event) => void save({ auto_learn: event.target.checked })}
+        />
+        岗位自身的问题，按诊断结论自动记为经验，不再逐条确认
+      </label>
       {diagnosis && data.observe && data.diagnose && (
         <fieldset className="diagnosis-agent" disabled={busy || !allowed}>
           <legend>只读诊断</legend>

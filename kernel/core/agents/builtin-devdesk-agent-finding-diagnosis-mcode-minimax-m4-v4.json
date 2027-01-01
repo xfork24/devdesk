@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "builtin-devdesk-agent-finding-diagnosis-mcode-minimax-m4",
+  "revision": 4,
+  "name": "Finding Diagnosis · mcode · MiniMax M4",
+  "scope": "global",
+  "role_ref": "builtin-devdesk-role-administrator:2",
+  "capability_ref": "builtin-devdesk-capability-finding-diagnosis-mcode-minimax-m4:4",
+  "data": {}
+}

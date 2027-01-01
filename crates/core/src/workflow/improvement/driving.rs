@@ -608,6 +608,17 @@ impl Iteration<'_> {
             "提案并非原授权 Agent 的产物",
         )?;
         self.verify_proposer(&output)?;
+        if let Some(settled) = content["no_change"].as_str() {
+            let mut next = self.request.data.clone();
+            next["reason"] = json!(settled);
+            next["candidate"] = content.clone();
+            next["proposal_output"] = output;
+            return self.save(
+                Event::Stop(Reason::ExistingCapability),
+                next,
+                reads.merge(run_guards(&run))?,
+            );
+        }
         if let Some(target) = &self.policy.platform {
             let (registration, registration_reads, registration_output) =
                 self.source_output(&run, "register", "result", "")?;

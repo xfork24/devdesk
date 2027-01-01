@@ -200,6 +200,16 @@ fn owned(value: &Value) -> Option<Id> {
 /// A workflow step as it is now or as its history kept it. Both name the same evidence.
 pub(super) fn step(value: &Value) -> Option<Signal> {
     let failure = &value["failure"];
+    // A restart of the Host, and the check the platform makes of a broken turn, are no trouble of
+    // the step. What the check finds is the failure the step is left with.
+    if workflow_recovery::ended_with_host(
+        failure["code"].as_str().unwrap_or_default(),
+        failure["message"].as_str().unwrap_or_default(),
+    ) || value["status"] == "needs_reconciliation"
+        && value["reason"] == workflow_recovery::CHECKING_STOP
+    {
+        return None;
+    }
     let kind = match value["status"].as_str()? {
         "failed" if failure["code"] == "upstream_defect" => SignalKind::DeliveryRejected,
         "failed" if failure["code"] == "needs_manager" => SignalKind::HandedBack,
@@ -528,6 +538,20 @@ mod tests {
         assert_eq!(asked.kind, SignalKind::HandedBack);
         let unknown = with("needs_reconciliation", Value::Null).unwrap();
         assert_eq!(unknown.kind, SignalKind::ResultUnknown);
+        let mut checking = base.clone();
+        checking["status"] = json!("needs_reconciliation");
+        checking["reason"] = json!(workflow_recovery::CHECKING_STOP);
+        assert_eq!(step(&checking), None, "the platform settles this by itself");
+        let broken = |why: &str| {
+            let message = format!("原执行已停止，可以重试此步骤。{why}");
+            with(
+                "failed",
+                json!({"code":"agent_interrupted_retryable","message":message}),
+            )
+        };
+        assert_eq!(broken("中断原因：平台停机或重启"), None);
+        let memory = broken("中断原因：内存用到了上限").unwrap();
+        assert!(memory.form.contains("内存用到了上限"), "{}", memory.form);
         // The history of the same execution is the same evidence.
         let mut kept = base.clone();
         kept["status"] = json!("failed");

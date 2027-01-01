@@ -98,6 +98,10 @@ pub struct RsiPreferences {
     /// After the observation window, allow one read-only diagnosis alongside business work.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub background_diagnosis: bool,
+    /// The operator's standing approval: what the diagnosis says about an Agent is kept as a
+    /// lesson right away. Its uses are judged as ever, and a lesson that hurts is suspended.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_learn: bool,
     /// Project operator's explicit grant for this dedicated, read-only revision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diagnosis_agent_ref: Option<Id>,
@@ -129,6 +133,7 @@ impl Default for RsiPreferences {
             observe: on(),
             diagnose: on(),
             background_diagnosis: false,
+            auto_learn: false,
             diagnosis_agent_ref: None,
             diagnosis_runtime: None,
             repair_project: None,

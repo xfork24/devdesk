@@ -77,6 +77,11 @@ fn planning(data: &Value, root: &str) -> bool {
         && data["delivery_planning"]["instance_id"] == root
 }
 
+/// The run develops what was already proposed. Nothing compares it with another run.
+fn delivers(data: &Value, root: &str) -> bool {
+    data["delivery_execution_id"] == root || planning(data, root)
+}
+
 pub(super) fn admit(data: &mut Value, root: &str, slot: ImprovementRun) -> Result<()> {
     if slot == ImprovementRun::Delivery && planning(data, root) {
         let entry = data["allocations"]
@@ -291,6 +296,16 @@ impl Engine {
     }
 
     // Commit the exact Turn reservation together with its existing open intent.
+    /// Proposals and paired trials run without what the Agents learned, or the comparison would
+    /// measure that too. Delivering an improvement is ordinary development.
+    pub(crate) fn uses_experience(&self, improvement: Option<&(Id, Id)>) -> Result<bool> {
+        let Some((root, request)) = improvement else {
+            return Ok(true);
+        };
+        let row = one(self.store.as_ref(), "governance", request)?;
+        Ok(delivers(&restored(self, &row)?.data, root))
+    }
+
     pub(crate) fn reserve_improvement_turn(
         &self,
         request: &str,
@@ -526,6 +541,10 @@ fn dynamic_delivery_reuses_only_the_exact_planning_reservation() {
     reserve(&mut d, "planned", ImprovementRun::Delivery).unwrap();
     d["allocations"][0]["turns"] = json!(["planner"]);
     d["reserved_turns"] = json!(1);
+    // Only the delivery itself works with what the Agents learned.
+    assert!(delivers(&d, "planned") && !delivers(&d, "proposal"));
+    let started = json!({"status":"delivering","delivery_execution_id":"root","proposal_execution_id":"proposal"});
+    assert!(delivers(&started, "root") && !delivers(&started, "proposal"));
     let mut after: Value = serde_json::from_str(&d.to_string()).unwrap();
     admit(&mut after, "planned", ImprovementRun::Delivery).unwrap();
     assert_eq!(after, d);

@@ -1005,7 +1005,59 @@ impl ports::AgentContextReader for Offered {
         Ok(self.0.lock().unwrap().clone())
     }
 }
-const AGENT: &str = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:3";
+const AGENT: &str = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-3-astra:4";
+
+/// With the operator's standing approval the diagnosed wording is the lesson, with no click. A
+/// trouble that comes back after a lesson is a person's again.
+#[test]
+fn a_standing_approval_keeps_the_diagnosed_lesson_without_a_person() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut e = setup(temp.path());
+    e.context_reader = Some(Arc::new(Offered::default()));
+    let project = e.store.project_id().unwrap();
+    let approve = |auto: Option<bool>| {
+        let now = load(&e, json!({"view":"experience"}));
+        let mut preferences = json!({"provide":auto.is_some(),"receive":true,"observe":true,
+            "diagnose":true,"background_diagnosis":true});
+        if let Some(auto) = auto {
+            preferences["auto_learn"] = json!(auto);
+        }
+        e.execute(
+            "workflow.improvement.experience",
+            Command {
+                command_id: id(),
+                target: e.store.project_id(),
+                expected_revision: now["revision"].as_u64(),
+                payload: json!({"preferences":preferences}),
+            },
+        )
+        .unwrap();
+        load(&e, json!({"view":"experience"}))["data"]["auto_learn"] == true
+    };
+    assert!(approve(Some(true)));
+    assert!(approve(None), "a client that does not know it keeps it");
+    refused(&e, "invalid_params", "没照做");
+    let found = settled_in(&e, "invalid_params", "watching");
+    let read = || load(&e, json!({"view":"finding","id":found}))["data"].clone();
+    let lesson = read()["repair"]["lesson_id"].as_str().unwrap().to_owned();
+    let (kept, _) = e.read_lesson(&project, &lesson).unwrap().unwrap();
+    assert_eq!(kept.status, devdesk_domain::LessonStatus::Active);
+    assert_eq!(kept.lesson, "一次报全所有缺项");
+    assert_eq!(read()["repair"]["by"]["kind"], "project_preference");
+
+    refused_at(&e, "invalid_params", "没照做", now_ms() + 10);
+    settled_in(&e, "invalid_params", "classified");
+    for _ in 0..6 {
+        drive_manager(&e);
+    }
+    assert_eq!(read()["status"], "classified");
+    assert!(
+        read()["lesson_blocked"]
+            .as_str()
+            .unwrap()
+            .contains("请人工判断")
+    );
+}
 
 #[test]
 fn a_lesson_is_kept_only_when_a_person_words_it_and_is_judged_by_its_uses() {
@@ -1355,7 +1407,7 @@ fn independent_diagnosis_agent_is_frozen_and_can_return_to_the_default() {
         )
     };
     let before = read();
-    let agent = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-2-sol:3";
+    let agent = "builtin-devdesk-agent-finding-diagnosis-codex-gpt-6-2-sol:4";
     assert_eq!(before["diagnosis"]["agent_ref"], AGENT);
     assert!(
         before["diagnosis"]["agents"]

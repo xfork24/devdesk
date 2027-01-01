@@ -2,6 +2,7 @@
 
 ## v1
 
+- 2027-01-02：复核使用流程 model_review:18 和标准 consultation:19，评审岗技能写明首单带附件时怎样核对成品。输入和输出不变。
 - 2027-01-01：技术复验使用流程 model_review:17 和标准 consultation:18。输入、输出和处理行为不变。
 - 2026-12-31：技术复验使用流程 model_review:16 和标准 consultation:17。输入、输出和处理行为不变。
 - 2026-12-31：技术复验使用流程 model_review:15 和标准 consultation:16。输入、输出和处理行为不变。

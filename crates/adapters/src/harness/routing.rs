@@ -75,7 +75,7 @@ macro_rules! provider {
                 self.check(s)?;
                 require(e.session_id == s.id, "只读核对改变了 worker 归属")?;
                 let cell=self.workers.cell(&s.id)?;
-                let _slot=cell.lock().map_err(storage)?;
+                let mut slot=cell.lock().map_err(storage)?;
                 let base = self.workers.location(s)?;
                 require(uuid::Uuid::parse_str(&e.operation_id).is_ok(),"worker 操作身份无效")?;
                 let fence=base.join("coordinator").join(format!("{}.stop-fence.json",e.operation_id));
@@ -89,6 +89,11 @@ macro_rules! provider {
                     if container.running { return Ok(None); }
                     require(e.container_id.as_ref().is_none_or(|id| id == &container.id), "停止核对的容器身份不符")?;
                 }
+                // The proof ends the worker as a stop of our own does, so the next turn can start.
+                if slot.as_ref().is_some_and(|worker| worker.operation == e.operation_id) {
+                    *slot = None;
+                }
+                self.workers.stopped_start(&s.id, &e.operation_id)?;
                 Ok(Some(WorkerStop { operation_id:e.operation_id.clone(), writer_revoked:true,
                     mode:"read_only_owned_container_inspection".into(), requires_successor:true }))
             }

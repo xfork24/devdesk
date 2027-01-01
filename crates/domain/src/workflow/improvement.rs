@@ -331,6 +331,11 @@ impl ImprovementRequest {
             {
                 Finished
             }
+            // The proposer found that what exists already settles it. Nobody has to confirm that.
+            (Proposing, Stop(reason @ Reason::ExistingCapability)) => {
+                self.reason_code = Some(reason);
+                Blocked
+            }
             (Proposing, LessonsRecorded) if self.asset == ImprovementAsset::Workflow => Finished,
             (Proposing, Registered) if platform => Delivering,
             (Delivering, Launch(Run::Delivery)) if platform => Delivering,
@@ -574,6 +579,15 @@ mod tests {
                 .transition(LessonsRecorded, 1, 2)
                 .is_err()
         );
+        for asset in [Workflow, Skill, ImprovementAsset::Platform] {
+            let settled = request(asset)
+                .transition(Launch(Run::Proposal), 1, 2)
+                .unwrap()
+                .transition(Stop(Reason::ExistingCapability), 1, 2)
+                .unwrap();
+            assert_eq!(settled.status, Blocked);
+            assert_eq!(settled.reason_code, Some(Reason::ExistingCapability));
+        }
         let with_grant = json!({"policy":{"lesson":{"max_per_run":3}}});
         assert!(!Verifying.lifecycle(&with_grant).can_write);
         assert!(Verifying.lifecycle(&json!({"policy":{}})).can_write);

@@ -1,7 +1,8 @@
 //! Personal lessons from findings, and what became of the lessons that were offered.
 //!
 //! A finding that belongs to an agent becomes a draft: the diagnosis worded it, the platform
-//! names the agent and the evidence. Only a person makes it a lesson, and may reword it first.
+//! names the agent and the evidence. A person makes it a lesson and may reword it first, or the
+//! operator has approved that once for the project (`auto_learn`), for the words of the diagnosis.
 //! Afterwards the observer judges every use by its step, and a lesson that hurts is suspended.
 use super::{observer::SIGNAL, signals::Signal, *};
 use crate::lesson_records::{lesson_key, new_lesson_change};
@@ -234,6 +235,52 @@ impl Engine {
                 revision: 0,
             },
         })
+    }
+
+    /// Keeps the draft as the diagnosis worded it, under the operator's standing approval. A
+    /// trouble that came back after a lesson needs something else, and a person says what.
+    pub(super) fn learn_unasked(
+        &self,
+        project: &str,
+        preferences: &ResourceSnapshot,
+        row: &ResourceSnapshot,
+        mut data: Value,
+    ) -> Result<()> {
+        if data["lesson_blocked"].is_string() {
+            return Ok(());
+        }
+        let Some(draft) = self.lesson_draft(project, &data)? else {
+            return Ok(());
+        };
+        let tried = data["repairs"]
+            .as_array()
+            .is_some_and(|rounds| rounds.iter().any(|r| r["lesson_id"].is_string()));
+        let kept = if tried {
+            Err(err("conflict", "上一条经验没有解决这个问题，请人工判断"))
+        } else if let Some(reason) = draft["reason"].as_str() {
+            Err(err("conflict", reason))
+        } else {
+            let step = LessonStep::Learn {
+                title: text(&draft, "title")?,
+                lesson: text(&draft, "lesson")?,
+            };
+            let by = json!({"kind":"project_preference","revision":preferences.revision});
+            self.learned(project, &row.resource.id, &data, step, &by)
+        };
+        match kept {
+            Ok(kept) => self.save_finding(
+                project,
+                row,
+                kept.data,
+                vec![version(preferences), kept.read],
+                vec![kept.change],
+            ),
+            Err(error) if error.retryable_conflict() => Err(error),
+            Err(error) => {
+                data["lesson_blocked"] = json!(error.message);
+                self.save_finding(project, row, data, vec![version(preferences)], vec![])
+            }
+        }
     }
 
     pub(super) fn lesson_view(&self, project: &str) -> Result<Value> {

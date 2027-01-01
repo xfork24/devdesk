@@ -776,7 +776,9 @@ fn unresolved_rounds(prior: &Value) -> Vec<&str> {
 /// The model never saw that request, or the Host stopped in the middle of the turn, so the Agent
 /// has nothing to correct or explain.
 fn not_its_doing(failure: &Value) -> bool {
-    failure["code"].as_str().is_some_and(crate::workflow_recovery::cut_off)
+    failure["code"]
+        .as_str()
+        .is_some_and(crate::workflow_recovery::cut_off)
         || failure["effect"] == "not_applied"
             && matches!(
                 failure["code"].as_str(),

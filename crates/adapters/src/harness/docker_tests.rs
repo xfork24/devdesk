@@ -289,6 +289,40 @@ fn names_use_domain_initials_full_role_suffix_and_first_eight_uuid_digits() {
 
 #[test]
 #[ignore = "requires the real Docker daemon and the pinned infrastructure image"]
+fn a_container_ended_by_its_memory_limit_is_told_from_one_that_just_ended() {
+    let ended = |script: &str| {
+        let name = format!("devdesk-memory-{}", Uuid::new_v4().simple());
+        let run = |args: &[&str]| {
+            let args: Vec<_> = args.iter().map(|arg| (*arg).to_owned()).collect();
+            capture("docker", &args, Duration::from_secs(60)).unwrap()
+        };
+        run(&[
+            "run",
+            "--pull=never",
+            "--network=none",
+            "--memory=64m",
+            "--memory-swap=64m",
+            "--name",
+            &name,
+            "--entrypoint=node",
+            crate::domain_packages::worker::IMAGE_REFERENCE,
+            "--eval",
+            script,
+        ]);
+        let found = killed_for_memory(&name);
+        assert_eq!(run(&["rm", "--force", &name]).code, 0);
+        found
+    };
+    assert_eq!(
+        ended("const held=[];for(;;)held.push(Buffer.alloc(8<<20,1))"),
+        Some(64)
+    );
+    assert_eq!(ended("process.exit(1)"), None);
+    assert_eq!(killed_for_memory("devdesk-no-such-container"), None);
+}
+
+#[test]
+#[ignore = "requires the real Docker daemon and the pinned infrastructure image"]
 fn legacy_container_can_still_be_found_stopped_and_removed() {
     let dir = tempfile::tempdir().unwrap();
     let sandbox = DockerSandbox::new(dir.path()).unwrap();

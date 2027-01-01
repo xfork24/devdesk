@@ -535,14 +535,14 @@ fn compile_permission_profiles_at(
     Ok(result)
 }
 
-/// An Agent compiles in the same sandbox as the tests and needs the same room for it.
+/// An Agent that compiles needs the same room for it as the tests of its sandbox.
 fn sandbox_limits(sandbox: &ConfigurationRecord) -> Result<ResourceLimits> {
     let definition: SandboxDefinition = sandbox.decode()?;
     Ok(
         if definition.build.is_some_and(|build| build.rust.is_some()) {
             ResourceLimits::rust_build()
         } else {
-            ResourceLimits::default()
+            ResourceLimits::agent()
         },
     )
 }
@@ -1002,7 +1002,7 @@ mod contract_tests {
     use super::*;
 
     #[test]
-    fn only_a_sandbox_with_rust_gives_agents_room_to_compile() {
+    fn an_agent_has_room_for_its_checks_and_a_rust_sandbox_for_compiling() {
         factory_bundle::initialize().unwrap();
         let mut state = ProjectState::default();
         devdesk_core::seed_configuration(&mut state);
@@ -1010,7 +1010,9 @@ mod contract_tests {
             .configuration("builtin-sandbox-docker:5")
             .unwrap()
             .clone();
-        assert_eq!(sandbox_limits(&sandbox).unwrap(), ResourceLimits::default());
+        let granted = sandbox_limits(&sandbox).unwrap();
+        assert_eq!(granted, ResourceLimits::agent());
+        assert!(granted.memory_mb > ResourceLimits::default().memory_mb);
         let record: Value = serde_json::from_str(include_str!(
             "../../../../kernel/engineering/sandboxes/engineering-sandbox-docker-rust-v2.json"
         ))

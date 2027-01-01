@@ -740,9 +740,7 @@ impl Engine {
                                 }
                                 Some("needs_reconciliation") => {
                                     next.status = StepExecutionStatus::NeedsReconciliation;
-                                    next.reason =
-                                        "执行中断，平台正在核对原执行是否已停止。核对完成前不能重试，原输入与回执已保留"
-                                            .into();
+                                    next.reason = crate::workflow_recovery::CHECKING_STOP.into();
                                 }
                                 Some("failed") => {
                                     let failure = &observed["failure"];

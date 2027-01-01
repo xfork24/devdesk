@@ -366,6 +366,9 @@ impl Engine {
                 {
                     preferences.background_diagnosis = previous.background_diagnosis;
                 }
+                if command.payload["preferences"].get("auto_learn").is_none() {
+                    preferences.auto_learn = previous.auto_learn;
+                }
                 if command.payload["preferences"]
                     .get("diagnosis_agent_ref")
                     .is_none()

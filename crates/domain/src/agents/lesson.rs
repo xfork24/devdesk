@@ -134,12 +134,39 @@ impl AgentLesson {
     }
 }
 
+/// Where an absolute path starts. `/acceptance/5` names a field of a document instead, and a
+/// lesson about writing that document has to be able to say it.
+const FILE_ROOTS: [&str; 20] = [
+    "Applications",
+    "Library",
+    "System",
+    "Users",
+    "Volumes",
+    "bin",
+    "dev",
+    "etc",
+    "home",
+    "mnt",
+    "opt",
+    "private",
+    "proc",
+    "root",
+    "run",
+    "srv",
+    "tmp",
+    "usr",
+    "var",
+    "workspace",
+];
+
 /// Absolute or home paths, URLs with credentials and common secret shapes.
 fn contains_locator_or_secret(text: &str) -> bool {
     let lowered = text.to_lowercase();
     text.split_whitespace().any(|word| {
         let word = word.trim_matches(|c: char| "\"'`(),;。，".contains(c));
-        word.starts_with('/') && word[1..].contains('/')
+        word.strip_prefix('/')
+            .and_then(|path| path.split_once('/'))
+            .is_some_and(|(root, _)| FILE_ROOTS.contains(&root))
             || word.starts_with("~/")
             || word.starts_with("file://")
             || word.len() >= 3
@@ -387,7 +414,7 @@ pub fn rank_lessons(
         if relevance <= 0.0 {
             continue;
         }
-        let age_days = query.now.saturating_sub(lesson.updated_at) as f64 / 86_400.0;
+        let age_days = query.now.saturating_sub(lesson.updated_at) as f64 / 86_400_000.0;
         let recency = (-age_days / 180.0).exp();
         let quality = 1.0 + 0.5 * stats.wilson_lower() + 0.3 * lesson.confidence;
         scored.push((relevance * quality * (0.5 + 0.5 * recency), item));
@@ -479,6 +506,8 @@ mod tests {
         assert!(l.validate().is_ok());
         l.lesson = "x".repeat(100_000);
         assert!(l.validate().is_ok());
+        l.lesson = "末尾追加写 /acceptance/5，不写 /acceptance/-".into();
+        l.validate().expect("a place in a document is not a path");
         l.lesson = "见 /Users/someone/project/secret.txt".into();
         assert!(l.validate().is_err());
         l.lesson = "使用 sk-abcdefghijklmnopqrstuv 调用".into();
@@ -517,6 +546,21 @@ mod tests {
         assert_eq!(ranked.len(), 1);
         assert_eq!(ranked[0].lesson_id, "pile");
         assert!(rank_lessons(&items, &query("完全无关 zzz")).is_empty());
+    }
+
+    #[test]
+    fn of_two_equal_lessons_the_fresher_one_comes_first() {
+        const DAY: u64 = 86_400_000;
+        let aged = |id: &str, days: u64| {
+            let mut l = lesson(id, "核对桩基记录的桩号", &["桩基"]);
+            l.title = "核对".into();
+            l.updated_at = (1_000 - days) * DAY;
+            (l, LessonStats::default())
+        };
+        let mut query = query("请处理这份桩基记录");
+        query.now = 1_000 * DAY;
+        let ranked = rank_lessons(&[aged("a", 400), aged("b", 3)], &query);
+        assert_eq!(ranked[0].lesson_id, "b");
     }
 
     #[test]

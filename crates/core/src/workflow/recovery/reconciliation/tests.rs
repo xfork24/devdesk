@@ -260,3 +260,22 @@ fn unadmitted_tool_requires_original_unconsumed_preparation() {
         assert!(!original_preparation(&changed, &c, "w", "e"));
     }
 }
+
+#[test]
+fn whoever_decides_after_a_broken_turn_is_told_what_ended_it() {
+    let said = |content: &str| end_of_turn(Some(&json!({ "content": content })));
+    let error = |code, message| serde_json::to_string(&err(code, message)).unwrap();
+    let full = said(&error(WORKER_OUT_OF_MEMORY, "内存用到了上限")).unwrap();
+    assert!(full.starts_with("中断原因：内存用到了上限。"), "{full}");
+    let gone = said(&error("needs_reconciliation", "协议 worker 已退出")).unwrap();
+    assert_eq!(gone, "中断原因：协议 worker 已退出");
+    let host = said("host_shutdown_stopped_writer_outcome_unknown").unwrap();
+    assert!(ended_with_host(
+        INTERRUPTED_AGENT,
+        &format!("原执行已停止。{host}")
+    ));
+    assert!(!ended_with_host(INTERRUPTED_AGENT, &gone));
+    assert!(!ended_with_host("blocked", &host));
+    assert_eq!(said("some other status"), None);
+    assert_eq!(end_of_turn(None), None);
+}

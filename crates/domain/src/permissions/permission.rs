@@ -101,6 +101,15 @@ impl Default for ResourceLimits {
     }
 }
 impl ResourceLimits {
+    /// An Agent holds its own process, the checks it runs and what they start, all at once.
+    pub fn agent() -> Self {
+        Self {
+            memory_mb: 4096,
+            cpus: 2,
+            pids: 512,
+            tmp_mb: 512,
+        }
+    }
     /// Compiling and linking Rust needs more room than running a script.
     pub fn rust_build() -> Self {
         Self {

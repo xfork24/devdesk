@@ -159,6 +159,17 @@ impl ConversationAuthority {
     }
 }
 
+/// What an Agent learned is a suggestion, so a turn goes on without it. The reason is still told.
+fn optional<T: Default>(what: &str, found: Result<T>) -> T {
+    found.unwrap_or_else(|error| {
+        eprintln!(
+            "{what} left out of a turn: {} {}",
+            error.code, error.message
+        );
+        T::default()
+    })
+}
+
 impl Engine {
     pub(crate) fn resume_conversation_dispatch(
         &self,
@@ -193,7 +204,7 @@ impl Engine {
                 // The Docker worker can open asynchronously. The original launch
                 // controls eligibility, the delivery still re-reads both grants.
                 allow_experience: seed.data["allow_experience"] == true
-                    && source.improvement.is_none(),
+                    && self.uses_experience(source.improvement.as_ref())?,
                 request,
                 turn: turn.clone(),
                 authority: serde_json::from_value(seed.data["authority"].clone())
@@ -303,7 +314,7 @@ impl Engine {
             "恢复不能替换原 worker",
         )?;
         let allow_experience = seed.data["allow_experience"] == true
-            && source.improvement.is_none()
+            && self.uses_experience(source.improvement.as_ref())?
             && crate::platform_facts::one(
                 self.store.as_ref(),
                 "governance",
@@ -730,6 +741,7 @@ impl Engine {
                 require(row.value.is_some(), "启动的精确源或材料缺失")?;
             }
         }
+        let allow_experience = self.uses_experience(source.improvement.as_ref())?;
         let mut changes = Vec::new();
         if let Some((root, request_id)) = &source.improvement {
             match self.reserve_improvement_turn(request_id, root, turn, &mut guards) {
@@ -771,7 +783,7 @@ impl Engine {
             "打开原生会话".into(),
             1,
             None,
-            json!({"status":"prepared","allow_experience":source.improvement.is_none(),"admission":queue,"started_at":request.execution.started,"session_id":session.id,"turn_id":turn.id,"worker_operation_id":request.execution.operation_id,"execution_id":request.execution.id,"request_digest":configuration_hash(&request),"request":self.store.encode_runtime_value(&json!(request))?,"input_digest":turn.input_digest,"fingerprint":digest,
+            json!({"status":"prepared","allow_experience":allow_experience,"admission":queue,"started_at":request.execution.started,"session_id":session.id,"turn_id":turn.id,"worker_operation_id":request.execution.operation_id,"execution_id":request.execution.id,"request_digest":configuration_hash(&request),"request":self.store.encode_runtime_value(&json!(request))?,"input_digest":turn.input_digest,"fingerprint":digest,
                 "authority":authority,"task_record_id":source.task_record_id,"context_record_id":source.context_record_id,"specification_snapshot_id":request.snapshot.as_ref().map(|s|&s.id),
                 "basis":{"session_revision":request.session.revision,"turn_revision":next_turn.revision},"origin":{"kind":"runtime_coordinator","session_id":session.id,"turn_id":turn.id}}),
             false,
@@ -806,7 +818,7 @@ impl Engine {
             time: now() as i64,
         })?;
         Ok(outcome.applied.then_some(ConversationStart {
-            allow_experience: source.improvement.is_none(),
+            allow_experience,
             request,
             turn: next_turn,
             authority,
@@ -1175,12 +1187,12 @@ impl Engine {
         authority: Vec<ResourceVersion>,
     ) -> Result<()> {
         let references = if input.allow_experience {
-            self.task_references(&input.request).unwrap_or_default()
+            optional("experience", self.task_references(&input.request))
         } else {
             vec![]
         };
         let offered = if input.allow_experience {
-            self.task_lessons(&input.request).unwrap_or_default()
+            optional("lessons", self.task_lessons(&input.request))
         } else {
             Default::default()
         };

@@ -6,6 +6,7 @@ use super::{
     signals::{Signal, SignalKind},
     *,
 };
+use std::collections::BTreeSet;
 
 /// Occurrences shown to the diagnosis, newest first. They share one cause already.
 const OCCURRENCES: usize = 5;
@@ -227,6 +228,17 @@ fn excerpt(kind: &str, data: &Value) -> Value {
         }
         _ => json!({}),
     }
+}
+
+/// What the work was sent back for. The manager names the points in its reason and quotes them
+/// from the review in its assessment, so the quotation marks do not enclose customer content.
+fn sent_back(rework: &Value) -> Value {
+    let words = |key: &str| {
+        let text = rework["assessment"][key].as_str().unwrap_or_default();
+        plain(&text.replace(['「', '」'], " "))
+    };
+    json!({"findings":words("assessment"),"wanted":words("acceptance_requirements"),
+        "policy":rework["assessment"]["policy"],"target":rework["assessment"]["target"]})
 }
 
 /// Whether this record of a step is the attempt the signal was raised from. The step goes on in
@@ -464,12 +476,53 @@ impl Engine {
         }
         if source.kind == "governance" {
             let record = restored(self, &row)?;
-            return Ok(excerpt(&record.r#type, &record.data));
+            let mut told = excerpt(&record.r#type, &record.data);
+            if signal.kind == SignalKind::Rework
+                && let Some(rework) = self.rework_of(&record.data)?
+            {
+                told["review"] = sent_back(&rework);
+            }
+            return Ok(told);
         }
         Ok(excerpt(
             &source.kind,
             &self.store.restore_runtime_value(value)?,
         ))
+    }
+
+    /// The order a decision to send work back gave to the round that followed.
+    fn rework_of(&self, decision: &Value) -> Result<Option<Value>> {
+        let (Some(run), Some(sent_back)) = (
+            decision["instance_id"].as_str(),
+            decision["execution_id"].as_str(),
+        ) else {
+            return Ok(None);
+        };
+        let stored = one(self.store.as_ref(), "governance", run)?;
+        if stored.value.is_none() {
+            return Ok(None);
+        }
+        let steps = restored(self, &stored)?.data["steps"].take();
+        for step in steps.as_array().into_iter().flatten() {
+            let mut round = step.clone();
+            let mut seen = BTreeSet::new();
+            loop {
+                let rework = &round["rework"];
+                let earlier = rework["previous_execution_id"].as_str();
+                if earlier == Some(sent_back) {
+                    return Ok(Some(rework.clone()));
+                }
+                let Some(earlier) = earlier.map(str::to_owned) else {
+                    break;
+                };
+                let kept = one(self.store.as_ref(), "workflow_history_source", &earlier)?;
+                if !seen.insert(earlier) || kept.value.is_none() {
+                    break;
+                }
+                round = restored(self, &kept)?.data;
+            }
+        }
+        Ok(None)
     }
 
     /// Whether the quoted words stand in the evidence or configuration the citation names.
@@ -525,6 +578,21 @@ mod tests {
             plain("密钥 sk-proj-a1B2c3D4e5F6g7H8i9J0k 与 \"a1B2c3D4e5F6g7H8i9J0k\" 无效"),
             "密钥 … 与 \"…\" 无效"
         );
+    }
+
+    #[test]
+    fn work_sent_back_carries_what_the_review_said() {
+        let told = sent_back(
+            &json!({"reason":"M06 退回","assessment":{"policy":"definition_review",
+            "target":"producer_step","acceptance_requirements":"逐项核验 M06",
+            "assessment":"报告原文：M06「试装场景未提供该检查路径，样例写的是“甲方 合同”」"}}),
+        );
+        assert_eq!(
+            told["findings"],
+            "报告原文：M06 试装场景未提供该检查路径，样例写的是“…” "
+        );
+        assert_eq!(told["wanted"], "逐项核验 M06");
+        assert_eq!(told["target"], "producer_step");
     }
 
     #[test]

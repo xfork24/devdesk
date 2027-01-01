@@ -439,8 +439,8 @@ mod workflow_readiness;
 #[path = "workflow/recovery/mod.rs"]
 mod workflow_recovery;
 pub use workflow_recovery::{
-    DISPATCH_EVIDENCE_TAG, ProviderWaitEntry, REPEAT_ON_START, controller_provider_wait,
-    provider_wait_view, step_operation, step_provider_wait,
+    DISPATCH_EVIDENCE_TAG, ProviderWaitEntry, REPEAT_ON_START, WORKER_OUT_OF_MEMORY,
+    controller_provider_wait, provider_wait_view, step_operation, step_provider_wait,
 };
 #[path = "workflow/execution/launch_bindings.rs"]
 mod launch_bindings;

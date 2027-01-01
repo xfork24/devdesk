@@ -512,6 +512,11 @@ impl Engine {
                 let current = one(self.store.as_ref(), "workflow_turn_observation", &tid)?;
                 let calls = one(self.store.as_ref(), "step_platform_calls", &next.id)?;
                 let made = one(self.store.as_ref(), "step_platform_effects", &next.id)?;
+                let end = end_of_turn(
+                    one(self.store.as_ref(), "turn_status_reason", &tid)?
+                        .value
+                        .as_ref(),
+                );
                 commit.witness([
                     version(&selected),
                     version(&current),
@@ -588,11 +593,15 @@ impl Engine {
                         INTERRUPTED_AGENT
                     }
                     .into(),
-                    message: if checkpoint.is_some() {
-                        "原执行已停止，工作区改动已保留，可以重试此步骤".into()
-                    } else {
-                        "原执行已停止，可以重试此步骤".into()
-                    },
+                    message: format!(
+                        "{}{}",
+                        if checkpoint.is_some() {
+                            "原执行已停止，工作区改动已保留，可以重试此步骤"
+                        } else {
+                            "原执行已停止，可以重试此步骤"
+                        },
+                        end.map(|end| format!("。{end}")).unwrap_or_default()
+                    ),
                     source_ref: checkpoint.unwrap_or(tid),
                     kind: ExecutionFailureKind::Technical,
                     effect: ExecutionFailureEffect::Applied,

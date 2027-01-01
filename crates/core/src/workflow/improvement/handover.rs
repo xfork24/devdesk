@@ -35,12 +35,27 @@ fn handed_over(project: &str, data: &Value) -> Option<(Id, Id)> {
     (data["status"] == "repairing").then(|| (target.to_owned(), request.to_owned()))
 }
 
+/// Whether another project may be asked to repair this finding.
+fn offered(data: &Value) -> bool {
+    repair::repairable(data)
+        && !matches!(
+            data["signal"].as_str(),
+            Some("result_unknown" | "operator_stepped_in")
+        )
+}
+
 /// Records what became of the request. Returns whether the finding did not know it yet.
 pub(super) fn take_outcome(data: &mut Value, outcome: &Value) -> Result<bool> {
     if data["status"] != "repairing" {
         return Ok(false);
     }
     match outcome["kind"].as_str() {
+        // Nothing was missing, so nothing is left to repair. It opens again if it comes back.
+        Some("stopped") if outcome["reason_code"] == "existing_capability" => {
+            data["status"] = json!("closed");
+            data["repair"]["closed"] = json!({"at":now(),"reason":outcome["reason"],
+                "by":{"kind":"improvement_request","id":outcome["request_id"]}});
+        }
         Some("stopped") => {
             data["status"] = json!("repair_blocked");
             data["repair"]["stop"] = json!({"request_revision":outcome["request_revision"],
@@ -106,17 +121,24 @@ impl Engine {
         }
         let mut out = vec![];
         for (id, _, data) in self.next_findings("handover", "classified")? {
-            if !repair::repairable(&data)
-                || matches!(
-                    data["signal"].as_str(),
-                    Some("result_unknown" | "operator_stepped_in")
-                )
-                || self.cause_in_repair(&project, &data)?
-            {
+            if !offered(&data) || self.cause_in_repair(&project, &data)? {
                 continue;
             }
             let category = text(&data, "category")?;
-            if takes(&category)?.is_none_or(|since| opened(&data) <= since) {
+            let since = takes(&category)?;
+            let accepted = |data: &Value| since.is_some_and(|since| opened(data) > since);
+            if !accepted(&data) {
+                continue;
+            }
+            // One cause is one request. The same finding speaks for the others every time, so a
+            // handover that was cut off is repeated under the same name.
+            let others = self.same_cause(&project, &data)?;
+            if others.iter().any(|other| {
+                other.id < id
+                    && other.data["category"] == category
+                    && offered(&other.data)
+                    && accepted(&other.data)
+            }) {
                 continue;
             }
             let bundle = self.finding_evidence(&project, &data)?;
@@ -335,6 +357,16 @@ mod tests {
         assert_eq!(data["status"], "repair_blocked");
         assert!(!take_outcome(&mut data, &stopped).unwrap());
         assert!(!followed(&repairing("operator")));
+        // What exists already settles it: the finding ends, and opens again if it comes back.
+        let mut data = repairing("project_policy");
+        let settled = json!({"kind":"stopped","request_revision":4,"request_id":"r",
+            "reason_code":"existing_capability","reason":"现有流程已覆盖"});
+        assert!(take_outcome(&mut data, &settled).unwrap());
+        assert_eq!(data["status"], "closed");
+        assert_eq!(data["repair"]["closed"]["reason"], "现有流程已覆盖");
+        let at = data["repair"]["closed"]["at"].as_u64().unwrap();
+        assert!(repair::recurred(&mut data, at + 1));
+        assert_eq!(data["status"], "classified");
     }
 
     #[test]

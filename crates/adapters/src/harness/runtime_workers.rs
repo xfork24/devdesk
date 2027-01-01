@@ -790,12 +790,23 @@ impl RuntimeWorkers {
     ) -> Result<T> {
         let cell = self.cell(&session.id)?;
         let mut slot = cell.lock().map_err(storage)?;
-        f(slot.as_mut().ok_or_else(|| {
+        let worker = slot.as_mut().ok_or_else(|| {
             err(
                 "needs_reconciliation",
                 "worker 不在本次进程中，先核对资源，禁止重发输入",
             )
-        })?)
+        })?;
+        f(worker).map_err(|error| {
+            if error.code == "needs_reconciliation"
+                && let Some(limit) = docker::killed_for_memory(&worker.container)
+            {
+                return err(
+                    devdesk_core::WORKER_OUT_OF_MEMORY,
+                    format!("Agent 容器的内存用到了 {limit} MiB 的上限，被系统终止"),
+                );
+            }
+            error
+        })
     }
     pub(super) fn retire_cache(
         &self,

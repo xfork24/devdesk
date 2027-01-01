@@ -212,6 +212,8 @@ fn d13_improvement_delegation_can_only_be_issued_by_the_authenticated_project_op
 // review, publication and first use go through the production engine.
 #[derive(Default)]
 struct ReplyState {
+    /// The proposer finds that what exists already settles the trouble.
+    nothing_to_change: bool,
     pending: std::sync::Mutex<Option<(Id, Value)>>,
     malformed_first_receipts: bool,
     ask_during_trial: bool,
@@ -252,6 +254,9 @@ impl ports::Harness for Acknowledgement {
         }
         let feedback = &task["inputs"]["feedback"];
         let outputs = match task["source"]["step"].as_str().unwrap() {
+            "propose" if self.1.nothing_to_change => {
+                json!({"candidate":{"diagnosis":"seen and covered","no_change":"现有流程已覆盖"}})
+            }
             "propose" if task["inputs"]["request"]["origin"]["structure"].is_object() => {
                 let request = &task["inputs"]["request"];
                 let structure = &request["origin"]["structure"];

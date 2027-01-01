@@ -114,6 +114,35 @@ pub(super) fn stopped_agent_failure_without_effect(session: &Session, observatio
         })
 }
 
+/// The container of an Agent reached its memory limit and was ended by the system.
+pub const WORKER_OUT_OF_MEMORY: &str = "worker_out_of_memory";
+/// Said while the platform finds out how a broken turn ended. It settles that by itself.
+pub(crate) const CHECKING_STOP: &str =
+    "执行中断，平台正在核对原执行是否已停止。核对完成前不能重试，原输入与回执已保留";
+/// Said of a turn that ended because the Host did. Nobody's work is in question then.
+const HOST_ENDED: &str = "中断原因：平台停机或重启";
+/// Why the turn ended, for whoever decides what comes next.
+pub(super) fn end_of_turn(reason: Option<&Value>) -> Option<String> {
+    let said = reason?["content"].as_str()?;
+    if matches!(
+        said,
+        "host_shutdown_stopped_writer_outcome_unknown" | "recovery_stopped_writer_outcome_unknown"
+    ) {
+        return Some(HOST_ENDED.into());
+    }
+    let error: Error = serde_json::from_str(said).ok()?;
+    let advice = if error.code == WORKER_OUT_OF_MEMORY {
+        "。重试时把占内存的检查分开运行，不要同时进行"
+    } else {
+        ""
+    };
+    Some(format!("中断原因：{}{advice}", error.message))
+}
+/// Whether a step only failed because the Host went away under it.
+pub(crate) fn ended_with_host(code: &str, message: &str) -> bool {
+    cut_off(code) && message.ends_with(HOST_ENDED)
+}
+
 pub(crate) const INTERRUPTED_AGENT: &str = "agent_interrupted_retryable";
 /// As [`INTERRUPTED_AGENT`], without a checkpoint of the workspace the turn could write to.
 pub(super) const RESTART_IN_WORKSPACE: &str = "agent_workspace_restart";

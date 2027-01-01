@@ -41,7 +41,7 @@ pub(super) fn register(rows: &mut Vec<Value>) {
         (
             "preferences",
             "自我改进 · 修改项目的改进设置",
-            "input 为 {project_id, changes}。changes 只写要改的字段：observe 自动发现，diagnose 自动诊断，background_diagnosis 业务运行时也诊断，auto_reflect 自动反思，auto_adopt 自动采用个人方法，provide 与 receive 跨项目共享，diagnosis_agent_ref 诊断 Agent。需用户批准。",
+            "input 为 {project_id, changes}。changes 只写要改的字段：observe 自动发现，diagnose 自动诊断，background_diagnosis 业务运行时也诊断，auto_learn 岗位问题自动记为经验，auto_reflect 自动反思，auto_adopt 自动采用个人方法，provide 与 receive 跨项目共享，diagnosis_agent_ref 诊断 Agent。需用户批准。",
         ),
         (
             "decide",

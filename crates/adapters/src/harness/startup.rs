@@ -18,6 +18,10 @@ pub(super) struct Start {
     outcome: Outcome,
 }
 impl Start {
+    /// Whether this start may still touch the worker of the operation.
+    pub(super) fn covers(&self, operation: &str) -> bool {
+        self.operation == operation || !self.stopped
+    }
     fn poll(&mut self) -> Result<Option<SessionReceipt>> {
         if self.stopped {
             return Err(err("cancelled", "原启动操作已停止，不能重新执行").technical_not_applied());
@@ -58,7 +62,10 @@ impl RuntimeWorkers {
                 require(start.fingerprint == fingerprint, "启动身份被不同输入复用")?;
                 return start.poll();
             }
-            require(start.stopped, "前一启动操作尚未取得停止证明")?;
+            if !start.stopped {
+                // Refused before anything began, so the turn failed and can be sent again.
+                return Err(err("blocked", "前一启动操作尚未取得停止证明").technical_not_applied());
+            }
         }
         let (tx, rx) = mpsc::sync_channel(1);
         let cancelled = Arc::new(AtomicBool::new(false));
@@ -101,16 +108,20 @@ impl RuntimeWorkers {
         require(start.operation == execution.operation_id, "启动代次不匹配")?;
         start.poll()
     }
+    /// An operation that was refused has no start of its own here. Ending it leaves the start
+    /// of any other operation as it is.
     pub(super) fn cancel_start(&self, session: &str, operation: &str) -> Result<()> {
-        if let Some(start) = self.starts.lock().map_err(storage)?.get(session) {
-            require(start.operation == operation, "停止不能撤销其他启动代次")?;
+        if let Some(start) = self.starts.lock().map_err(storage)?.get(session)
+            && start.operation == operation
+        {
             start.cancelled.store(true, Ordering::Release);
         }
         Ok(())
     }
     pub(super) fn stopped_start(&self, session: &str, operation: &str) -> Result<()> {
-        if let Some(start) = self.starts.lock().map_err(storage)?.get_mut(session) {
-            require(start.operation == operation, "停止证明不属于当前启动代次")?;
+        if let Some(start) = self.starts.lock().map_err(storage)?.get_mut(session)
+            && start.operation == operation
+        {
             start.stopped = true;
         }
         Ok(())
@@ -156,6 +167,36 @@ mod tests {
         workers.stopped_start("session", "current").unwrap();
         workers.release_start("session", "current").unwrap();
         assert!(workers.starts.lock().unwrap().is_empty());
+    }
+    /// The stop of one worker timed out and was proven later by looking at its container. The
+    /// next turn then starts, and a turn refused in between can still be ended.
+    #[test]
+    fn a_refused_start_is_over_and_ends_without_touching_the_earlier_one() {
+        let root = tempfile::tempdir().unwrap();
+        let workers = RuntimeWorkers::new(root.path()).unwrap();
+        workers.starts.lock().unwrap().insert(
+            "session".into(),
+            Start {
+                operation: "earlier".into(),
+                fingerprint: "fixture".into(),
+                cancelled: Arc::new(AtomicBool::new(false)),
+                stopped: false,
+                outcome: Outcome::Complete(Err(err("fixture", "fixture"))),
+            },
+        );
+        let request: SessionStart = serde_json::from_value(json!({"session":{"id":"session","owner_id":"fixture","agent":"fixture","harness":"fixture","sandbox":"fixture","origin":"external"},"agent":{"id":"fixture","family":"agent","name":"fixture","version":1,"body":""},"skills":[],"execution":{"id":id(),"kind":"harness","session_id":"session","operation_id":"refused","image_digest":"fixture","status":"prepared","writer_revoked":false},"project_root":root.path(),"documents":[]})).unwrap();
+        let error = workers.begin_start(&request).unwrap_err();
+        assert_eq!(
+            error.execution_failure.unwrap().effect,
+            ExecutionFailureEffect::NotApplied
+        );
+        workers.cancel_start("session", "refused").unwrap();
+        workers.stopped_start("session", "refused").unwrap();
+        let state = |check: fn(&Start) -> bool| check(&workers.starts.lock().unwrap()["session"]);
+        assert!(!state(|s| s.stopped || s.cancelled.load(Ordering::Acquire)));
+        workers.stopped_start("session", "earlier").unwrap();
+        assert!(state(|s| s.stopped));
+        assert!(workers.begin_start(&request).unwrap().is_none());
     }
     #[test]
     fn receipt_errors_and_stopped_jobs_are_never_restarted_by_polling() {

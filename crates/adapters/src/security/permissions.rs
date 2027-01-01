@@ -168,7 +168,7 @@ pub fn compile_resolved_permissions(
             }
             .into(),
         },
-        limits: ResourceLimits::default(),
+        limits: ResourceLimits::agent(),
         enforcement: PermissionEnforcementPlan {
             native_options: Some(NativePermissionOptions {
                 provider,

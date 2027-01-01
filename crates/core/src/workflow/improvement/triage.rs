@@ -15,7 +15,7 @@ const DIAGNOSTIC_ROLE: &str = "builtin-devdesk-role-administrator:2";
 pub(super) const DIAGNOSIS_WORKFLOW: &str = "builtin-devdesk-workflow-finding-diagnosis:2";
 const DIAGNOSIS_SKILLS: [&str; 2] = [
     "builtin-skill-agent-improvement:1",
-    "builtin-skill-finding-diagnosis:2",
+    "builtin-skill-finding-diagnosis:3",
 ];
 /// A reply that cites what is not there is asked for once more, then left to a person.
 const ATTEMPTS: u64 = 2;
