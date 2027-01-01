@@ -253,17 +253,8 @@ impl Workspace {
             let id = params["id"]
                 .as_str()
                 .ok_or_else(|| err("invalid_params", "需要 Harness 修订"))?;
-            let global = self.global.configuration_snapshot()?;
-            let (engine, catalog) = if global.record(id).is_some() {
-                (self.configuration.clone(), global)
-            } else {
-                let engine = self.project_engine(params["project_id"].as_str())?;
-                let catalog = engine.store.configuration_snapshot()?;
-                (engine, catalog)
-            };
-            let harness = catalog.state.configuration(id)?;
-            require(harness.r#type == "harness", "需要 Harness 修订")?;
-            return Ok(json!(self.materialize_harness(&engine, harness)?));
+            let (engine, harness) = self.harness_to_prepare(id, params["project_id"].as_str())?;
+            return Ok(json!(self.materialize_harness(&engine, &harness)?));
         }
         if method == "query.history" && params["scope"] == "global" {
             return self

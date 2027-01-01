@@ -67,6 +67,26 @@ impl Workspace {
             })?;
         claude_auth::models(claude_image(runtime)?)
     }
+    /// The engine whose sandbox the image is built for. A named project has its own choice, also
+    /// for a Harness of the shared catalog.
+    pub(super) fn harness_to_prepare(
+        &self,
+        id: &str,
+        project: Option<&str>,
+    ) -> Result<(Arc<Engine>, ConfigurationRecord)> {
+        let engine = match project {
+            Some(project) => self.project_engine(Some(project))?,
+            None => self.configuration.clone(),
+        };
+        let harness = engine
+            .store
+            .configuration_snapshot()?
+            .state
+            .configuration(id)?
+            .clone();
+        require(harness.r#type == "harness", "需要 Harness 修订")?;
+        Ok((engine, harness))
+    }
     pub(super) fn materialize_harness(
         &self,
         e: &Engine,

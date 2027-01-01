@@ -1621,6 +1621,36 @@ mod tests {
 
     #[cfg(feature = "builtin-engineering")]
     #[test]
+    fn a_harness_is_prepared_for_the_sandbox_of_the_named_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let w = workspace(dir.path());
+        w.install_software_domain();
+        let project = create(&w, "Project");
+        let engine = w.project_engine(Some(&project)).unwrap();
+        let first = engine.ensure_project_configuration().unwrap();
+        let mut payload = first["data"].clone();
+        payload["source_configuration_id"] = first["id"].clone();
+        payload["sandbox_ref"] = json!("engineering-sandbox-docker-rust:1");
+        w.dispatch("project.configuration.update", json!({
+            "project_id":project, "target":project, "command_id":id(), "expected_revision":0, "payload":payload
+        })).unwrap();
+        let state = &engine.store.snapshot().unwrap();
+        let defaults = current_template_defaults(state).unwrap();
+        let harness = defaults["harness_ref"].as_str().unwrap();
+        let sandbox = |project: Option<&str>| {
+            let (engine, record) = w.harness_to_prepare(harness, project).unwrap();
+            assert_eq!(record.id, harness);
+            let state = &engine.store.configuration_snapshot().unwrap().state;
+            devdesk_domain::permission_selection(state)
+                .unwrap()
+                .sandbox_ref
+        };
+        assert_eq!(sandbox(Some(&project)), "engineering-sandbox-docker-rust:1");
+        assert_eq!(sandbox(None), "builtin-sandbox-docker:4");
+    }
+
+    #[cfg(feature = "builtin-engineering")]
+    #[test]
     fn dual_domain_template_reset_supports_onboarding_and_software_independently() {
         let dir = tempfile::tempdir().unwrap();
         let w = workspace(dir.path());

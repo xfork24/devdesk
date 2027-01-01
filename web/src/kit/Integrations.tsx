@@ -2276,6 +2276,7 @@ function BindingManager({
               return void run(async () => {
                 await request("runtime.prepare_harness", {
                   id: selected.data.harness_ref,
+                  project_id: project?.id,
                 });
                 setPermissions(
                   await request("query.permission_resources", {
