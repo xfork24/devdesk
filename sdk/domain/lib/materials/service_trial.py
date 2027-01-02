@@ -345,6 +345,17 @@ class ServiceClient:
         reveal = differing is None
         actual = dict(result["result"])
         problems = []
+
+        def download_field(key, file):
+            try:
+                return self.download(request_id, file, key)
+            except Invalid as error:
+                message = f"字段 {key} 下载失败：{error.details['message']}"
+                if reveal:
+                    problems.append((message, key, error.details["code"]))
+                else:
+                    differing[key] = "无法核验交付文件"
+
         for key, value in expected.items():
             if key in measured:
                 continue
@@ -356,9 +367,11 @@ class ServiceClient:
                     differing[key] = "没有交付约定的文件"
                     continue
                 if len(files) != 1:
-                    problems.append((undelivered(key, actual, result["files"]), key))
+                    problems.append((undelivered(key, actual, result["files"]), key, "invalid_material"))
                     continue
-                data = self.download(request_id, files[0], key)
+                data = download_field(key, files[0])
+                if data is None:
+                    continue
                 if capture is not None:
                     destination = capture / digest(data)
                     if not destination.exists():
@@ -375,9 +388,11 @@ class ServiceClient:
                     differing[key] = "没有交付约定的工作簿"
                     continue
                 if len(files) != 1:
-                    problems.append((undelivered(key, actual, result["files"]), key))
+                    problems.append((undelivered(key, actual, result["files"]), key, "invalid_material"))
                     continue
-                data = self.download(request_id, files[0], key)
+                data = download_field(key, files[0])
+                if data is None:
+                    continue
                 try:
                     cells = verify_signed(
                         data, files[0]["name"], value["$workbook"], reveal=reveal
@@ -388,12 +403,12 @@ class ServiceClient:
                     if not reveal:
                         differing[key] = wrong.details["message"]
                         continue
-                    problems.append((str(wrong), wrong.details["location"]))
+                    problems.append((str(wrong), wrong.details["location"], wrong.details["code"]))
                     continue
                 if bound is not None:
                     observed = digest(data)
                     if bound != "trial" and bound != observed:
-                        problems.append((f"H2 工作簿 {key} 下载件摘要与签署不同，请核对实际文件与生成来源", key))
+                        problems.append((f"H2 工作簿 {key} 下载件摘要与签署不同，请核对实际文件与生成来源", key, "invalid_material"))
                         continue
                     result.setdefault("workbook_products", {})[key] = files[0]
                     if capture is not None:
@@ -415,9 +430,9 @@ class ServiceClient:
                         else "结果没有这个字段"
                     )
                     continue
-                problems.append((mismatch(key, value, actual), key))
+                problems.append((mismatch(key, value, actual), key, "invalid_material"))
         if problems:
-            raise Invalid("；".join(text for text, _ in problems), problems[0][1])
+            raise Invalid("；".join(message for message, _, _ in problems), *problems[0][1:])
         return actual
 
     def compare_table(self, request_id, row, described, expected, downloads):
@@ -658,13 +673,13 @@ class ServiceClient:
         recognition = [f for f in row.get("trial_materials", []) if f["operation"] == "recognize"]
         if recognition:
             evidence["recognition"] = recognition
-        self.verify_downloads(request_id, row, "final", downloads)
         measured = quality.annotations(described, row["result"]) if policy is not None else ()
         differing = None if reveal else {}
         evidence["actual"] = self.collect(
             request_id, row, expected, capture, differing=differing, measured=measured,
             workbook_digests=workbook_digests,
         )
+        self.verify_downloads(request_id, row, "final", downloads)
         if row.get("workbook_products"):
             evidence["workbook_products"] = row["workbook_products"]
             dynamic = {

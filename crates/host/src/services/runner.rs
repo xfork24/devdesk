@@ -226,7 +226,7 @@ fn a_refused_receipt_is_told_by_its_fields_and_never_by_its_values() {
     assert_eq!(receipt_outline(&receipt, 1)["materials"], json!("…"));
 }
 
-fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
+pub(super) fn run(app: &App, id: &str, stop: Arc<AtomicBool>) -> Result<()> {
     let w = app.workspace()?;
     let Some(_claim) = local::Claim::acquire(&w, id) else {
         return Ok(());

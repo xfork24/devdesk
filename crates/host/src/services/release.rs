@@ -586,12 +586,43 @@ fn answers(expected: &Value, decisions: &Value) -> Value {
     answered.chain(skipped).collect()
 }
 
+/// An unasked signed response may be left over only if it contributes no values,
+/// as in the SDK trial. Given responses still match in their original order.
+fn matches_workbook_answers(sample: &Value, decisions: &Value) -> bool {
+    fn has_value(value: &Value) -> bool {
+        match value {
+            Value::Null => false,
+            Value::Bool(value) => *value,
+            Value::Number(value) => value.as_f64().is_some_and(|value| value != 0.0),
+            Value::String(value) => !value.is_empty(),
+            Value::Array(value) => !value.is_empty(),
+            Value::Object(value) => !value.is_empty(),
+        }
+    }
+
+    let given = decisions.as_array().map_or(0, Vec::len);
+    answers(sample, decisions).as_array().is_some_and(|rows| {
+        rows.iter()
+            .take(given)
+            .all(|row| row["equal_to_signed"] == true)
+    }) && sample["responses"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .skip(given)
+        .all(|response| match &response["answer"] {
+            Value::Object(values) => !values.values().any(has_value),
+            answer => !has_value(answer),
+        })
+}
+
 /// Resolve a real workbench completion for pre-sign review. The lint and
 /// signing gates only read this ledger, and cannot submit a test request.
 pub(crate) fn workbook_request(
     workspace: &Workspace,
     engine: &devdesk_core::Engine,
     source: &Value,
+    witness: &Value,
     sample: &Value,
     mode: &str,
     field: &str,
@@ -603,7 +634,6 @@ pub(crate) fn workbook_request(
         )
     };
     let basis = &source["basis"];
-    let witness = &basis["service_trial"];
     let project = engine.store.project_id().ok_or_else(missing)?;
     let output = engine
         .describe_material(&project, text(witness, "output_material_id")?)
@@ -668,7 +698,6 @@ pub(crate) fn workbook_request(
                 pins().ok().flatten().is_some_and(|(a, b)| a == b)
             })
     });
-    let answers = answers(sample, &row["decisions"]);
     require(
         row["source"] == LOCAL_SOURCE
             && row["id"] == row["root_request_id"]
@@ -680,9 +709,7 @@ pub(crate) fn workbook_request(
             && row["input"] == sample["input"]
             && row["interaction_mode"] == mode
             && matching_uploads
-            && answers
-                .as_array()
-                .is_some_and(|rows| rows.iter().all(|r| r["equal_to_signed"] == true)),
+            && matches_workbook_answers(sample, &row["decisions"]),
         "签前试办与项目、服务版本、业务输入、附件顺序或作答不符，请重新绑定",
     )?;
     Ok(output)

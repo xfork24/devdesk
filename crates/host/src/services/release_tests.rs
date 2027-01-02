@@ -1,36 +1,32 @@
 use super::*;
 
-/// Submit through the workbench ledger. Only the worker's file effect is
-/// represented by an already sealed file in this synthetic transport fixture.
+/// Exercise the same authorization, package resolution and runner as the workbench.
 pub(crate) fn complete_workbench_workbook(
-    workspace: &Workspace,
-    archive: &MaterialRef,
+    workspace: &std::sync::Arc<Workspace>,
     input: &MaterialRef,
-    output: &MaterialRef,
-) -> Result<Value> {
+    business_input: &Value,
+) -> Result<(Value, MaterialRef)> {
+    let app = super::super::rest_tests::app(workspace.clone(), "127.0.0.1:4321".parse().unwrap());
     let params = json!({"project_id":input.project_id,"service":"demo.record","version":1,
-        "request_key":uid(),"input":{"name":"trial"},"files":[input]});
-    let contract = json!({"id":"demo.record","version":1,"handler":"stock",
-        "modes":["none"],"min_files":1,"max_files":1,
-        "input_schema":{"type":"object"},"output_schema":{"type":"object"}});
-    Ledger::open(workspace)?.write(|tx| {
-        let access = Access::authorize(tx, &Credential::Local("tester".into(), true), &params)?;
-        let receipt =
-            requests::submit(tx, workspace, &access, &params, &archive.sha256, &contract)?;
-        let mut row = tx.load(text(&receipt, "request_id")?)?;
-        row["files"]
-            .as_array_mut()
-            .unwrap()
-            .push(requests::file(json!(output), "intermediate")?);
-        runner::finish(
-            tx,
-            &mut row,
-            &json!({"kind":"complete","files":[output.material_id],
-            "result":{"detail":output.material_id}}),
-        )?;
-        tx.save(&mut row, "request.completed", json!({}))?;
-        Ok(receipt["request_id"].clone())
-    })
+        "request_key":uid(),"input":business_input,"interaction_mode":"interactive","files":[input]});
+    let receipt = super::super::dispatch(
+        &app,
+        &Credential::Local("operator".into(), true),
+        "service.submit",
+        &params,
+        None,
+    )?;
+    let request_id = text(&receipt, "request_id")?;
+    runner::run(&app, request_id, Default::default())?;
+    let row = Ledger::open(workspace)?.read().load(request_id)?;
+    assert_eq!(row["status"], "completed", "{row}");
+    let file = requests::find(&row, &row["result"]["detail"])?;
+    assert_eq!(file["kind"], "final");
+    Ok((
+        receipt["request_id"].clone(),
+        serde_json::from_value(file["reference"].clone())
+            .map_err(|error| err("storage", error.to_string()))?,
+    ))
 }
 
 fn fixture() -> Value {

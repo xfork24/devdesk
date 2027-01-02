@@ -263,8 +263,8 @@ pub(super) fn sealed_sources(
     found
 }
 
-/// Pre-sign checks may use a completed test request from the same project.
-/// The managed build form remains readable for already prepared handoffs.
+/// Pin both completed executions to the same signed case and output digest.
+/// Either execution can come from an authorized workbench or a managed build.
 fn service_output(
     workspace: &Workspace,
     engine: &Engine,
@@ -274,7 +274,44 @@ fn service_output(
     source: &Value,
 ) -> Result<()> {
     let basis = &source["basis"];
-    let witness = &basis["service_trial"];
+    let missing = "缺少可追溯的同版服务实际输出凭据，请交主管补齐签前服务字节复现依据";
+    let replay = &basis["service_replay"];
+    require(replay.is_object(), missing)?;
+    let original = service_execution(
+        workspace,
+        engine,
+        project,
+        definition,
+        field,
+        source,
+        &basis["service_trial"],
+    )?;
+    let repeated = service_execution(
+        workspace, engine, project, definition, field, source, replay,
+    )
+    .map_err(|mut error| {
+        error.message = format!(
+            "签前服务重放未通过：{}，请交主管核对服务字节复现依据",
+            error.message
+        );
+        error
+    })?;
+    require(
+        original != repeated,
+        "签前服务重放须使用独立请求，请交主管补齐同参重放凭据",
+    )
+}
+
+fn service_execution(
+    workspace: &Workspace,
+    engine: &Engine,
+    project: &str,
+    definition: &Value,
+    field: &str,
+    source: &Value,
+    witness: &Value,
+) -> Result<String> {
+    let basis = &source["basis"];
     let plan = &definition["verification"];
     let missing = "缺少可追溯的同版服务实际输出凭据，请交主管补齐签前服务字节复现依据";
     if witness.get("request_id").is_some() {
@@ -290,11 +327,13 @@ fn service_output(
             workspace,
             engine,
             source,
+            witness,
             sample,
             super::super::case_files::mode(sample, &definition["contract"]["delivery_modes"]),
             field,
         )?;
-        return output.verify(&engine.read_material(&output)?);
+        output.verify(&engine.read_material(&output)?)?;
+        return Ok(text(witness, "request_id")?.to_owned());
     }
     let candidate = stored_service_build(engine, witness, missing)?;
     let archive: MaterialRef =
@@ -341,6 +380,11 @@ fn service_output(
             && row["service"] == source["service"]
             && row["version"] == source["version"]
             && row["input"] == sample["input"]
+            && row["interaction_mode"]
+                == super::super::case_files::mode(
+                    sample,
+                    &definition["contract"]["delivery_modes"],
+                )
             && row["digest"] == archive.sha256
             && row["input_sha256"] == json!(uploads.iter().map(|file| file.2).collect::<Vec<_>>())
             && row["project"] == trial["project"]
@@ -363,7 +407,8 @@ fn service_output(
         file.project_id == project && file.purpose == "trial" && product["sha256"] == file.sha256,
         missing,
     )?;
-    file.verify(&engine.read_material(&file)?)
+    file.verify(&engine.read_material(&file)?)?;
+    Ok(text(row, "request_id")?.to_owned())
 }
 
 fn stored_service_build(engine: &Engine, witness: &Value, missing: &str) -> Result<Value> {
@@ -550,26 +595,28 @@ mod tests {
         source["basis"] = json!({"generator":archive.sha256,"output_path":path,
             "service_source":code,"filename":product.name});
         let fail = |source: &Value| {
-            service_output(
+            service_execution(
                 &workspace,
                 &engine,
                 project,
-                &json!({"verification":plan}),
+                &json!({"verification":plan,"contract":{"delivery_modes":["none"]}}),
                 "detail",
                 source,
+                &source["basis"]["service_trial"],
             )
             .unwrap_err()
             .message
         };
         assert!(fail(&source).contains("缺少可追溯"));
         source["basis"]["service_trial"] = json!({"build_id":build_id,"case_index":0});
-        service_output(
+        service_execution(
             &workspace,
             &engine,
             project,
-            &json!({"verification":plan}),
+            &json!({"verification":plan,"contract":{"delivery_modes":["none"]}}),
             "detail",
             &source,
+            &source["basis"]["service_trial"],
         )?;
         source["basis"]["output_path"] = json!("other.mjs");
         assert!(fail(&source).contains("处理器路径"));
@@ -596,11 +643,15 @@ mod tests {
         )?;
         let testing = testing["id"].as_str().unwrap();
         let test_engine = workspace.project_engine(Some(testing))?;
-        let path = "services/stock/handler.mjs";
-        let handler = b"synthetic workbook-producing handler";
-        let code = engine.seal_material(project, "handler.mjs", "source", handler)?;
-        let manifest = json!({"services":[{"id":"demo.record","version":1,"handler":"stock"}],
-            "runtime":{"handlers":{"stock":{"entry":path}}},"files":{(path):code.sha256}});
+        let path = "runtime/worker.wasm";
+        let handler = include_bytes!("../../../../../../tests/fixtures/workbook-replay-worker.wat");
+        let code = engine.seal_material(project, "worker.wasm", "source", handler)?;
+        let manifest = json!({"format":2,"id":"demo","version":"1.0.0","domain_protocol":3,
+            "requires":{"handlers":[],"extensions":[]},
+            "services":[{"id":"demo.record","version":1,"title":"Stock","handler":"demo.stock",
+                "modes":["interactive"],"min_files":1,"max_files":1,
+                "input_schema":{"type":"object"},"output_schema":{"type":"object"}}],
+            "runtime":{"entry":path,"handlers":{"demo.stock":{}}},"files":{(path):code.sha256}});
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         for (name, bytes) in [
             ("manifest.json", serde_json::to_vec(&manifest).unwrap()),
@@ -610,64 +661,87 @@ mod tests {
                 .unwrap();
             zip.write_all(&bytes).unwrap();
         }
-        let archive = engine.seal_material(
-            project,
-            "stock.zip",
-            "package",
-            &zip.finish().unwrap().into_inner(),
-        )?;
+        let bytes = zip.finish().unwrap().into_inner();
+        let archive = engine.seal_material(project, "stock.zip", "package", &bytes)?;
+        let packages = workspace.domain_packages()?;
+        let installed = packages.install(&bytes)?;
+        assert_eq!(installed["digest"], archive.sha256);
+        packages.activate(&archive.sha256, packages.epoch()?, |_| Ok(()), |_| Ok(()))?;
+        packages.bind_project(testing, &archive.sha256)?;
+
         let input = engine.seal_material(project, "stock.csv", "input", b"Count\n7\n")?;
         let test_input = engine.share_material(&test_engine, &input, "grant-input", "operator")?;
-        let output = test_engine.seal_material(
-            testing,
-            "stock.txt",
-            "output",
-            br#"{"format":"0.0","value":7}"#,
-        )?;
         let files =
             json!([{"material_id":input.material_id,"name":input.name,"sha256":input.sha256}]);
-        let sample = json!({"kind":"positive","input":{"name":"trial"},"files":files,
+        let mut sample = json!({"kind":"positive","input":{"name":"trial"},"files":files,
+            "responses":[{"role":"requester","action":"confirm","answer":{"values":{}}}],
             "expected":{"detail":{"$workbook":{"sheets":[{"name":"Stock","columns":["Count"],"rows":[[7]]}]}}}});
-        let definition =
-            json!({"verification":{"cases":[sample]},"contract":{"delivery_modes":["none"]}});
+        let definition = |sample: &Value| json!({"verification":{"cases":[sample]},"contract":{"delivery_modes":["interactive"]}});
+        let complete = |input: &Value| {
+            crate::services::release::complete_workbench_workbook(&workspace, &test_input, input)
+        };
+        let (request, output) = complete(&sample["input"])?;
+        let witness = |request, material: &MaterialRef| {
+            json!({"archive_material_id":archive.material_id,
+                "output_material_id":material.material_id,"request_id":request})
+        };
         let mut source = json!({"service":"demo.record","version":1,"case_index":0,"sha256":output.sha256,
             "basis":{"generator":archive.sha256,"output_path":path,"service_source":code.sha256,
-                "filename":output.name,"service_trial":{"archive_material_id":archive.material_id,
-                    "output_material_id":output.material_id,"request_id":"missing"}}});
-        let check = |definition: &Value, source: &Value| {
-            service_output(&workspace, &engine, project, definition, "detail", source)
+                "filename":output.name,"service_trial":witness(request.clone(), &output)}});
+        let check = |sample: &Value, source: &Value| {
+            service_output(
+                &workspace,
+                &engine,
+                project,
+                &definition(sample),
+                "detail",
+                source,
+            )
         };
         assert!(
-            check(&definition, &source)
+            check(&sample, &source)
                 .unwrap_err()
                 .message
                 .contains("交主管")
         );
-        source["basis"]["service_trial"]["request_id"] =
-            crate::services::release::complete_workbench_workbook(
-                &workspace,
-                &archive,
-                &test_input,
-                &output,
-            )?;
+
+        let (replay, repeated) = complete(&sample["input"])?;
+        assert_eq!(output.sha256, repeated.sha256);
+        let shared_replay =
+            test_engine.share_material(&engine, &repeated, "grant-replay", "operator")?;
+        source["basis"]["service_replay"] = witness(replay, &shared_replay);
         assert!(
-            check(&definition, &source)
+            check(&sample, &source)
                 .unwrap_err()
                 .message
                 .contains("成品授权")
         );
         let grant = test_engine.share_material(&engine, &output, "grant-output", "operator")?;
-        source["basis"]["service_trial"]["output_material_id"] = json!(grant.material_id);
-        check(&definition, &source)?;
+        source["basis"]["service_trial"] = witness(request, &grant);
+        check(&sample, &source)?;
+
+        let mut duplicate = source.clone();
+        duplicate["basis"]["service_replay"] = duplicate["basis"]["service_trial"].clone();
+        assert!(
+            check(&sample, &duplicate)
+                .unwrap_err()
+                .message
+                .contains("独立请求")
+        );
+        let mut correction = sample.clone();
+        correction["responses"][0]["answer"]["values"]["1:count"] = json!(8);
+        assert!(
+            check(&correction, &source)
+                .unwrap_err()
+                .message
+                .contains("作答")
+        );
         for (pointer, replacement) in [
-            ("/verification/cases/0/input/name", json!("other")),
-            ("/verification/cases/0/files/0/material_id", json!("other")),
-            (
-                "/verification/cases/0/files/0/sha256",
-                json!("e".repeat(64)),
-            ),
+            ("/input/name", json!("other")),
+            ("/files/0/material_id", json!("other")),
+            ("/files/0/sha256", json!("e".repeat(64))),
         ] {
-            let mut changed = definition.clone();
+            let mut changed = sample.clone();
             *changed.pointer_mut(pointer).unwrap() = replacement;
             assert!(
                 check(&changed, &source)
@@ -678,7 +752,24 @@ mod tests {
         }
         source["sha256"] = json!("c".repeat(64));
         assert!(
-            check(&definition, &source)
+            check(&sample, &source)
+                .unwrap_err()
+                .message
+                .contains("摘要不符")
+        );
+        sample["input"]["unstable"] = json!(true);
+        let (first, first_output) = complete(&sample["input"])?;
+        let (second, second_output) = complete(&sample["input"])?;
+        assert_ne!(first_output.sha256, second_output.sha256);
+        let first_grant =
+            test_engine.share_material(&engine, &first_output, "unstable-first", "operator")?;
+        let second_grant =
+            test_engine.share_material(&engine, &second_output, "unstable-replay", "operator")?;
+        source["sha256"] = json!(first_output.sha256);
+        source["basis"]["service_trial"] = witness(first, &first_grant);
+        source["basis"]["service_replay"] = witness(second, &second_grant);
+        assert!(
+            check(&sample, &source)
                 .unwrap_err()
                 .message
                 .contains("摘要不符")
