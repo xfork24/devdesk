@@ -18,6 +18,38 @@ pub(crate) fn output_key(frame: &Value) -> String {
     configuration_hash(&json!([p["threadId"], p["turnId"], p["item"]["id"]]))
 }
 
+/// One saved observation of any operation whose journal lies in `coordinator`.
+pub(crate) fn saved(coordinator: &Path, key: &str) -> Result<Option<Value>> {
+    require(
+        key.len() == 64
+            && key
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+        "原始命令记录的编号无效",
+    )?;
+    reject_symlink(coordinator)?;
+    let entries = match fs::read_dir(coordinator) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(storage(e)),
+    };
+    for entry in entries {
+        let folder = entry.map_err(storage)?.path();
+        if folder.extension().is_none_or(|e| e != "command-output") {
+            continue;
+        }
+        reject_symlink(&folder)?;
+        let file = folder.join(format!("{key}.json"));
+        reject_symlink(&file)?;
+        match fs::read(&file) {
+            Ok(bytes) => return serde_json::from_slice(&bytes).map(Some).map_err(storage),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(storage(e)),
+        }
+    }
+    Ok(None)
+}
+
 pub(crate) struct CommandOutputs {
     root: PathBuf,
 }
@@ -114,6 +146,38 @@ mod tests {
             fs::read_dir(directory(&journal).unwrap()).unwrap().count(),
             2
         );
+    }
+    #[test]
+    fn a_saved_observation_is_found_in_every_operation_of_the_session() {
+        let root = tempfile::tempdir().unwrap();
+        let coordinator = root.path().join("coordinator");
+        let frame = |id: &str| json!({"method":"item/completed","params":{"threadId":"thread","turnId":"turn","item":{"id":id,"type":"commandExecution","aggregatedOutput":id,"exitCode":1}}});
+        assert!(
+            saved(&coordinator, &output_key(&frame("first")))
+                .unwrap()
+                .is_none()
+        );
+        fs::create_dir(&coordinator).unwrap();
+        for id in ["first", "second"] {
+            let journal = coordinator.join(format!("{id}.jsonl"));
+            CommandOutputs::open(&journal)
+                .unwrap()
+                .record(&frame(id))
+                .unwrap();
+        }
+        for id in ["first", "second"] {
+            let found = saved(&coordinator, &output_key(&frame(id)))
+                .unwrap()
+                .unwrap();
+            assert_eq!(found["item"]["aggregatedOutput"], id);
+            assert_eq!(found["item"]["exitCode"], 1);
+        }
+        assert!(
+            saved(&coordinator, &output_key(&frame("third")))
+                .unwrap()
+                .is_none()
+        );
+        assert!(saved(&coordinator, "../first").is_err());
     }
     #[cfg(unix)]
     #[test]

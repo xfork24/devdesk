@@ -151,6 +151,16 @@ pub trait Harness: Send + Sync {
     fn session_log(&self, _execution: &devdesk_domain::RuntimeExecution) -> Result<Option<String>> {
         Ok(None)
     }
+    /// The saved record of one command a worker of this project ran, by the key its
+    /// provider's journal gives it. `None` when nothing is stored under that key.
+    fn command_observation(
+        &self,
+        _project: &str,
+        _session: &str,
+        _key: &str,
+    ) -> Result<Option<Value>> {
+        Ok(None)
+    }
     fn cleanup_worker(
         &self,
         _session: &devdesk_domain::Session,

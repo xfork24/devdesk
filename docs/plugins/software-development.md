@@ -69,8 +69,8 @@
 | --- | --- | --- | --- |
 | `software-development.repository:1` | 无 | `path`（仓库路径）、`revision`（40/64 位十六进制 SHA） | `repository-preflight:3`（只读发现）与 `project-test-preflight:6`（执行正式配方） |
 | `software-development.test-configuration:1` | 无 | `revision`、`source`（`repository`/`unconfigured`）、`files`、`notes`、`configuration`（`language`、`independent_runner`、`regression` 配方及 `preparation`） | 无（作为预检产物持久化） |
-| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:44`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
-| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:37`（输入 `item`），保留 `:23`、`:24` |
+| `software-development.feature:1` | `predecessor` → `feature:1`（`0..1`） | `title`（必填）、`initial_requirement`、`summary`、`target_branch`、`repository_ref` | `workflow-feature-development:45`（输入 `feature`），为运行中的工作保留 `:28`、`:29`、`:30` |
+| `software-development.task:1` | `feature` → `feature:1`（`1..1`） | `key`、`title`、`instructions`、`dependencies`、`scope`、`order`、`dependency_reasons`、`acceptance`、`requires_files`、`creates_files` | `workflow-task-development:38`（输入 `item`），保留 `:23`、`:24` |
 
 ### Feature Request 与委托接单
 
@@ -125,7 +125,7 @@ Host 受理申请时按 `scripts/check/role-coverage.json` 中的最低修订检
 
 ## 交付与仓库预检工作流
 
-默认 Standard 将 `workflow-feature-development:44` 与 `workflow-task-development:37` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
+默认 Standard 将 `workflow-feature-development:45` 与 `workflow-task-development:38` 注册为根工作流，默认启动 Feature。仓库对象另有两个显式入口，分别用于只读识别和实际执行已保存的测试配方。
 
 ### 1. Feature Development（v30）
 
@@ -245,7 +245,7 @@ Feature 与 Task 工作流都声明 `operation_evidence["git.delivery"]`，关�
 | `git.delivery.merge` | 上述全部 + `candidate_regression` + `candidate_advisory` + `approval` | 上述全部 + `candidate_regression` + `candidate_advisory` | 候选版本具备 `tests.project` 回归通过回执；主干合入必须有针对确切候选的真实人工确认（`facts.approval.human_confirmation`），或静默授权下主管的受托决定（`delegate_confirmation`，每个待关注事项须交由后续步骤核对）；Task 自动合入则要求同一源版本的独立 `green`（`tests.run`）回执 |
 | `$completion` | `delivery_receipt` | `delivery_receipt` | 内核已见证真实的 `git.delivery.merge` 合并同步回执 |
 
-`hold` 必须先处理和复评。`needs_attention` 的待关注事项不阻止合入：受托交付时，它们成为委托方试装验收（H2）的必查项；没有委托方时，由签署人当场决定是否接受。产品意见、回归回执或候选变化后旧签署失效。例外不能代替独立评审、必需测试或人工签核。
+`hold` 必须先处理和复评。报告在 `blocking` 里逐条写明缺什么、证据来源和本流程里产出它的步骤，来源只有改动、自动化测试、回归、远端 CI 和 Host 核验报告五种。合入以后才有的证据（签名后的受管构建包、办结历史、首单、生产环境）没有对应的来源，只能列为待关注事项。`needs_attention` 的待关注事项不阻止合入：受托交付时，它们成为委托方试装验收（H2）的必查项；没有委托方时，由签署人当场决定是否接受。产品意见、回归回执或候选变化后旧签署失效。例外不能代替独立评审、必需测试或人工签核。
 
 ### 远端 CI 证据
 

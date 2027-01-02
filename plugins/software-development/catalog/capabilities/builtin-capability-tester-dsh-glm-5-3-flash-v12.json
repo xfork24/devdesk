@@ -1,0 +1,25 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-tester-dsh-glm-5-3-flash",
+  "revision": 12,
+  "name": "Test Engineering Capability · DSH · GLM 5.3 Flash",
+  "scope": "global",
+  "harness_ref": "builtin-harness-dsh-multi-provider:3",
+  "model_ref": "builtin-model-glm-5-3-flash:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-test-design:8",
+    "software-development.skill-release-verification:4",
+    "software-development.skill-deliverable-validation:4"
+  ],
+  "tools": [
+    "builtin-tool-dsh-native:2",
+    "builtin-tool-workflow-outputs-read:4",
+    "builtin-tool-spec-lint:4",
+    "builtin-tool-material-inspect:2"
+  ],
+  "data": {},
+  "spec_refs": [
+    "software-development.spec-test-design:6"
+  ]
+}

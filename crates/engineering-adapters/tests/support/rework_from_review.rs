@@ -97,6 +97,11 @@ struct Team {
     turn: Mutex<Option<(Session, Id)>>,
     events: Mutex<Vec<ports::ConversationObservation>>,
     replies: Mutex<Vec<ToolReceipt>>,
+    /// What the reviewer reads before it answers, and what it got.
+    checks: Mutex<Vec<Value>>,
+    checked: Mutex<Vec<ToolReceipt>>,
+    /// The commands the workers ran: session, key and record.
+    commands: Mutex<Vec<(Id, String, Value)>>,
 }
 
 fn is_manager(session: &Session) -> bool {
@@ -114,6 +119,41 @@ impl Team {
             .agents
             .scripted_call(&session, &turn, method, arguments);
         self.events.lock().unwrap().push(call);
+    }
+    /// The next read of the reviewer, or its answer when there is none left.
+    fn check(&self, session: &Session, turn: &str, opening: Vec<ports::ConversationObservation>) {
+        use ports::ConversationObservation as Event;
+        let mut checks = self.checks.lock().unwrap();
+        let mut events = opening;
+        if checks.is_empty() {
+            let answer = self.agents.responses.lock().unwrap().remove(0);
+            events.extend([
+                Event::Message {
+                    turn: turn.to_owned(),
+                    key: id(),
+                    content: answer.to_string(),
+                    kind: ConversationEventKind::Assistant,
+                    mode: MessageMode::Full,
+                    item: id(),
+                },
+                Event::Terminal {
+                    turn: turn.to_owned(),
+                    outcome: ports::ProviderTerminal::Completed,
+                    reason: "reviewer fixture".into(),
+                    quiescent: true,
+                },
+            ]);
+        } else {
+            let arguments = checks.remove(0);
+            events.push(self.agents.scripted_call(
+                session,
+                turn,
+                "workflow.outputs.read",
+                arguments,
+            ));
+        }
+        let mut pending = self.agents.pending.lock().unwrap();
+        pending.insert(session.id.clone(), events);
     }
     fn close(&self) {
         let (_, turn) = self.turn.lock().unwrap().take().unwrap();
@@ -136,11 +176,8 @@ impl ports::Harness for Team {
     }
     fn dispatch_turn(&self, request: &ports::TurnDispatch) -> Result<()> {
         use ports::ConversationObservation as Event;
-        if !is_manager(&request.session) {
-            return self.agents.dispatch_turn(request);
-        }
         let (turn, message) = (request.turn.id.clone(), Some("fixture-message".to_owned()));
-        self.events.lock().unwrap().extend([
+        let opening = vec![
             Event::Admitted {
                 turn: turn.clone(),
                 message: message.clone(),
@@ -150,7 +187,20 @@ impl ports::Harness for Team {
                 turn: turn.clone(),
                 message,
             },
-        ]);
+        ];
+        if !is_manager(&request.session) {
+            let reviewer = request
+                .configured_task
+                .as_ref()
+                .is_some_and(|task| task.task.to_string().contains("command_observations"));
+            if reviewer && !self.checks.lock().unwrap().is_empty() {
+                self.agents.calls.lock().unwrap().push(request.clone());
+                self.check(&request.session, &turn, opening);
+                return Ok(());
+            }
+            return self.agents.dispatch_turn(request);
+        }
+        self.events.lock().unwrap().extend(opening);
         *self.turn.lock().unwrap() = Some((request.session.clone(), turn));
         Ok(())
     }
@@ -160,17 +210,24 @@ impl ports::Harness for Team {
         }
         self.agents.poll_session(session)
     }
-    fn answer_tool_call(
-        &self,
-        session: &Session,
-        request: &Value,
-        receipt: &ToolReceipt,
-    ) -> Result<()> {
+    fn answer_tool_call(&self, session: &Session, _: &Value, receipt: &ToolReceipt) -> Result<()> {
         if is_manager(session) {
             self.replies.lock().unwrap().push(receipt.clone());
             return Ok(());
         }
-        self.agents.answer_tool_call(session, request, receipt)
+        self.checked.lock().unwrap().push(receipt.clone());
+        let turn = {
+            let calls = self.agents.calls.lock().unwrap();
+            let call = calls.iter().rev().find(|c| c.session.id == session.id);
+            call.unwrap().turn.id.clone()
+        };
+        self.check(session, &turn, vec![]);
+        Ok(())
+    }
+    fn command_observation(&self, _: &str, session: &str, key: &str) -> Result<Option<Value>> {
+        let commands = self.commands.lock().unwrap();
+        let found = commands.iter().find(|c| c.0 == session && c.1 == key);
+        Ok(found.map(|c| c.2.clone()))
     }
     fn stop_session(
         &self,
@@ -272,11 +329,14 @@ fn document(task: &str, cases: &str, role: &Value, report: &Value) -> Value {
 impl Flow {
     /// The task starts with the behavior `old` only.
     fn start() -> Self {
+        Self::start_with(&[DEFAULT_NATIVE_TOOL_ID], |_| {})
+    }
+    fn start_with(tools: &[&str], change: impl Fn(&mut Value)) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let mut engine = engine(dir.path());
         let team = Arc::new(Team::default());
         engine.harness = team.clone();
-        let (role, agent) = research_agent(&engine);
+        let (role, agent) = research_agent_with_tools(&engine, tools);
         let project =
             command(&engine, "project.create", None, json!({"title":"评审返工"})).unwrap();
         let project = project["id"].as_str().unwrap().to_owned();
@@ -391,7 +451,9 @@ impl Flow {
         let report = command(&engine, "delivery_type.create", None, json!({"name":"评审报告",
             "spec_refs":["fixture-spec:1"],"data":{"format":"json","content_schema":{"type":"object"},
                 "coverage":[{"rows":"/criteria/*/id","covers":[{"from":"previous"}]}]}})).unwrap();
-        let workflow = publish(&engine, document(&task, &cases, &role, &report));
+        let mut plan = document(&task, &cases, &role, &report);
+        change(&mut plan);
+        let workflow = publish(&engine, plan);
         let binding = DomainWorkflowBinding {
             digest: "fixture-digest".into(),
             owner_type: "software-development.task:1".into(),
@@ -793,4 +855,82 @@ fn a_repeated_red_does_not_look_for_candidates_in_the_run_it_replaces() {
     );
     assert_eq!(red["expected_failure"], true, "{red}");
     assert_eq!(flow.step("review")["status"], "completed");
+}
+
+/// A report names the commands it rests on by the keys of the platform's own records. Those
+/// belong to the author's session, which the reviewer has no access to.
+#[test]
+fn a_reviewer_reads_the_original_command_records_its_report_names_and_no_others() {
+    const READ: &str = "builtin-tool-workflow-outputs-read:4";
+    let mut flow = Flow::start_with(&[DEFAULT_NATIVE_TOOL_ID, READ], |plan| {
+        let steps = plan["steps"].as_array_mut().unwrap();
+        let review = steps.last_mut().unwrap();
+        review["inputs"]["work"] = from("implementation", "");
+        review["access"] = json!({"tool_refs":[READ]});
+    });
+    let [first, second, unnamed, lost] = ["1a", "2b", "3c", "4d"].map(|digits| digits.repeat(32));
+    let record = |exit: i64, output: &str| json!({"item":{"command":"cargo test","cwd":"/work","exitCode":exit,"aggregatedOutput":output}});
+    flow.writes(&[
+        (&flow.cases.clone(), "old\nnew\n"),
+        ("feature.txt", "old\nnew\n"),
+    ]);
+    flow.replies([
+        flow.design(),
+        json!({"summary":"已实现","commands":[first]}),
+    ]);
+    flow.reject(false);
+    flow.drive();
+    let session = |flow: &Flow| -> Id {
+        let step = flow.step("implementation");
+        step["session_id"].as_str().unwrap().to_owned()
+    };
+    let long = "original output 🙂\n".repeat(200);
+    let before = session(&flow);
+    flow.team.commands.lock().unwrap().extend([
+        (before.clone(), first.clone(), record(0, &long)),
+        (before, unnamed.clone(), record(0, "not in the report")),
+    ]);
+    flow.open_manager();
+    flow.rework(&flow.review_offer());
+    flow.writes(&[("feature.txt", "old\nnew\nfixed\n")]);
+    // The evidence of the round before is still evidence of this one.
+    flow.replies([json!({"summary":"已修复","commands":[first,second,lost]})]);
+    flow.approve();
+    let observation =
+        |key: &str| json!({"ids":[format!("command-observation:{key}")],"max_bytes":1024});
+    flow.team.checks.lock().unwrap().extend([
+        observation(&first),
+        observation(&unnamed),
+        observation(&lost),
+        observation("../first"),
+    ]);
+    flow.drive();
+    let review = flow.step("review");
+    assert_eq!(review["status"], "completed", "{review}");
+    let checked = flow.team.checked.lock().unwrap();
+    assert_eq!(checked.len(), 4, "{checked:?}");
+    let page = &checked[0].structured_content.as_ref().unwrap()["outputs"][0];
+    assert_eq!(page["step"], "implementation", "{page}");
+    let whole = record(0, &long).to_string();
+    let part = page["value_chunk"].as_str().unwrap();
+    assert!(whole.starts_with(part) && part.len() < whole.len());
+    assert_eq!(page["next_offset"], part.len());
+    let refusals = checked[1..]
+        .iter()
+        .map(|reply| {
+            assert!(!reply.success, "{reply:?}");
+            json!(reply).to_string()
+        })
+        .collect::<Vec<_>>();
+    assert!(refusals[0].contains("报告写明编号"), "{refusals:?}");
+    assert!(refusals[1].contains("没有保存这个编号"), "{refusals:?}");
+    assert!(refusals[2].contains("64 位"), "{refusals:?}");
+    // Only the independent step is told about it.
+    let calls = flow.team.agents.calls.lock().unwrap();
+    for task in calls.iter().filter_map(|c| c.configured_task.as_ref()) {
+        let task = &task.task;
+        let told = task.to_string().contains("command_observations");
+        let reads_only = task["authorization"]["writable_paths"] == json!([]);
+        assert_eq!(told, reads_only, "{task}");
+    }
 }

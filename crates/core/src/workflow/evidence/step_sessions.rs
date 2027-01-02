@@ -77,6 +77,35 @@ fn index(engine: &Engine, project: &str, execution: &StepExecution) -> Result<Re
     )
 }
 
+/// The Harness sessions of every round of `execution`'s step, newest first.
+pub(crate) fn harness_sessions(
+    engine: &Engine,
+    project: &str,
+    execution: &StepExecution,
+    reads: &mut ReadSet,
+) -> Result<Vec<Id>> {
+    let mut sessions: Vec<Id> = execution.session_id.iter().cloned().collect();
+    if execution.step_session_id.is_some() {
+        let rows = index(engine, project, execution)?;
+        *reads = reads.merge([version(&rows)])?;
+        for row in rows
+            .value
+            .as_ref()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .rev()
+        {
+            if let Some(id) = row["session_id"].as_str()
+                && !sessions.iter().any(|known| known == id)
+            {
+                sessions.push(id.to_owned());
+            }
+        }
+    }
+    Ok(sessions)
+}
+
 fn ordered(rows: &ResourceSnapshot) -> Result<&[Value]> {
     let rounds = rows
         .value
@@ -370,6 +399,9 @@ fn session_context(
     if can_read {
         result["history_read"] = json!({"tool":"workflow.outputs.read","arguments":{"ids":["<read_id>"],"offset":0,"max_bytes":65536},
             "instructions":"Use a prior_rounds read_id for that execution's transcript and receipts. Read entries marked supplements_in_original or reads_in_original before acting. Follow next_offset to the end. Drafts are unapproved."});
+    }
+    if can_read && crate::command_observations::available(instance, step) {
+        result["command_observations"] = crate::command_observations::guidance();
     }
     if let Some(parent) = &instance.parent_execution_id {
         let owner = one(

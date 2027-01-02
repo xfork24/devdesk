@@ -128,7 +128,8 @@ class SkillBlocks(unittest.TestCase):
         package = blocks.Package(ROOT, "software-development")
         skills = package.skills()
         for skill in ("requirements-analysis", "independent-review", "product-acceptance",
-                      "domain-package-authoring"):
+                      "domain-package-authoring", "software-design", "task-planning",
+                      "release-verification"):
             self.assertIn(text, skills[f"software-development.skill-{skill}"][1], skill)
         workflow = package.latest[blocks.identity_of(package.defaults["workflow_ref"])][2]
         steps = {step["key"]: step for phase in workflow["data"]["steps"]
@@ -148,6 +149,33 @@ class SkillBlocks(unittest.TestCase):
             self.assertIn("自加要求", checks["check-merge-conditions"])
         body, checks = spec(next(r for r in steps["product_acceptance"]["spec_refs"] if "opinion" in r))
         self.assertIn("试装验收项", checks["acceptance-evidence"])
+
+    def test_a_hold_names_a_step_before_the_merge_that_can_supply_what_is_missing(self):
+        """A merge was once held for the signed package and the finished-request page, which
+        exist only after it, so no step of the workflow could ever lift the hold."""
+        from jsonschema import Draft202012Validator
+        package = blocks.Package(ROOT, "software-development")
+        workflow = package.latest[blocks.identity_of(package.defaults["workflow_ref"])][2]
+        step = next(step for phase in workflow["data"]["steps"]
+                    for step in phase["executor"]["operations"] if step["key"] == "product_acceptance")
+        identity, _, revision = step["outputs"]["result"]["delivery_ref"].rpartition(":")
+        held, _, record = package.latest[identity]
+        self.assertEqual(held, int(revision))
+        schema = record["data"]["content_schema"]
+        Draft202012Validator.check_schema(schema)
+        accepts = Draft202012Validator(schema).is_valid
+        opinion = {"recommendation": "hold", "summary": "缺受管归档和办结历史页的凭据", "evidence": [], "open_issues": []}
+        missing = {"item": "AC-B7", "missing": "候选上没有停用后的对照测试",
+                   "source": "automated_test", "step": "implementation"}
+        self.assertFalse(accepts(opinion), "a hold without reasons")
+        self.assertFalse(accepts({**opinion, "blocking": []}))
+        for later in ("managed_package", "finished_requests", "production"):
+            self.assertFalse(accepts({**opinion, "blocking": [{**missing, "source": later}]}), later)
+        self.assertFalse(accepts({**opinion, "blocking": [{**missing, "step": " "}]}))
+        self.assertTrue(accepts({**opinion, "blocking": [missing]}))
+        passed = {**opinion, "recommendation": "needs_attention", "open_issues": ["AC-B7 由操作员上线后取证"]}
+        self.assertTrue(accepts(passed))
+        self.assertFalse(accepts({**passed, "blocking": [missing]}), "an opinion to merge cannot block")
 
     def test_an_outdated_skeleton_or_reference_is_refused(self):
         check = lambda: skeletons.check(self.root, "domain-onboarding")  # noqa: E731

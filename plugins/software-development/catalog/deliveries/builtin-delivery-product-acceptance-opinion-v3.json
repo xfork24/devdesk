@@ -1,0 +1,124 @@
+{
+  "type": "delivery_type",
+  "identity": "software-development.delivery-product-acceptance-opinion",
+  "revision": 3,
+  "name": "Product Acceptance and Release Opinion",
+  "scope": "global",
+  "data": {
+    "body": "由项目与产品经理产出的结构化产品验收与发布意见（JSON），基于 PRD、代码评审与回归测试回执给出发布建议（ready / needs_attention / hold）、依据清单与待决风险。",
+    "format": "json",
+    "producer": {
+      "kind": "agent"
+    },
+    "content_schema": {
+      "type": "object",
+      "required": [
+        "recommendation",
+        "summary",
+        "evidence",
+        "open_issues"
+      ],
+      "properties": {
+        "recommendation": {
+          "enum": [
+            "ready",
+            "needs_attention",
+            "hold"
+          ]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "open_issues": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "blocking": {
+          "type": "array",
+          "description": "hold 的理由，每条都能由本流程合入前的一个步骤补上。合入以后才有的证据（签名后的受管构建包、办结历史、首单、生产环境）写进 open_issues。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "item",
+              "missing",
+              "source",
+              "step"
+            ],
+            "properties": {
+              "item": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "验收项编号"
+              },
+              "missing": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "缺什么，或错在哪里"
+              },
+              "source": {
+                "enum": [
+                  "source_change",
+                  "automated_test",
+                  "regression",
+                  "remote_ci",
+                  "host_acceptance_report"
+                ],
+                "description": "能补上它的证据来源"
+              },
+              "step": {
+                "type": "string",
+                "pattern": "\\S",
+                "description": "本流程里产出它的步骤"
+              }
+            }
+          }
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "recommendation": {
+                "const": "hold"
+              }
+            },
+            "required": [
+              "recommendation"
+            ]
+          },
+          "then": {
+            "required": [
+              "blocking"
+            ],
+            "properties": {
+              "blocking": {
+                "minItems": 1
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "blocking": {
+                "maxItems": 0
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "spec_refs": [
+    "software-development.spec-product-acceptance-opinion:3"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "type": "skill",
+  "identity": "software-development.skill-release-verification",
+  "revision": 4,
+  "name": "Release Verification",
+  "scope": "global",
+  "data": {
+    "rules": [],
+    "body_file": "release-verification-v4.md"
+  }
+}

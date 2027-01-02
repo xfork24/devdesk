@@ -70,6 +70,18 @@ fn v2_offer_requires_the_signed_scope_and_the_right_operation() {
     let facts: Value = serde_json::from_str(instructions.lines().last().unwrap()).unwrap();
     assert_eq!(facts["contract"]["baseline_commit"], "7".repeat(40));
     assert_eq!(facts["service_baseline"], "8".repeat(40));
+    // A repair names evidence too, and its author sees what exists only after the merge.
+    let later = facts["evidence_after_merge"].as_array().unwrap();
+    for evidence in ["受管构建包", "办结历史", "首单", "停用"] {
+        let row = later
+            .iter()
+            .find(|row| row["evidence"].as_str().unwrap().contains(evidence))
+            .unwrap_or_else(|| panic!("{evidence}: {later:?}"));
+        for key in ["step", "before_merge"] {
+            assert!(!row[key].as_str().unwrap().is_empty(), "{row}");
+        }
+    }
+    assert!(instructions.contains("不得把它们写成合入条件、缺项或暂缓理由"));
     assert_eq!(
         projected["repair_of"],
         repair["request"]["data"]["repair_of"]

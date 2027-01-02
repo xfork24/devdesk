@@ -238,6 +238,16 @@ impl ports::Harness for RoutingHarness {
     fn session_log(&self, e: &RuntimeExecution) -> Result<Option<String>> {
         self.codex.session_log(e)
     }
+    fn command_observation(
+        &self,
+        project: &str,
+        session: &str,
+        key: &str,
+    ) -> Result<Option<Value>> {
+        self.codex
+            .workers
+            .command_observation(project, session, key)
+    }
     fn cleanup_worker(&self, s: &Session, e: &RuntimeExecution) -> Result<()> {
         self.route(s)?.cleanup_worker(s, e)
     }

@@ -169,6 +169,8 @@ pub use manager_workspace::{render_project_artifact, render_project_record};
 #[path = "configuration/policy/spec_lint.rs"]
 mod spec_lint;
 pub use manager_workspace::{ManagerServices, manager_tools, read_project_knowledge};
+#[path = "platform/command_observations.rs"]
+mod command_observations;
 #[path = "workflow/controller/controller_calls.rs"]
 mod controller_calls;
 #[path = "workflow/controller/controller_lifecycle.rs"]

@@ -111,7 +111,7 @@ flowchart TD
 
 ### 传给执行岗的重试依据
 
-首次派发和续跑均在 `runtime_context.step_session` 提供本流程步骤目录、输入读取位置、父步骤线索与本步骤的历史轮次。失败、反馈和已知写入结果随任务发送。拥有 `workflow.outputs.read` 权限且 Agent、计划、合同和输入仍相同的步骤，可用 `prior_rounds[].read_id` 分块读取原业务消息和工具回执。跨步骤的原件仍限输入端口和获准字段。索引缺失或轮次不连续会阻止继续原会话。
+首次派发和续跑均在 `runtime_context.step_session` 提供本流程步骤目录、输入读取位置、父步骤线索与本步骤的历史轮次。失败、反馈和已知写入结果随任务发送。拥有 `workflow.outputs.read` 权限且 Agent、计划、合同和输入仍相同的步骤，可用 `prior_rounds[].read_id` 分块读取原业务消息和工具回执。跨步骤的原件仍限输入端口和获准字段。例外是原始命令记录：只读的评审步骤可以用 `command-observation:<64 位编号>` 读取编写步骤跑过的命令，条件是交给它的报告写明了这个编号。任务中的 `step_session.command_observations` 说明读法。索引缺失或轮次不连续会阻止继续原会话。
 
 若上次完成后仍有失败的执行，Agent 提交 `completed` 时必须在 `failure_resolutions` 中按执行编号分别说明改动（`change`）、复测（`verification`）和结果（`result`）。该说明作为 Agent 报告留存，正式交付仍按原合同检查。平台工具请求按步骤会话、冻结工具和实际参数核对既有意图及回执。已生效的写操作只补结果，结果不明的先核对。因参数或格式错误被拒绝且依据未变化时，改写重试理由不能重新派发相同操作。
 

@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "software-development.agent-architect-claude-code-sonnet-5-6-high",
+  "revision": 6,
+  "name": "Software Architect · Claude Code · Claude Sonnet 5.6 High",
+  "scope": "global",
+  "role_ref": "software-development.role-architect:2",
+  "capability_ref": "software-development.capability-architect-claude-code-sonnet-5-6-high:6",
+  "data": {}
+}

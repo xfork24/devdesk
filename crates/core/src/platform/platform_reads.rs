@@ -551,6 +551,12 @@ impl Engine {
                 )?);
                 continue;
             }
+            if id.starts_with(crate::command_observations::ID_PREFIX) {
+                outputs.push(crate::command_observations::read(
+                    self, resources, step, &id, p, budget, &mut reads,
+                )?);
+                continue;
+            }
             if let Some(port) = visible_frozen_port(step, &input_prefix, &id, pointer)? {
                 let value = execution
                     .inputs
