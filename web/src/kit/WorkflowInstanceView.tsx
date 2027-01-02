@@ -1,3 +1,4 @@
+import { EffectRuling } from "./EffectRuling";
 import {
   type ReactNode,
   useContext,
@@ -102,6 +103,15 @@ function recoveryLabel(recovery: Row) {
   return status === "needs_manager" ? "待团队主管恢复" : "";
 }
 const waitingStatuses = ["waiting_input", ...approvalStatuses];
+/** A manager that does nothing more until a person resumes it. One the platform restarts
+ * by itself is still on its way. */
+const managerStopped = (manager: Row) =>
+  manager.status === "active"
+    ? manager.run_state === "needs_attention"
+    : ["paused", "failed", "needs_reconciliation", "budget_exhausted"].includes(
+        manager.status,
+      ) && !["timeout_recovery", "rate_limited"].includes(manager.run_state);
+
 const qualificationStatuses = [
   ...waitingStatuses,
   "queued",
@@ -446,22 +456,14 @@ export function WorkflowInstanceView({
             }
           }),
       );
-      // A signature can outlive the manager that must accept it. Only
-      // read that manager for a signed gate still awaiting acceptance.
+      // Work whose manager stopped moves no more, and a signature can outlive the
+      // manager that must accept it. The page then offers to resume that manager.
       const rootId = result.runtime?.root_instance_id || record.id;
       let failedManager: Row | undefined;
       if (
         !result.runtime?.paused &&
         !result.runtime?.cancel_requested &&
-        result.runtime?.steps?.some((step: Row) => {
-          const gate = completionStatus[step.id];
-          return (
-            approvalStatuses.includes(step.status) &&
-            gate?.human_can_accept === false &&
-            gate?.confirmation &&
-            gate.human_satisfied !== false
-          );
-        })
+        !["completed", "cancelled"].includes(result.runtime?.status)
       ) {
         const manager = await request(
           "query.orchestration",
@@ -474,7 +476,7 @@ export function WorkflowInstanceView({
         ).catch(() => undefined);
         if (
           manager?.record?.data?.root_instance_id === rootId &&
-          manager.record.data.status === "failed"
+          managerStopped(manager.record.data)
         )
           failedManager = manager.record;
       }
@@ -857,6 +859,26 @@ export function WorkflowInstanceView({
           ) : null}
         </div>
       </div>
+      {!nested && activeData?.failedManager && !cancellationRequested && (
+        <section className="panel" role="status" aria-label="团队主管已停下">
+          <p>
+            <strong>团队主管已停下，恢复后流程才会继续。</strong>
+            {activeData.failedManager.data.reason &&
+              ` 停因：${displayText(activeData.failedManager.data.reason)}`}
+          </p>
+          <div className="actions">
+            <ManagerResume
+              projectId={projectId}
+              controllerId={activeData.failedManager.id}
+              request={request}
+              busy={busy}
+              onResume={(runtime) =>
+                retryManager(activeData.failedManager, runtime)
+              }
+            />
+          </div>
+        </section>
+      )}
       {!nested && (
         <WorkflowStageProgress
           request={request}
@@ -1067,7 +1089,9 @@ export function WorkflowInstanceView({
                             !["exhausted", "external_blocked"].includes(
                               recovery.status,
                             )
-                          ? "该步骤仍在恢复流程中。"
+                          ? activeData.failedManager
+                            ? "团队主管已停下，请先在页面上方恢复主管。"
+                            : "该步骤仍在恢复流程中。"
                           : qualificationStatuses.includes(execution.status) &&
                               !activeData.qualifiedSteps.has(execution.id)
                             ? stepOpen
@@ -1566,6 +1590,36 @@ export function WorkflowInstanceView({
                                   : "重试会沿用本轮输入，保留已有结果和工作区改动。部分外部操作可能重复。"}
                               </p>
                             )}
+                          {reconciling &&
+                            !past &&
+                            !retryPending &&
+                            (recovery?.human_required === true ||
+                              cancellationRequested) && (
+                              <>
+                                {recovery?.reason && (
+                                  <p role="status">
+                                    {displayText(recovery.reason)}
+                                  </p>
+                                )}
+                                <EffectRuling
+                                  key={execution.id}
+                                  busy={busy}
+                                  cancelling={cancellationRequested}
+                                  onRule={(ruling) =>
+                                    act(
+                                      "workflow.step.reconcile",
+                                      {
+                                        step: execution.step,
+                                        execution_id: execution.id,
+                                        reason: "人工核对中断前的操作结果",
+                                        ...ruling,
+                                      },
+                                      execution,
+                                    )
+                                  }
+                                />
+                              </>
+                            )}
                           {platformMaterial && !past && (
                             <div role="status">
                               <p>
@@ -1627,7 +1681,9 @@ export function WorkflowInstanceView({
                                   ? `${displayText(recovery.reason)} `
                                   : ""}
                                 {recovery.status === "exhausted"
-                                  ? "自动重试已用完，可手动重试。"
+                                  ? retryRefused
+                                    ? "自动重试已用完。同样的重试会再次被拒绝，请返工或先修正上游。"
+                                    : "自动重试已用完，可手动重试。"
                                   : recovery.reason
                                     ? ""
                                     : "调度 Agent 将安排修复和重试。"}
@@ -1679,7 +1735,7 @@ export function WorkflowInstanceView({
                             !cancellationRequested && (
                               <p role="status">
                                 {activeData?.failedManager
-                                  ? "团队主管执行失败。可重试团队主管，已有确认仍然有效。"
+                                  ? "团队主管已停下。恢复团队主管后继续，已有确认仍然有效。"
                                   : "已提交确认，等待团队主管接纳。"}
                               </p>
                             )}

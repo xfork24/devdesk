@@ -293,6 +293,8 @@ pub struct ControllerState {
     pub session_id: Option<String>,
     pub epoch: u64,
     pub status: String,
+    /// `needs_attention` on an active manager means that a person has to move next.
+    pub run_state: String,
     pub reason: String,
     pub reason_truncated: bool,
 }

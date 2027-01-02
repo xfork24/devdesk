@@ -15,6 +15,7 @@ import {
   findingJudges,
   findingSignals,
   findingStatuses,
+  reason,
 } from "./improvement-labels";
 import { LinkedFindings, RepairStages } from "./FindingProgress";
 import { useReading } from "./reading-state";
@@ -56,7 +57,8 @@ function Replay({ request, projectId, finding }: FindingProps) {
   );
 }
 
-/** A request that stopped never repairs anything: the finding goes back to be handed over again. */
+/** A request that stopped never repairs anything: the finding goes back to be handed over again.
+ * The finding itself may know that it stopped, also when the other project cannot be read. */
 function StoppedRepair({
   request,
   finding,
@@ -70,17 +72,25 @@ function StoppedRepair({
     status !== "watching" && Boolean(repair?.request_id && repair.project_id),
     status,
   );
-  const stopped: Row | undefined = read.value?.data;
-  if (status === "watching" || stopped?.status !== "blocked") return null;
+  const work: Row | undefined = read.value?.data;
+  const stopped =
+    status === "repair_blocked" ||
+    (status === "repairing" && work?.status === "blocked");
+  if (!stopped) return null;
+  const code: string | undefined =
+    repair?.stop?.reason_code || work?.reason_code;
+  const why = `修复请求已停止：${
+    work?.reason || reason[code ?? ""] || code || "未说明原因"
+  }`;
   return (
     <div>
-      <p role="alert">修复请求已停止：{stopped.reason}</p>
+      <p role="alert">{why}</p>
       <ActionButton
         type="button"
         onClick={() =>
           void send(finding, {
             action: "return",
-            reason: `修复请求已停止：${stopped.reason}`.slice(0, 600),
+            reason: why.slice(0, 600),
           })
         }
       >
@@ -241,6 +251,7 @@ export function FindingDetails({
               request={request}
               projectId={projectId}
               id={data.repair.request_id}
+              inFinding
               readOnly={!allowed}
               streamGeneration={finding.revision}
             />

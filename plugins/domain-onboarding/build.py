@@ -92,7 +92,7 @@ def stage_ui(web_dir: Path, sdk_root: Path = SDK) -> None:
     """Stage ui/web assets into web_dir with defaults from catalog/defaults.json."""
     web_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(sdk_root / "lib/team-definition.mjs", web_dir / "team-definition.mjs")
-    for name in ("onboarding.css", "attachments.mjs", "target.mjs", "holdout.mjs"):
+    for name in ("onboarding.css", "attachments.mjs", "target.mjs", "holdout.mjs", "case-state.mjs"):
         shutil.copy2(ROOT / name, web_dir / name)
     defaults = json.loads((ROOT / "catalog/defaults.json").read_text())
     embedded = json.dumps({k: defaults[k] for k in DEFAULT_KEYS if k in defaults})

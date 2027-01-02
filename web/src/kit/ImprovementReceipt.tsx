@@ -6,6 +6,7 @@ import { subscribeRuntime } from "../sdk/runtime-state";
 import { useReading } from "./reading-state";
 import { rememberedRequest } from "./experience-reference";
 import { AgentWait } from "./AgentWait";
+import { ImprovementNextStep } from "./ImprovementNextStep";
 import { ReadableValue } from "./reading";
 import { adoptionMode, progress, reason } from "./improvement-labels";
 
@@ -15,6 +16,8 @@ type Props = {
   id: string;
   readOnly?: boolean;
   streamGeneration?: number;
+  /** Shown with the finding it repairs, which carries the next steps of a stopped request. */
+  inFinding?: boolean;
   onLocateExperience?: (entry: Row) => void;
 };
 
@@ -485,6 +488,7 @@ export function ImprovementReceipt({
   id,
   streamGeneration,
   readOnly,
+  inFinding,
   onLocateExperience,
 }: Props) {
   const { value, error, loading, retry } = useReading(
@@ -560,6 +564,11 @@ export function ImprovementReceipt({
               {data.reason} {reason[data.reason_code] || data.reason_code}
             </p>
           )}
+          <ImprovementNextStep
+            data={data}
+            projectId={projectId}
+            inFinding={inFinding}
+          />
           <ol>
             <li>
               <strong>已登记请求</strong>

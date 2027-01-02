@@ -1,5 +1,21 @@
 use super::*;
 
+/// What a person signed about the original effect. `None` when this attempt only inspects.
+fn human_ruling(attempt: &ConfigurationRecord) -> Result<Option<ReconciliationFact>> {
+    let resolution = attempt.data["resolution"].as_str().unwrap_or("inspect");
+    if resolution == "inspect" {
+        return Ok(None);
+    }
+    require(
+        attempt.data["actor"]["kind"] == "human",
+        "人工副作用裁定需要真实 Human 签署",
+    )?;
+    Ok(Some(ReconciliationFact::HumanEffect {
+        resolution: resolution.into(),
+        evidence: text(&attempt.data, "evidence")?,
+    }))
+}
+
 impl Engine {
     /// Earlier reconciliation could settle the step while leaving its
     /// negative platform call open. Permit only a fresh inspection of that
@@ -179,12 +195,7 @@ impl Engine {
             if let Some((error, source, _)) = self.unapplied_workflow_agent_start(resources)? {
                 return Ok(ReconciliationFact::AgentStartNotApplied { source, error });
             }
-            let resolution = attempt.data["resolution"].as_str().unwrap_or("inspect");
-            if resolution != "inspect" {
-                require(
-                    attempt.data["actor"]["kind"] == "human",
-                    "人工副作用裁定需要真实 Human 签署",
-                )?;
+            if let Some(ruling) = human_ruling(attempt)? {
                 let calls = one(
                     self.store.as_ref(),
                     "step_platform_calls",
@@ -204,10 +215,7 @@ impl Engine {
                         && is_failed_or_cancelled_agent_turn(&value["turn"]),
                     "原执行还没有确切的停止凭证，暂时无法按此决定恢复",
                 )?;
-                return Ok(ReconciliationFact::HumanEffect {
-                    resolution: resolution.into(),
-                    evidence: text(&attempt.data, "evidence")?,
-                });
+                return Ok(ruling);
             }
             if !manual_inspection(attempt)
                 && is_original_agent_turn(resources, &value)
@@ -360,12 +368,22 @@ impl Engine {
                 }
                 self.inspect_platform_reconciliation(&effect, &plan.action)
             })();
+            let ruling = human_ruling(attempt)?;
             return match inspected {
                 Err(error) if proved_unapplied_platform_action(&plan.action, &error) => {
                     Ok(ReconciliationFact::PlatformNotApplied {
                         source: effect.id,
                         error,
                     })
+                }
+                // No record answers for this call. What the person found out does, once
+                // the original no longer runs.
+                Ok(None) | Err(_) if ruling.is_some() => {
+                    require(
+                        call.data["status"] == "needs_reconciliation",
+                        "原平台操作还在执行，请等它停止后再提交核对结果",
+                    )?;
+                    Ok(ruling.expect("checked"))
                 }
                 result => result.map(|r| {
                     r.map_or(ReconciliationFact::Pending, |receipt| {

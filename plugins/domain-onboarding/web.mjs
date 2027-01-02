@@ -37,6 +37,7 @@ import {
   inspectAttachments,
   sealAttachments,
 } from "./attachments.mjs";
+import { conclusion, releaseMoves } from "./case-state.mjs";
 import { Holdout } from "./holdout.mjs";
 import { TargetPicker, ExpansionReview } from "./target.mjs";
 
@@ -228,7 +229,7 @@ const lifecycle = "domain-onboarding.lifecycle";
 // A matter's entity type and the workflow it starts are versioned apart: the
 // onboarding:11 type (its schema) starts the onboarding:19 workflow.
 const unifiedType = "domain-onboarding.onboarding:11";
-const unifiedFlow = "domain-onboarding.onboarding:33";
+const unifiedFlow = "domain-onboarding.onboarding:34";
 const unifiedTypes = [unifiedType];
 // The workflow each type starts.
 const flowOf = (type) => (type === unifiedType ? unifiedFlow : type);
@@ -764,7 +765,11 @@ function NewMatter({
               },
             },
             h("option", { value: "interactive" }, "由我接纳每个必要审批"),
-            h("option", { value: "silent" }, "静默 · 仅限隔离演练，授权主管按验收意见决定"),
+            h(
+              "option",
+              { value: "silent" },
+              "静默 · 仅限隔离演练，授权主管按验收意见决定",
+            ),
           ),
         ),
       report && input("day", "示例业务日（可选）", "date"),
@@ -1793,14 +1798,25 @@ function Recovery({ request, projectId, record, refresh }) {
   const [busy, wait] = useState(false);
   const job = record.value;
   const prior = job.candidate.baseline?.active?.digest ?? null;
-  const resume =
-    job.state === "blocked" && job.error?.code !== "decision_withdrawn";
-  const canUndo =
-    job.epoch != null &&
-    ["blocked", "awaiting_first", "awaiting_review", "handed_over"].includes(
-      job.state,
+  const { route } = useDomain();
+  const { resume, canUndo, resign } = releaseMoves(job);
+  const signing =
+    resign &&
+    h(
+      "div",
+      null,
+      h(
+        "p",
+        { role: "alert" },
+        "签署已撤回，这次上线不会继续。请在工作流程里把该签署步骤返工，重新签署后会再次上线。",
+      ),
+      h(
+        "button",
+        { type: "button", onClick: () => route.push({ detail: "overview" }) },
+        "打开工作流程",
+      ),
     );
-  if (!resume && !canUndo) return null;
+  if (!resume && !canUndo) return signing || null;
   async function apply(action) {
     wait(true);
     setError("");
@@ -1828,6 +1844,7 @@ function Recovery({ request, projectId, record, refresh }) {
     null,
     h("summary", null, "恢复操作"),
     h("p", null, job.error?.message),
+    signing,
     h(
       "p",
       null,
@@ -2022,17 +2039,6 @@ function progressState(progress) {
     : { status: "进行中", tone: "active" };
 }
 const legacyIntake = "domain-onboarding.intake";
-const serviceStatuses = {
-  queued: "已受理",
-  running: "办理中",
-  waiting_interaction: "待答复",
-  blocked: "办理中断",
-  cancelling: "停止中",
-  cancelled: "已取消",
-  completed: "已交付",
-  failed: "未完成",
-};
-
 async function listCases(request, scope, live) {
   const items = [];
   let after;
@@ -2106,37 +2112,6 @@ async function executionStatus(request, projectId, items, live) {
     offset += result.records.length;
     if (!result.records.length || offset >= result.total) break;
   }
-}
-
-function conclusion(item) {
-  const state = item.state || item.workflow;
-  if (state === "failed")
-    return ["attention", item.problem || "执行失败，可重试"];
-  if (state === "cancelled") return ["stopped", "已取消"];
-  if (state === "completed") {
-    if (item.handedOver) return ["done", "首单已核验，交接完成"];
-    if (item.service) return ["done", "已交付"];
-    return ["done", item.verified ? "已验收" : "流程已完成，等待完成记录"];
-  }
-  if (state === "cancelling" || item.cancelRequested)
-    return ["active", "取消中"];
-  if (item.paused) return ["attention", "已暂停"];
-  if (state === "waiting_interaction")
-    return ["attention", item.waiting || "待答复"];
-  const pending = {
-    waiting_confirmation: "待确认",
-    waiting_input: "待补充",
-    awaiting_acceptance: "待接纳",
-    needs_reconciliation: "执行中断，可重试",
-    failed: "执行失败，可重试",
-    blocked: "需要处理",
-  };
-  const blocked = pending[state] || pending[item.workflow];
-  if (blocked) return ["attention", blocked];
-  return [
-    "active",
-    serviceStatuses[state] || (item.execution ? "等待规划" : "待提交"),
-  ];
 }
 
 function casesSummary(rows) {

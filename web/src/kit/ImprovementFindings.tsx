@@ -52,7 +52,11 @@ function Finding({
   const step = allowed ? nextStep(data) : "";
   const focused = focus === finding.id;
   const [open, setOpen] = useState<"" | "evidence" | "next">(
-    focused && crossProject && step === "hand_over" ? "next" : "",
+    focused && crossProject && step === "hand_over"
+      ? "next"
+      : focused && data.status === "repair_blocked"
+        ? "evidence"
+        : "",
   );
   const row = useRef<HTMLLIElement>(null);
   useEffect(() => {

@@ -2,6 +2,22 @@ import type { Row } from "../sdk/rpc-types";
 
 export const date = (t: number) =>
   new Date(t).toLocaleString("zh-CN", { hour12: false });
+/** The manager of this work no longer goes on by itself: it stopped, or it asks for a person.
+ * One the platform restarts later is still on its way. */
+export function waitingManager(task: Row): Row | undefined {
+  if (!["agent-workflow", "agent-auto"].includes(task.mode)) return undefined;
+  return task.controllers?.find(({ status, state }: Row) =>
+    status === "active"
+      ? state === "needs_attention"
+      : [
+          "paused",
+          "failed",
+          "needs_reconciliation",
+          "budget_exhausted",
+        ].includes(status) &&
+        !["timeout_recovery", "rate_limited"].includes(state),
+  );
+}
 export function group(task: Row) {
   if (task.status === "cancelled") return "已取消";
   if (task.cancel_requested && task.status !== "completed") return "取消中";
@@ -16,6 +32,7 @@ export function group(task: Row) {
     task.paused ||
     task.alerts?.some((id: string) => id !== "cost_incomplete") ||
     task.status === "failed" ||
+    (task.status !== "completed" && waitingManager(task)) ||
     task.steps?.some((s: Row) =>
       [
         "failed",
@@ -58,6 +75,11 @@ export function nextAction(task: Row) {
   if (task.status === "completed")
     return task.completion_id ? "工作流已验收" : "等待完成记录";
   if (task.status === "failed") return "工作执行失败";
+  const manager = waitingManager(task);
+  if (manager)
+    return manager.status === "active"
+      ? "团队主管需要您处理，请打开工作回复"
+      : "团队主管已停止，请打开工作恢复";
   return (
     [responsible, step?.step, step?.reason].filter(Boolean).join(" · ") ||
     "等待调度进展"

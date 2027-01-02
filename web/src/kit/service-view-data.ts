@@ -37,6 +37,14 @@ export function deliveredFiles(item: Row): {
   return { title: receipt ? "交接回执" : "交付文件", receipt, files };
 }
 
+/** Whether the Host offers the operator to let a stopped request run on. */
+export function canResume(item: Row): boolean {
+  const actions: Row[] = item.handling?.actions ?? [];
+  return actions.some(
+    ({ action, method }) => action === "resume" && method === "service.resolve",
+  );
+}
+
 /** Optional presentation hints a service may carry in its contract
  * (`services[].ui`). Data only: they choose among the platform's standard
  * views and never contain code. Every hint may be left out; the page then

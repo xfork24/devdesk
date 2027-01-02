@@ -9584,6 +9584,55 @@ fn domain_read_never_invents_an_observation_after_restart() {
     assert_eq!(reads.0.load(Ordering::SeqCst), 1);
 }
 
+/// Nothing recorded whether the read took effect, and looking again finds no more. The person
+/// who found out says so, and the step goes on.
+#[test]
+fn a_platform_step_without_a_receipt_goes_on_with_what_a_person_found_out() {
+    for resolution in ["not_applied", "applied"] {
+        let dir = tempfile::tempdir().unwrap();
+        let (e, reads, root) = pending_domain_read(dir.path());
+        drop(e);
+        let mut e = engine(dir.path());
+        e.domain_reader = Some(reads.clone());
+        settle(&e);
+        let stuck = runtime(&e, &root)["runtime"]["steps"][0].clone();
+        assert_eq!(stuck["status"], "needs_reconciliation", "{stuck}");
+        let rule = |payload: Value| {
+            let mut data = json!({"step":"one","execution_id":stuck["id"],"reason":"人工核对"});
+            for (key, value) in payload.as_object().unwrap() {
+                data[key] = value.clone();
+            }
+            let sent = cmd(&e, "workflow.step.reconcile", Some(&root), data);
+            settle(&e);
+            sent
+        };
+        rule(json!({})).unwrap();
+        let again = runtime(&e, &root)["runtime"]["steps"][0].clone();
+        assert_eq!(again["status"], "needs_reconciliation", "{again}");
+        assert!(rule(json!({"resolution":resolution})).is_err(), "没有依据");
+        rule(json!({"resolution":resolution,"evidence":"目标系统里没有这条记录"})).unwrap();
+        let ruled = runtime(&e, &root)["runtime"]["steps"][0].clone();
+        assert_eq!(ruled["status"], "failed", "{ruled}");
+        assert_eq!(ruled["failure"]["code"], "human_effect_decision");
+        assert_eq!(ruled["failure"]["effect"], resolution);
+        let retried = cmd(
+            &e,
+            "workflow.step.retry",
+            Some(&root),
+            json!({"step":"one","execution_id":stuck["id"],"reason":"重做"}),
+        );
+        settle(&e);
+        if resolution == "applied" {
+            assert!(retried.is_err(), "已生效的操作不能重做");
+            continue;
+        }
+        retried.unwrap();
+        let steps = runtime(&e, &root)["runtime"]["steps"].clone();
+        let last = steps.as_array().unwrap().last().unwrap().clone();
+        assert_ne!(last["id"], stuck["id"], "{steps}");
+    }
+}
+
 #[test]
 fn domain_read_journal_is_scoped_to_its_original_store() {
     let dir = tempfile::tempdir().unwrap();

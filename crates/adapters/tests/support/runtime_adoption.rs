@@ -727,12 +727,17 @@ fn a_planning_manager_without_a_workflow_adopts_the_new_configuration() {
         drive(&e, 3);
         assert!(session_on_glm(&e, &controller(&e, manager)["session_id"]));
 
-        // Another change of the project is not a change of the model.
+        // Another change of the project ends nothing either: the person who resumes the
+        // manager goes on with the project as it is now.
+        let before = controller(&e, manager)["planning"]["authority_digest"].clone();
         save_with(&e, &[], json!({"manager_turn_timeout_minutes":7}));
         takeover(&e, manager);
-        let refused = resume(&e, manager, json!({})).unwrap_err();
-        assert_eq!(refused.code, "runtime_switch_refused", "{refused:?}");
-        assert!(refused.message.contains("重新发起"));
+        resume(&e, manager, json!({})).unwrap();
+        settle(&e);
+        let after = controller(&e, manager);
+        assert_eq!(after["status"], "active", "{after}");
+        assert_ne!(after["planning"]["authority_digest"], before);
+        assert_eq!(after["planning"]["goal"], original["planning"]["goal"]);
     });
 }
 

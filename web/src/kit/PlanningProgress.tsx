@@ -89,6 +89,13 @@ export function PlanningProgress({
       </>
     );
   const paused = data.status === "paused";
+  // A manager that stopped, or ended its turn without a plan, goes on only when resumed.
+  // The platform itself goes on after a timeout or a rate limit.
+  const stopped =
+    data.status === "active"
+      ? data.run_state === "needs_attention"
+      : !["timeout_recovery", "rate_limited"].includes(data.run_state);
+  const answers = ["active", "budget_exhausted"].includes(data.status);
   const failure = snapshot?.calls?.find(
     (call: Row) => call.method === "workflow.start",
   )?.error;
@@ -132,7 +139,7 @@ export function PlanningProgress({
         <p>运行 {data.planning_instance_id}</p>
         <p>会话 {data.session_id || "等待建立"}</p>
       </details>
-      {!paused && (
+      {answers && (
         <label>
           补充目标或回答问题
           <textarea
@@ -142,7 +149,7 @@ export function PlanningProgress({
         </label>
       )}
       <div className="actions">
-        {!paused && (
+        {answers && (
           <ActionButton
             disabled={busy || !clarification.trim()}
             onClick={() =>
@@ -152,16 +159,17 @@ export function PlanningProgress({
             发送补充
           </ActionButton>
         )}
-        {paused ? (
+        {stopped && (
           <ManagerResume
             projectId={projectId}
             controllerId={record.id}
             request={request}
             busy={busy}
-            label="恢复规划"
+            label={paused ? "恢复规划" : "按当前配置重新规划"}
             onResume={(runtime) => act("orchestration.resume", { runtime })}
           />
-        ) : (
+        )}
+        {!paused && (
           <ActionButton
             disabled={busy}
             onClick={() => void act("orchestration.takeover")}

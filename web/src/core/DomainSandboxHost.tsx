@@ -57,13 +57,15 @@ type Props = {
 };
 
 // Platform pages a domain page may open: configuration, history, settings,
-// packages and the project work list (where project and work settings live).
+// packages, the project work list (where project and work settings live) and the
+// services page (where a stopped request is resumed).
 const coreViews = new Set([
   "core",
   "history",
   "settings",
   "packages",
   "operations",
+  "services",
 ]);
 const eventGrantMs = 5 * 60_000;
 

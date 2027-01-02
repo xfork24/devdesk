@@ -62,8 +62,16 @@ pub(crate) struct Proposal {
 /// What a project decides, as opposed to what it can choose from. A new revision of a
 /// definition, be it of an upgraded platform or the generated flow of another request, leaves
 /// the ones a plan may name as they were, and what the plan names is checked when it starts.
+/// The platform registers the permissions of a Harness or sandbox it brings under the global
+/// scope; the plan starts under the ones in force then. A project's own assignment counts.
 fn decides(record: &ConfigurationRecord) -> bool {
+    let platform_permission = record.scope.project_id().is_none()
+        && matches!(
+            record.r#type.as_str(),
+            "permission_binding" | "permission_assignment"
+        );
     crate::configuration_changes::is_authority(record)
+        && !platform_permission
         && !matches!(
             record.r#type.as_str(),
             "model"
@@ -1488,6 +1496,8 @@ mod tests {
             ("workflow", Scope::project("p")),
             ("agent", Scope::global()),
             ("skill", Scope::global()),
+            ("permission_binding", Scope::global()),
+            ("permission_assignment", Scope::global()),
         ] {
             state.governance.push(row(kind, "new", scope, 1));
         }

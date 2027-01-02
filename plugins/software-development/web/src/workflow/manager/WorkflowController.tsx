@@ -6,6 +6,13 @@ import {
   runtimeDisplayKey,
 } from "@devdesk/web-sdk";
 
+import {
+  managerAgentRetired,
+  managerAnswers,
+  managerLabel,
+  managerResumable,
+  takesStepInput,
+} from "./manager-state";
 import { ManagerInteraction, type WaitingStep } from "./ManagerInteraction";
 import { ManagerDisclosure } from "./ManagerDisclosure";
 import { ManagerDecisionHistory } from "./ManagerDecisionHistory";
@@ -253,8 +260,11 @@ export function WorkflowController({
     invalidate,
     onError: (value) => setReadError(String(value)),
   });
+  // Another Agent can take over from a manager that stopped.
+  const stoppedManager =
+    !workspaceOnly && managerResumable(data?.record?.data, data);
   useEffect(() => {
-    if (!workspaceOnly) return;
+    if (!workspaceOnly && !stoppedManager) return;
     let active = true;
     setCatalog([]);
     setCatalogError("");
@@ -268,7 +278,7 @@ export function WorkflowController({
     return () => {
       active = false;
     };
-  }, [request, projectId, workspaceOnly]);
+  }, [request, projectId, workspaceOnly, stoppedManager]);
   const scopedDraft = (kind: string) => `${projectId}:${instance.id}:${kind}`;
   function captureDraft(kind: string) {
     const key = scopedDraft(kind);
@@ -604,6 +614,8 @@ export function WorkflowController({
   const managerAgents = catalog.filter(
     (row) =>
       row.type === "agent" &&
+      !row.template_archived &&
+      !row.retired &&
       (row.role_ref === controller?.role_ref ||
         (managerRole &&
           catalog.some(
@@ -613,14 +625,8 @@ export function WorkflowController({
               role.definition_id === managerRole.definition_id,
           ))),
   );
-  const statuses: Record<string, string> = {
-    active: "协作中",
-    paused: "已接管",
-    failed: "暂不可用",
-    needs_reconciliation: "执行中断",
-    budget_exhausted: "等待恢复",
-    closed: "已结束",
-  };
+  const attention = managerLabel(controller) === "需要处理";
+  const agentRetired = managerAgentRetired(controller, catalog);
   const waitingLabels: Record<string, string> = {
     waiting_input: "等待你的回答",
     waiting_confirmation: "等待确认当前产物",
@@ -875,7 +881,8 @@ export function WorkflowController({
       )}
       className={embedded ? "sd-manager-collaboration" : "panel"}
       data-tone={
-        controller && !["active", "closed"].includes(controller.status)
+        controller &&
+        (attention || !["active", "closed"].includes(controller.status))
           ? "stopped"
           : "active"
       }
@@ -888,7 +895,7 @@ export function WorkflowController({
           <span className="manager-badge">
             {displayText(
               controller
-                ? statuses[controller.status] || controller.status
+                ? managerLabel(controller)
                 : workspaceOnly
                   ? "发送消息后开始讨论"
                   : "会话尚未建立",
@@ -947,8 +954,12 @@ export function WorkflowController({
           配置选项暂不可用：{displayText(catalogError)}
         </p>
       )}
-      {controller?.reason && (
-        <p role="status">{displayText(controller.reason)}</p>
+      {(controller?.reason || attention) && (
+        <p role={attention ? "alert" : "status"}>
+          {displayText(
+            controller.reason || "团队主管没有可继续的动作，请回复或人工接管。",
+          )}
+        </p>
       )}
       {!data && <p role="status">正在读取经理状态…</p>}
       {!workspaceOnly &&
@@ -1089,7 +1100,7 @@ export function WorkflowController({
                       {platformMaterial && (
                         <p role="status">
                           {item.recovery?.status === "exhausted"
-                            ? "原会话补充次数已用完，等待主管安排下一步。"
+                            ? "原会话补充次数已用完，请在下方直接补充材料或说明。"
                             : "团队主管需要定位并转交已封存的原始材料，转交后继续执行。"}
                         </p>
                       )}
@@ -1183,22 +1194,20 @@ export function WorkflowController({
                           )}
                         </>
                       )}
-                      {item.status === "waiting_input" &&
-                        !platformMaterial &&
-                        !item.recovery && (
-                          <WorkflowStepInput
-                            key={`${projectId}:${item.instance_id}:${item.execution_id}`}
-                            request={request}
-                            projectId={projectId}
-                            item={item}
-                            refresh={async () => {
-                              await Promise.all([
-                                (shared?.reload || load)(true),
-                                refresh(),
-                              ]);
-                            }}
-                          />
-                        )}
+                      {takesStepInput(item) && (
+                        <WorkflowStepInput
+                          key={`${projectId}:${item.instance_id}:${item.execution_id}`}
+                          request={request}
+                          projectId={projectId}
+                          item={item}
+                          refresh={async () => {
+                            await Promise.all([
+                              (shared?.reload || load)(true),
+                              refresh(),
+                            ]);
+                          }}
+                        />
+                      )}
                       {item.status === "awaiting_acceptance" &&
                         item.actions?.accept?.allowed === true &&
                         typeof item.input_digest === "string" &&
@@ -1360,20 +1369,46 @@ export function WorkflowController({
                   仍在停止核对中，请稍候刷新，完全结束后将显示“恢复团队主管”。
                 </p>
               ) : (
-                <ManagerResume
-                  projectId={projectId}
-                  controllerId={data?.record?.id ?? ""}
-                  request={request}
-                  busy={busy}
-                  onResume={(runtime) => act("orchestration.resume", runtime)}
-                />
+                <>
+                  <ManagerResume
+                    projectId={projectId}
+                    controllerId={data?.record?.id ?? ""}
+                    request={request}
+                    busy={busy}
+                    onResume={(runtime) => act("orchestration.resume", runtime)}
+                  />
+                  {stoppedManager && managerAgents.length > 0 && (
+                    <details open={agentRetired}>
+                      <summary>换一个 Agent 恢复团队主管</summary>
+                      {agentRetired && (
+                        <p role="alert">
+                          原团队主管的 Agent 已停用，请另选一个后恢复。
+                        </p>
+                      )}
+                      <div className="sd-manager-configuration-row">
+                        <RevisionSelect
+                          label="团队主管 Agent"
+                          records={managerAgents}
+                          value={managerAgent}
+                          onChange={setManagerAgent}
+                        />
+                        <ActionButton
+                          type="button"
+                          disabled={busy || !managerAgent}
+                          onClick={() => void act("orchestration.resume")}
+                        >
+                          用所选 Agent 恢复
+                        </ActionButton>
+                      </div>
+                    </details>
+                  )}
+                </>
               ))}
           </>
         )}
-      {(workspaceOnly ||
-        waiting.length > 0 ||
-        (controller &&
-          ["active", "budget_exhausted"].includes(controller.status))) &&
+      {(controller
+        ? managerAnswers(controller)
+        : workspaceOnly || waiting.length > 0) &&
         interactive && (
           <form
             className="sd-manager-reply"

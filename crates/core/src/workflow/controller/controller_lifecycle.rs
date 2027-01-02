@@ -669,6 +669,9 @@ impl Engine {
                 )?;
                 controller.status = "active".into();
                 controller.plan_rejections.clear();
+                if matches!(context.actor(), WorkflowActor::Human) {
+                    self.readmit_planning(&mut controller, &catalog.state)?;
+                }
                 // A message does not lift the provider's limit; it is delivered on wake-up.
                 let held = controller_provider_wait(&controller).is_some();
                 if !held {
@@ -731,9 +734,8 @@ impl Engine {
                     declined.unwrap_or_default(),
                 );
                 runtime = json!({"status":if kept { "frozen" } else { "unchanged" }});
-                if kept {
-                    self.keep_planning_runtime(&mut controller, &catalog.state)?;
-                } else if same_manager
+                if !kept
+                    && same_manager
                     && !controller.workspace_only
                     && let Some(result) = self.begin_runtime_adoption(
                         &mut commit,
@@ -747,6 +749,7 @@ impl Engine {
                     let receipt = commit.finish(fingerprint, result)?;
                     return self.settle_runtime_adoption(receipt).map(Some);
                 }
+                self.readmit_planning(&mut controller, &catalog.state)?;
                 let root = controller
                     .root_instance_id
                     .as_ref()

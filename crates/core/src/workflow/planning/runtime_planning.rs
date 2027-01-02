@@ -1,5 +1,5 @@
-//! A runtime switch while the manager still plans and no workflow exists yet. The request
-//! was admitted under one state of the project; only its runtime selection may have moved.
+//! A manager that still plans, with no workflow yet, and a project configuration that moved
+//! meanwhile. A person who resumes it has the request admitted under the one saved now.
 use crate::{
     auto_planning::{planning_configuration, planning_digest, require_planner},
     concurrency::*,
@@ -23,22 +23,6 @@ pub(crate) struct PlanningSwitch {
     pub changed: bool,
     /// The runtime of every role the request was made with.
     frozen: BTreeMap<Id, AgentRuntimeBinding>,
-    /// The project saved another configuration since, and nothing else in it moved.
-    movable: bool,
-}
-
-/// Whether two saved configurations agree on everything but who runs on which model.
-fn only_runtime_differs(before: &Value, after: &Value) -> bool {
-    let rest = |data: &Value| {
-        let mut data = data.clone();
-        if let Some(fields) = data.as_object_mut() {
-            fields.remove("role_runtime_bindings");
-            fields.remove("role_agent_bindings");
-            fields.remove(crate::runtime_decisions::SAVED_BY);
-        }
-        data
-    };
-    rest(before) == rest(after)
 }
 
 impl Engine {
@@ -55,7 +39,6 @@ impl Engine {
         };
         let owner = WorkOwnerFacts::read(self.store.as_ref(), &controller.owner_id)?;
         let basis = planning_configuration(state, &owner, request);
-        let movable = basis.is_some_and(|basis| only_runtime_differs(&basis.data, &current.data));
         let mut agents: BTreeMap<Id, Id> =
             serde_json::from_value(request["role_agent_bindings"].clone())
                 .map_err(|e| err("storage", e.to_string()))?;
@@ -77,10 +60,6 @@ impl Engine {
         let roles = compare(state, &agents, &frozen, &saved);
         let changed = roles.iter().any(RoleRuntime::changed);
         let mut refusals = vec![];
-        if changed && !movable {
-            refusals.push(json!({"name":"规划",
-                "reason":"规划期间项目的其他配置也已变化，请取消规划后重新发起"}));
-        }
         for role in roles.iter().filter(|role| role.changed()) {
             if let Some(reason) = role_problem(state, controller, role) {
                 refusals.push(role_refusal(state, &role.role_ref, &reason));
@@ -92,7 +71,6 @@ impl Engine {
             refusals,
             changed,
             frozen,
-            movable,
         }))
     }
 
@@ -116,19 +94,27 @@ impl Engine {
         }))
     }
 
-    /// Keeps the frozen runtime of a planning request although the project selects another
-    /// one now, so that its plan is still accepted.
-    pub(crate) fn keep_planning_runtime(
+    /// Admits a planning request under the configuration saved now, on the runtime it has. A
+    /// person who resumes it or answers it goes on with the project as it is: nothing of the
+    /// plan has run, and the plan is checked against the same configuration when it starts.
+    pub(crate) fn readmit_planning(
         &self,
         controller: &mut WorkflowController,
         state: &ProjectState,
     ) -> Result<()> {
-        if let Some(switch) = self
-            .planning_switch(controller, state)?
-            .filter(|switch| switch.movable)
-        {
-            controller.planning = self.planning_with_runtime(controller, state, &switch.frozen)?;
+        let Some(request) = &controller.planning else {
+            return Ok(());
+        };
+        let owner = WorkOwnerFacts::read(self.store.as_ref(), &controller.owner_id)?;
+        if request["authority_digest"] == planning_digest(state, &owner) {
+            return Ok(());
         }
+        // A project that never saved a configuration has no runtime of its own to keep.
+        let bindings = match self.planning_switch(controller, state)? {
+            Some(switch) => switch.frozen,
+            None => role_runtime_bindings(&request["role_runtime_bindings"])?,
+        };
+        controller.planning = self.planning_with_runtime(controller, state, &bindings)?;
         Ok(())
     }
 

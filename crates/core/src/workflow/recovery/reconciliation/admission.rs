@@ -799,6 +799,15 @@ impl Engine {
                     commit.require_writer_workspace(resources, definition, &next)?;
                 }
                 let decision=commit.new_record(record("workflow_manual_effect_decision",request.id.clone(),request.scope.clone(),"人类核对原副作用".into(),1,None,json!({"actor":request.data["actor"],"execution_id":next.id,"classification":resolution,"evidence":evidence,"observation_id":observed.resource.id,"issuer":"human_decision"}),true),"human-effect-decision")?;
+                if let Some(id) = attempt.data["call_id"].as_str() {
+                    self.settle_ruled_platform_call(
+                        &mut commit,
+                        id,
+                        &resolution,
+                        &request.id,
+                        &observed.resource.id,
+                    )?;
+                }
                 if let Some(tid) = &next.turn_id {
                     let turn = one(self.store.as_ref(), "turn", tid)?;
                     let mut raw = turn
@@ -923,6 +932,54 @@ impl Engine {
         }
         Ok(())
     }
+    /// Closes the platform call a person ruled on, with the write it still held, so that the
+    /// next attempt is not held back by an unknown effect.
+    fn settle_ruled_platform_call(
+        &self,
+        commit: &mut WorkflowCommit<'_>,
+        id: &str,
+        resolution: &str,
+        request_id: &str,
+        observation_id: &str,
+    ) -> Result<()> {
+        let selected = one(self.store.as_ref(), "governance", id)?;
+        let call = restored(self, &selected)?;
+        if call.r#type != "platform_call" {
+            return Ok(());
+        }
+        require(
+            call.data["status"] == "needs_reconciliation",
+            "原平台操作已有结果，请刷新后查看",
+        )?;
+        let effect = one(
+            self.store.as_ref(),
+            "governance",
+            &text(&call.data, "effect_id")?,
+        )?;
+        let plan: PlatformPlan =
+            serde_json::from_value(restored(self, &effect)?.data["plan"].clone())
+                .map_err(|e| err("storage", e.to_string()))?;
+        commit.witness([version(&effect)])?;
+        if let Some(fence) = &plan.fence {
+            let held = one(self.store.as_ref(), "governance", &fence.id)?;
+            let fence = restored(self, &held)?;
+            if fence.data["status"] != "closed" {
+                let mut data = fence.data.clone();
+                data["status"] = json!("closed");
+                data["reconciliation_id"] = json!(request_id);
+                data["observation_id"] = json!(observation_id);
+                commit.replace_record(&held, fence, data)?;
+            }
+        }
+        let mut data = call.data.clone();
+        data["status"] = json!("failed");
+        data["remote_effect"] = json!(resolution);
+        data["error"] = json!(err("human_effect_decision", "已按人工核对结果结束"));
+        data["reconciliation_id"] = json!(request_id);
+        data["reconciliation_observation_id"] = json!(observation_id);
+        commit.replace_record(&selected, call, data)
+    }
+
     pub(super) fn finish_unresolved_reconciliation(
         &self,
         snapshot: &ResourceSnapshot,

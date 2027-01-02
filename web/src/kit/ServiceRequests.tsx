@@ -5,6 +5,7 @@ import {
 } from "./ServiceDecision";
 import { RecordsReview, ResultView } from "./ServiceViews";
 import { ServiceFiles } from "./ServiceFiles";
+import { ServiceResume } from "./ServiceResume";
 import {
   deliveredFiles,
   recordsReview,
@@ -265,6 +266,17 @@ function ServiceRequestList({
         )}
       </>
     );
+    const resuming = (
+      <ServiceResume
+        key={id}
+        item={item}
+        projectId={projectId}
+        service={service}
+        version={version}
+        busy={busy}
+        onResume={(payload) => void act("service.resolve", id, payload)}
+      />
+    );
     const cancelling = (
       <>
         {active &&
@@ -314,6 +326,7 @@ function ServiceRequestList({
       finished,
       delivered,
       work,
+      resuming,
       cancelling,
       fetchFile,
       acknowledge,
@@ -334,7 +347,7 @@ function ServiceRequestList({
     );
   }
   function requestHead(item: Row) {
-    const { id, prompt, work } = parts(item);
+    const { id, prompt, work, resuming } = parts(item);
     const submitted: Row[] = (item.files ?? []).filter(
       (file: Row) => file.kind !== "final",
     );
@@ -377,6 +390,7 @@ function ServiceRequestList({
             平台正在重试当前步骤 · {item.last_step_error.message}
           </p>
         )}
+        {resuming}
         <ServiceAwaiting item={item} />
         {prompt ? <ManagerTodo>{work}</ManagerTodo> : work}
         {showSubmission && (
@@ -455,6 +469,7 @@ function ServiceRequestList({
           finished,
           delivered,
           work,
+          resuming,
           cancelling,
           fetchFile,
           acknowledge,
@@ -503,6 +518,7 @@ function ServiceRequestList({
                 平台正在重试当前步骤 · {item.last_step_error.message}
               </p>
             )}
+            {resuming}
             <ServiceAwaiting item={item} />
             <ServiceProgress item={item} />
             {work}

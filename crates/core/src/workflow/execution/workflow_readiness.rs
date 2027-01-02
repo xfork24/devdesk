@@ -726,17 +726,20 @@ impl Engine {
             result["recovery"]["remaining"] =
                 json!(step.budget.retry_limit.saturating_sub(retry_count));
         }
-        // What a page may offer a person. The same checks run again when they retry.
-        if result["recovery"]["human_required"] == true
-            && matches!(
-                e.status,
-                StepExecutionStatus::Failed | StepExecutionStatus::Cancelled
-            )
-        {
-            result["recovery"]["human_retry"] = json!(
-                external_block_reason.is_none()
-                    && crate::step_sessions::guard_tool_retry(resources, step, true).is_ok()
-            );
+        // What a page may offer a person. The same checks run again when they retry. A step
+        // whose effect is unknown is checked and then repeated on the person's word.
+        if result["recovery"]["human_required"] == true {
+            let repeatable = match e.status {
+                StepExecutionStatus::NeedsReconciliation => Some(true),
+                StepExecutionStatus::Failed | StepExecutionStatus::Cancelled => {
+                    Some(crate::step_sessions::guard_tool_retry(resources, step, true).is_ok())
+                }
+                _ => None,
+            };
+            if let Some(repeatable) = repeatable {
+                result["recovery"]["human_retry"] =
+                    json!(external_block_reason.is_none() && repeatable);
+            }
         }
         if !result["recovery"].is_null() && result["recovery"].get("history").is_none() {
             let history = self.workflow_repair_history(resources)?;
