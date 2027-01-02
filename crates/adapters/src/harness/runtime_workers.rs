@@ -819,7 +819,7 @@ impl RuntimeWorkers {
         base: &Path,
         idle: bool,
     ) -> Result<()> {
-        use crate::storage_maintenance::{checkpoint_provider, remove_scratch};
+        use crate::storage_maintenance::{checkpoint_provider, drop_build_output, remove_scratch};
         let coordinator = base.join("coordinator");
         reject_symlink(&coordinator)?;
         remove_scratch(&coordinator.join(format!("view-{}", execution.operation_id)))?;
@@ -830,6 +830,7 @@ impl RuntimeWorkers {
                 reject_symlink(dir)?;
             }
             remove_scratch(&runtime.join("tmp"))?;
+            drop_build_output(&runtime)?;
             let home = state.join("codex");
             checkpoint_provider(&home)?;
             if let Some(account) = session

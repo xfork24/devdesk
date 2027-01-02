@@ -762,7 +762,13 @@ fn a_package_that_requires_an_extension_group_is_given_its_tools() {
         .filter(|source| source.r#type != "tool")
         .map(|source| source.id.as_str())
         .collect();
-    assert_eq!(shared, ["engineering-sandbox-docker-rust:2"]);
+    assert_eq!(
+        shared,
+        [
+            "engineering-sandbox-docker-rust:1",
+            "engineering-sandbox-docker-rust:2"
+        ]
+    );
     let mut handlers: Vec<_> = tools
         .iter()
         .filter(|source| source.r#type == "tool")
@@ -782,6 +788,7 @@ fn a_package_that_requires_an_extension_group_is_given_its_tools() {
             ("engineering-tool-delivery-checks:2", "git.delivery.checks"),
             ("engineering-tool-delivery-merge:2", "git.delivery.merge"),
             ("engineering-tool-delivery-open:3", "git.delivery.open"),
+            ("engineering-tool-project-tests:3", "tests.project"),
             ("engineering-tool-project-tests:4", "tests.project"),
             (
                 "engineering-tool-repository-prepare:1",
@@ -789,6 +796,7 @@ fn a_package_that_requires_an_extension_group_is_given_its_tools() {
             ),
             ("engineering-tool-source-publish:2", "git.source.publish"),
             ("engineering-tool-target:2", "workspace.target"),
+            ("engineering-tool-tests-run:3", "tests.run"),
             ("engineering-tool-tests-run:4", "tests.run"),
             ("engineering-tool-trial-snapshot:1", "workspace.snapshot"),
             ("engineering-tool-workspace-current:2", "workspace.current"),

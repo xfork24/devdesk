@@ -291,6 +291,35 @@ fn remove_what_is_free(directory: &Path) {
     }
 }
 
+/// The first bytes of the file that build tools put in a directory they can make again.
+/// See <https://bford.info/cachedir/>.
+const CACHE_TAG: &[u8] = b"Signature: 8a477f597d28d172789f06886806bc55";
+
+/// Removes what a stopped worker compiled. One session leaves several gigabytes, under a name its
+/// agent chose, and a later turn can build it again.
+pub(crate) fn drop_build_output(runtime: &Path) -> Result<()> {
+    fn walk(directory: &Path, depth: u8, failed: &mut Option<Error>) -> Result<()> {
+        for entry in entries(directory)? {
+            if !entry.file_type().map_err(storage)?.is_dir() {
+                continue;
+            }
+            let path = entry.path();
+            let tag = path.join("CACHEDIR.TAG");
+            if fs::symlink_metadata(&tag).is_ok_and(|meta| meta.is_file())
+                && fs::read(&tag).is_ok_and(|text| text.starts_with(CACHE_TAG))
+            {
+                keep_first(failed, remove_scratch(&path));
+            } else if depth > 0 {
+                walk(&path, depth - 1, failed)?;
+            }
+        }
+        Ok(())
+    }
+    let mut failed = None;
+    walk(runtime, 2, &mut failed)?;
+    failed.map_or(Ok(()), Err)
+}
+
 pub fn retire_test(job: &Path) -> Result<()> {
     reject_symlink(job)?;
     remove_scratch(&job.join("work"))?;
@@ -476,6 +505,10 @@ fn retire_session(cache: &CodexCache, base: &Path, credential: Option<String>) -
         &mut failed,
         remove_scratch(&cache_subdir(base, "state/runtime/tmp")?),
     );
+    keep_first(
+        &mut failed,
+        drop_build_output(&cache_subdir(base, "state/runtime")?),
+    );
     let home = cache_subdir(base, "state/codex")?;
     checkpoint_provider(&home)?;
     if let Some(account) = credential.filter(|s| s.starts_with("codex:")) {
@@ -588,6 +621,37 @@ mod tests {
         mode(0o700);
         remove_scratch(&scratch).unwrap();
         assert!(!scratch.exists());
+    }
+
+    #[test]
+    fn what_a_stopped_worker_compiled_goes_and_its_own_files_stay() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = dir.path().join("state/runtime");
+        let tag = [CACHE_TAG, b"\n# created by cargo"].concat();
+        for build in ["cargo-target", "signed-workbook/target"] {
+            file(&runtime.join(build).join("CACHEDIR.TAG"), &tag);
+            file(&runtime.join(build).join("debug/output"), b"large");
+        }
+        let elsewhere = dir.path().join("elsewhere");
+        file(&elsewhere.join("CACHEDIR.TAG"), &tag);
+        std::os::unix::fs::symlink(&elsewhere, runtime.join("linked")).unwrap();
+        let kept = [
+            runtime.join("signed-workbook/result.json"),
+            runtime.join("named/CACHEDIR.TAG"),
+            elsewhere.join("CACHEDIR.TAG"),
+        ];
+        file(&kept[0], b"evidence");
+        file(&kept[1], b"not the signature");
+
+        drop_build_output(&runtime).unwrap();
+        drop_build_output(&runtime).unwrap();
+
+        assert!(!runtime.join("cargo-target").exists());
+        assert!(!runtime.join("signed-workbook/target").exists());
+        for path in kept {
+            assert!(path.is_file(), "{}", path.display());
+        }
+        drop_build_output(&dir.path().join("never made")).unwrap();
     }
 
     #[test]

@@ -5767,10 +5767,12 @@ fn manager_input_decisions_are_current_and_only_exact_approved_content_can_be_re
             "approved={approved}, altered={altered}"
         );
         if succeeded {
+            // What the person wrote while approving goes with the approved text.
+            let answered = format!("{approved_input}\n\n批准人的答复：确认本次报告转交范围");
             assert!(relay.calls.lock().unwrap().iter().any(|r| {
                 r.configured_task
                     .as_ref()
-                    .is_some_and(|task| task.task["supplemental_input"] == approved_input)
+                    .is_some_and(|task| task.task["supplemental_input"] == answered)
             }));
         } else {
             assert_eq!(
