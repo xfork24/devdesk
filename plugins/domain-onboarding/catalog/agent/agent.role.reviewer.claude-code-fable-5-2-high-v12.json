@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.role.reviewer.claude-code-fable-5-2-high",
+  "revision": 12,
+  "scope": "global",
+  "name": "Independent Requirements Reviewer · Claude Code · Claude Fable 5.2 High",
+  "role_ref": "domain-onboarding.role.reviewer:1",
+  "capability_ref": "domain-onboarding.cap.role.reviewer.claude-code-fable-5-2-high:12",
+  "data": {}
+}

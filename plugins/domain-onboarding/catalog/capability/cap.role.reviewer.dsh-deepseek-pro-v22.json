@@ -1,0 +1,35 @@
+{
+  "type": "capability",
+  "identity": "domain-onboarding.cap.role.reviewer.dsh-deepseek-pro",
+  "revision": 22,
+  "scope": "global",
+  "name": "Independent Requirements Review Capability · DSH · DeepSeek Pro",
+  "role_refs": [
+    "domain-onboarding.role.reviewer:1"
+  ],
+  "model_ref": "builtin-model-deepseek-pro:1",
+  "harness_ref": "builtin-harness-dsh-multi-provider:3",
+  "skills": [
+    "domain-onboarding.skill.reviewer:20",
+    "domain-onboarding.skill.delegation-acceptance:1"
+  ],
+  "tools": [
+    "builtin-tool-material-process:7",
+    "builtin-tool-workflow-outputs-read:4",
+    "builtin-tool-spec-lint:4",
+    "builtin-tool-workflow-delegation-inspect:1"
+  ],
+  "data": {
+    "improvement": {
+      "schema_version": 1,
+      "targets": [
+        "workflow",
+        "skill"
+      ]
+    }
+  },
+  "spec_refs": [
+    "domain-onboarding.spec.findings:3",
+    "domain-onboarding.spec.delivery_review:2"
+  ]
+}

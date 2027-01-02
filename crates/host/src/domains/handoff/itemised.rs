@@ -31,6 +31,9 @@ pub(super) fn evidence(criteria: &Value, reviews: &[Reviewed], tests: &Value) ->
         if let Some(case) = list(&criteria["required_cases"]).find(|case| case["id"] == id) {
             item["required_case"] = json!({"kind":case["kind"],"basis":case["basis"]});
         }
+        if let Some(said) = list(&criteria["signed_acceptance"]).find(|said| said["id"] == id) {
+            item["statement"] = said["text"].clone();
+        }
         item["tests"] = json!(tests.as_array().map(|tests| {
             tests
                 .iter()
@@ -101,7 +104,8 @@ mod tests {
 
     #[test]
     fn every_signed_clause_names_its_review_its_tests_and_their_results() {
-        let criteria = json!({"review_ids":["R9","T1","T12","A1"],
+        let criteria = json!({"review_ids":["R9","T1","T12","A1","B1"],
+            "signed_acceptance":[{"id":"B1","text":"研发自动化记录单张耗时"}],
             "required_cases":[{"id":"T1","kind":"negative","basis":["缺少必填项 input.date"]}]});
         let tests = json!([
             {"name":"T1 缺少 input.date","result":"passed"},
@@ -139,6 +143,8 @@ mod tests {
         // 评审漏掉的签署条款照实写明，不隐去。
         assert_eq!(clause("T12")["verdict"], "not_reviewed");
         assert_eq!(named("T12"), ["T12 边界"]);
+        assert_eq!(clause("B1")["verdict"], "not_reviewed");
+        assert_eq!(clause("B1")["statement"], "研发自动化记录单张耗时");
         // 研发自己的验收条目与签署条款分开标明。
         assert_eq!(clause("AC-3")["signed"], false);
         assert_eq!(clause("R9")["signed"], true);

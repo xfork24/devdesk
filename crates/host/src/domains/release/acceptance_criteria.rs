@@ -331,16 +331,24 @@ pub(in crate::domains) fn validate(criteria: &Value) -> Result<()> {
 }
 
 /// The criteria a delegation carries: the signed statement with the names the
-/// requester chose, the kinds of tests the contract implies and the
-/// clarifications and scenarios collected so far. Both sides and their
-/// reviewers read this one document.
-pub(super) fn written(mut criteria: Value, naming: Option<Value>, addenda: Vec<Value>) -> Value {
+/// requester chose, the kinds of tests the contract implies, the signed
+/// acceptance `statements` and the clarifications and scenarios collected so
+/// far. Both sides and their reviewers read this one document.
+pub(super) fn written(
+    mut criteria: Value,
+    naming: Option<Value>,
+    statements: Vec<Value>,
+    addenda: Vec<Value>,
+) -> Value {
     if let Some(naming) = naming {
         criteria["naming"] = naming;
     }
     let kinds = super::case_kinds::required(&criteria);
     if !kinds.is_empty() {
         criteria["required_cases"] = json!(kinds);
+    }
+    if !statements.is_empty() {
+        criteria["signed_acceptance"] = json!(statements);
     }
     criteria["review_ids"] = json!(super::verdicts::implementer_ids(&criteria, &addenda));
     if !addenda.is_empty() {
@@ -530,6 +538,7 @@ mod tests {
         let written = written(
             stated.clone(),
             Some(json!({"service_title":"称重"})),
+            vec![json!({"id":"B1","text":"研发自动化记录单份耗时"})],
             addenda,
         );
         validate(&written).unwrap();
@@ -537,6 +546,16 @@ mod tests {
         assert_eq!(
             written["review_ids"].as_array().unwrap().last(),
             Some(&json!("T4"))
+        );
+        assert!(
+            written["review_ids"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("B1"))
+        );
+        assert_eq!(
+            written["signed_acceptance"][0]["text"],
+            "研发自动化记录单份耗时"
         );
         assert_eq!(written["addenda"][1]["version"], 2);
         assert_eq!(written["naming"]["service_title"], "称重");
@@ -555,6 +574,7 @@ mod tests {
             ("unsigned_rule", json!(true)),
             ("addenda", json!([{"version":1,"kind":"clarification"}])),
             ("quality_policy", json!({"min_samples":1})),
+            ("signed_acceptance", json!([{"id":"B1"}])),
         ] {
             let mut wrong = written.clone();
             wrong[key] = bad;

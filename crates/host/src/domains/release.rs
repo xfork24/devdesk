@@ -839,6 +839,7 @@ fn signed_input(engine: &Engine, h: &WorkflowHeaderFacts, execution: &str) -> Re
                 value["acceptance_criteria"] = acceptance_criteria::written(
                     criteria,
                     acceptance_criteria::requested_naming(h.instance.inputs.get("request")),
+                    sealed::statements(&h1),
                     sealed::without_answers(
                         &h1,
                         addenda::collected(engine, &h.record.id, &confirmation_id)?,

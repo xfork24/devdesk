@@ -167,9 +167,34 @@ pub(super) fn without_answers(signed: &Value, mut addenda: Vec<Value>) -> Vec<Va
     addenda
 }
 
+/// The signed acceptance statements as the implementer may read them. One that
+/// repeats a hold-out value keeps its number and is left to the delegating side.
+pub(super) fn statements(signed: &Value) -> Vec<Value> {
+    let mut items = super::evidence::statements(signed);
+    for item in &mut items {
+        if !repeated(signed, &item["text"]).is_empty() {
+            item["text"] = json!(
+                "本条含留验用例的值，平台已撤下原文，由委托方在试装时核对。评审写 not_reviewed 并注明这一原因"
+            );
+        }
+    }
+    items
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_signed_statement_reaches_the_implementer_without_holdout_values() {
+        let mut signed = numbers();
+        signed["acceptance"] = json!(["研发自动化记录单张耗时", "留验 count 应为 17"]);
+        let sent = statements(&signed);
+        assert_eq!(sent[0], json!({"id":"B1","text":"研发自动化记录单张耗时"}));
+        assert_eq!(sent[1]["id"], "B2");
+        assert!(!sent[1].to_string().contains("17"));
+        assert!(statements(&numbers()).is_empty());
+    }
 
     #[test]
     fn a_delegation_never_carries_a_holdout_value() {

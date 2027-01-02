@@ -329,14 +329,18 @@ fn delegated_review_material_stays_with_the_source() {
 #[test]
 fn every_review_id_reaches_the_implementing_side_with_what_it_stands_for() {
     let mut t = ticket();
-    t["source_basis"]["acceptance_criteria"]["review_ids"] = json!(["R1", "R9", "C1", "T1", "A1"]);
+    t["source_basis"]["acceptance_criteria"]["review_ids"] =
+        json!(["R1", "R9", "C1", "T1", "A1", "B1"]);
     t["source_basis"]["acceptance_criteria"]["verification"] = json!({"kind":"service","service":"demo.delivery","version":1,
         "business_id":"x","cases":[{"kind":"positive","input":{},"expected":{}}]});
+    t["source_basis"]["acceptance_criteria"]["signed_acceptance"] =
+        json!([{"id":"B1","text":"研发自动化记录单张耗时"}]);
     let mut projected = t["request"]["data"].clone();
     feature(&t, &entry(), &mut projected).unwrap();
     let instructions = projected["implementation_context"]["instructions"]
         .as_str()
         .unwrap();
+    assert!(instructions.contains("研发自动化记录单张耗时"));
     let facts: Value = serde_json::from_str(instructions.lines().last().unwrap()).unwrap();
     let meanings = &facts["review_id_meanings"];
     for (id, part) in [
@@ -345,6 +349,7 @@ fn every_review_id_reaches_the_implementing_side_with_what_it_stands_for() {
         ("C1", "verification.cases 的第 1 条（positive）"),
         ("T1", "required_cases"),
         ("A1", "addenda"),
+        ("B1", "signed_acceptance"),
     ] {
         assert!(
             meanings[id]

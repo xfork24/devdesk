@@ -1131,7 +1131,8 @@ fn delegation_acceptance_criteria_follow_the_published_contract() {
     extra["naming"] = json!({"service_title":"称重登记"});
     extra["quality_policy"] =
         json!({"min_samples":2,"min_field_accuracy":0.5,"max_unflagged_errors":0});
-    extra["review_ids"] = json!(["R1", "A1", "C1"]);
+    extra["review_ids"] = json!(["R1", "A1", "C1", "B1"]);
+    extra["signed_acceptance"] = json!([{"id":"B1","text":"研发自动化记录单张耗时"}]);
     extra["required_cases"] = json!([{"kind":"boundary","basis":["文件数 1 和 4"]}]);
     extra["addenda"] = json!([
         {"version":1,"kind":"clarification","question":"q","answer":"a","at":1},

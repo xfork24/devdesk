@@ -561,16 +561,22 @@ pub(in crate::domains) fn trial_gaps(definition: &Value, plan: &Value, trial: &V
 /// What the Host leaves to the examiner: the signed business statements, each
 /// with an id, and a state write no signed case can show surviving a restart.
 pub(super) fn open_items(definition: &Value, plan: &Value) -> Vec<Value> {
-    let mut open: Vec<Value> = list(&definition["acceptance"])
-        .iter()
-        .enumerate()
-        .map(|(i, text)| json!({"id":format!("B{}", i + 1),"text":text}))
-        .collect();
+    let mut open = statements(definition);
     if writes_state(definition) && !shows_restart(plan) {
         open.push(json!({"id":"state_after_restart",
             "text":"服务声明了跨请求写入，已签用例没有在正例之后再次办理，平台无法证明重启后仍能续办"}));
     }
     open
+}
+
+/// The signed acceptance statements by number. The implementing side's reviewer
+/// and the examiner of the trial answer the same ids.
+pub(super) fn statements(definition: &Value) -> Vec<Value> {
+    list(&definition["acceptance"])
+        .iter()
+        .enumerate()
+        .map(|(i, text)| json!({"id":format!("B{}", i + 1),"text":text}))
+        .collect()
 }
 
 /// The facts a hand-over is judged by.

@@ -361,6 +361,29 @@
         }
       }
     },
+    "signed_acceptance": {
+      "description": "The acceptance statements the contract signs, numbered B1, B2, … as the delegating side's trial examiner answers them. A statement whose evidence the implementing side produces is part of the delivery; one that only the trial, the hold-out run or the first order can show is reported as not_reviewed with that reason.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "text"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^B[1-9][0-9]*$"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
     "addenda": {
       "description": "Numbered clarifications and hold-out scenarios collected before this request. They explain signed clauses and add no rule.",
       "type": "array",
@@ -421,13 +444,13 @@
       }
     },
     "review_ids": {
-      "description": "Every id the implementing side's independent review gives a verdict on: the applicable R rules, each addendum (A1 is addenda version 1) and each public case (C1 is the first of verification.cases), and each kind of test in required_cases (T1, T2, …).",
+      "description": "Every id the implementing side's independent review gives a verdict on: the applicable R rules, each addendum (A1 is addenda version 1) and each public case (C1 is the first of verification.cases), each kind of test in required_cases (T1, T2, …) and each statement in signed_acceptance (B1, B2, …).",
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
       "items": {
         "type": "string",
-        "pattern": "^[RACT][1-9][0-9]*$"
+        "pattern": "^[RACTB][1-9][0-9]*$"
       }
     }
   }

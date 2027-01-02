@@ -5,8 +5,9 @@ use super::*;
 
 const VERDICTS: [&str; 3] = ["passed", "failed", "not_reviewed"];
 
-/// The criteria that apply to one delivery: the R rules its statement uses and
-/// each addendum (`A1`, `A2`, …).
+/// The criteria that apply to one delivery: the R rules its statement uses, each
+/// signed acceptance statement it carries (`B1` is the first of
+/// `signed_acceptance`) and each addendum (`A1`, `A2`, …).
 pub(super) fn ids(criteria: &Value, addenda: &[Value]) -> Vec<String> {
     let mut ids: Vec<String> = ["R1", "R2", "R3", "R4", "R5", "R6", "R7"]
         .map(str::to_owned)
@@ -21,6 +22,13 @@ pub(super) fn ids(criteria: &Value, addenda: &[Value]) -> Vec<String> {
             ids.push(id.to_owned());
         }
     }
+    ids.extend(
+        criteria["signed_acceptance"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item["id"].as_str().map(str::to_owned)),
+    );
     ids.extend(
         addenda
             .iter()
@@ -70,6 +78,9 @@ pub(in crate::domains) fn meanings(criteria: &Value) -> Value {
             "T" => Some(format!(
                 "必测类别，正文是 required_cases 里 id 为 {id} 的一条"
             )),
+            "B" => Some(format!(
+                "签署的验收条款，正文是 signed_acceptance 里 id 为 {id} 的一条"
+            )),
             "A" => Some(format!("附录，正文是 addenda 里 version 为 {n} 的一条")),
             _ => None,
         }
@@ -94,13 +105,14 @@ pub(in crate::domains) fn uncovered(wanted: &[String], review: &Value) -> Vec<St
         .collect()
 }
 
-fn addendum(id: &str) -> bool {
-    id.strip_prefix('A')
+/// An id only the delegation knows: an addendum or a signed statement.
+fn delegated(id: &str) -> bool {
+    id.strip_prefix(['A', 'B'])
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// E6. `complete` is false where the caller cannot read the addenda; it then
-/// accepts any addendum id and leaves their completeness to the next check.
+/// E6. `complete` is false where the caller cannot read the delegation; it then
+/// accepts any id of its own and leaves their completeness to the next check.
 pub(super) fn check(review: &Value, wanted: &[String], complete: bool) -> Result<()> {
     let rows = review["criteria"].as_array().ok_or_else(|| {
         err(
@@ -113,7 +125,7 @@ pub(super) fn check(review: &Value, wanted: &[String], complete: bool) -> Result
     for row in rows {
         let id = row["id"].as_str().unwrap_or_default();
         Rule::E6.require(
-            wanted.iter().any(|w| w == id) || (!complete && addendum(id)),
+            wanted.iter().any(|w| w == id) || (!complete && delegated(id)),
             format!(
                 "criteria 中的 {id} 不是本次交付适用的验收标准。适用的是 {}",
                 wanted.join("、")
@@ -232,6 +244,29 @@ mod tests {
         found["criteria"].as_array_mut().unwrap().pop();
         assert_eq!(uncovered(&want, &found), ["C2"]);
         assert_eq!(uncovered(&want, &json!({})).len(), want.len());
+    }
+
+    /// A signed statement such as "研发自动化验证……" reached nobody on the
+    /// implementing side; the gap showed only at the delegating side's trial.
+    #[test]
+    fn both_reviewers_answer_every_signed_statement() {
+        let criteria = json!({"signed_acceptance":[{"id":"B1","text":"记录单张耗时"}]});
+        let want = implementer_ids(&criteria, &[]);
+        assert_eq!(want.last().map(String::as_str), Some("B1"));
+        // The delegating side reads the same verdicts before it builds.
+        assert_eq!(ids(&criteria, &[]).last(), want.last());
+        let mut found = review(&want);
+        check(&found, &want, true).unwrap();
+        check(&found, &ids(&json!({}), &[]), false).unwrap();
+        found["criteria"].as_array_mut().unwrap().pop();
+        assert!(
+            check(&found, &want, true)
+                .unwrap_err()
+                .message
+                .contains("B1")
+        );
+        let stated = meanings(&json!({"review_ids":want}));
+        assert!(stated["B1"].as_str().unwrap().contains("signed_acceptance"));
     }
 
     #[test]

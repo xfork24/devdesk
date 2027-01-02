@@ -140,7 +140,7 @@
       "effect": "start",
       "fixed": {
         "workflow_ref": "domain-onboarding.clarification:11",
-        "standard_ref": "domain-onboarding.consultation:20"
+        "standard_ref": "domain-onboarding.consultation:21"
       }
     },
     "snapshot": {

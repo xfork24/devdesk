@@ -1,0 +1,25 @@
+{
+  "type": "capability",
+  "identity": "software-development.capability-reviewer-claude-code-opus-5-6-high",
+  "revision": 11,
+  "name": "Independent Review Capability · Claude Code · Claude Opus 5.6 High",
+  "scope": "global",
+  "harness_ref": "builtin-harness-claude-code-managed:1",
+  "model_ref": "builtin-model-claude-opus-5-6-high:1",
+  "skills": [
+    "software-development.skill-engineering-context:4",
+    "software-development.skill-code-review:3",
+    "software-development.skill-deliverable-validation:4",
+    "software-development.skill-independent-review:18"
+  ],
+  "tools": [
+    "builtin-tool-claude-code-native:1",
+    "builtin-tool-workflow-outputs-read:4",
+    "builtin-tool-spec-lint:4",
+    "builtin-tool-material-inspect:2"
+  ],
+  "data": {},
+  "spec_refs": [
+    "software-development.spec-delivery-review:6"
+  ]
+}
