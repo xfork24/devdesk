@@ -349,8 +349,8 @@
       "target": "domain.workflow.start",
       "effect": "start",
       "fixed": {
-        "workflow_ref": "domain-onboarding.onboarding:32",
-        "standard_ref": "domain-onboarding.standard:38"
+        "workflow_ref": "domain-onboarding.onboarding:33",
+        "standard_ref": "domain-onboarding.standard:39"
       }
     },
     "link": {
