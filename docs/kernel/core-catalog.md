@@ -1,6 +1,6 @@
 # 通用内核目录清单（`kernel/core/`）
 
-`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v30"`，共 15 个源分类、542 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
+`kernel/core/` 是内核的出厂配置目录，当前为 `schema_version: 1`、`bundle_version: "core-v31"`，共 15 个源分类、546 条源定义，其中 4 条是归档。所有源使用 `scope: "global"` 与 `builtin-` 标识前缀。条目以 [`manifest.json`](../../kernel/core/manifest.json) 为准，配套文件是 [`defaults.json`](../../kernel/core/defaults.json) 与反向引用索引 `reference-usage.json`。
 
 ## 1. 出厂默认选择（`defaults.json`）
 
@@ -11,7 +11,7 @@
 | `model_ref` | `builtin-model-gpt-6-2-sol-high:1` | 默认模型 |
 | `harness_ref` | `builtin-harness-codex-managed:2` | 默认 Harness |
 | `role_agent_bindings`（管理员） | `builtin-devdesk-role-administrator:2` → `builtin-devdesk-agent-administrator:5` | Codex 与 GPT 6.2 Sol High |
-| `role_agent_bindings`（平台助手） | `builtin-devdesk-role-assistant:1` → `builtin-devdesk-agent-assistant-codex-gpt-6-2-sol:3` | Codex 与 GPT 6.2 Sol High |
+| `role_agent_bindings`（平台助手） | `builtin-devdesk-role-assistant:1` → `builtin-devdesk-agent-assistant-codex-gpt-6-2-sol:4` | Codex 与 GPT 6.2 Sol High |
 | `sandbox_ref` | `builtin-sandbox-docker:5` | 默认容器沙箱 |
 | `harness_permission_ref` | `builtin-permission-harness-full-access:2` | 默认 Harness 权限预设 |
 | `sandbox_permission_ref` | `builtin-permission-sandbox-full-access:2` | 默认 Sandbox 权限预设 |
@@ -19,7 +19,7 @@
 
 `tool_selections` 列出各内核行为接受的工具修订，见[内核目录说明第 4 节](README.md#4-工具定义与实现的分界)。
 
-## 2. 分类总览（15 类 / 541 条）
+## 2. 分类总览（15 类 / 546 条）
 
 | 源分类（`type`） | 数量 | 用途概述 |
 |---|---:|---|
@@ -29,16 +29,16 @@
 | `standard` | 1 | 旧基础维护标准归档 |
 | `workflow` | 2 | 问题诊断流程，旧基础测试流程归档 |
 | `delivery_type` | 7 | 问题证据与诊断结论、基础测试回执、目标交付文档、文件、归档及源码 |
-| `capability` | 190 | 平台助手、管理员、Agent 自我改进和问题诊断的能力装配，含已发布领域包仍引用的 2 条旧修订 |
-| `agent` | 188 | 平台助手、管理员和只读问题诊断各有 31 种 Harness 和模型组合，含已发布领域包仍引用的 2 条旧修订 |
+| `capability` | 191 | 平台助手、管理员、Agent 自我改进和问题诊断的能力装配，含已发布领域包仍引用的 2 条旧修订 |
+| `agent` | 189 | 平台助手、管理员和只读问题诊断各有 31 种 Harness 和模型组合，含已发布领域包仍引用的 2 条旧修订 |
 | `model` | 13 | 内置预置模型定义 |
 | `harness` | 7 | 七种受管 Harness |
-| `sandbox` | 1 | 受管 Docker 沙箱镜像配方 |
+| `sandbox` | 2 | 受管 Docker 沙箱镜像配方 |
 | `model_provider` | 16 | 按 Harness 归属的模型服务路由 |
 | `model_catalog` | 5 | 五种 Harness 的固定模型目录，Codex 与 Claude Code 使用自身目录 |
 | `permission_profile` | 4 | v2 不可变权限预设（Harness 2 条 + Sandbox 2 条，Full Access / Read-Only） |
-| `tool` | 93 | 7 条 `harness.native` 原生工具 + 86 条通用 `platform` 平台工具 |
-| **合计** | **541** | |
+| `tool` | 95 | 7 条 `harness.native` 原生工具 + 88 条通用 `platform` 平台工具 |
+| **合计** | **546** | |
 
 每个岗位的 Capability 都选定它所交付内容的 Spec，讨论会话只加载这一份选择，流程步骤另按步骤声明。各岗位应选的 Skill、Tool 与 Spec 写在 [`role-coverage.json`](../../scripts/check/role-coverage.json)，由 `check-defaults.sh` 检查。
 
@@ -102,7 +102,9 @@ GLM 5.4 与 MiniMax M4 始终思考，思考深度取服务商默认值，思考
 
 DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的策略与 runner。Runner 前缀的 `--allow-network` 由冻结的 DevDesk 权限提供，其余参数由 DSH 负责。
 
-## 6. Sandbox 定义（`sandbox`，1 条）
+## 6. Sandbox 定义（`sandbox`，2 条）
+
+当前默认使用 `builtin-sandbox-docker:5`，目录同时保留 `builtin-sandbox-docker:4`。
 
 | 字段 | 取值 |
 |---|---|
@@ -164,9 +166,9 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 | `builtin-permission-sandbox-full-access:2` | Sandbox Full Access | `sandbox` | `filesystem: full_access`、`network: enabled` |
 | `builtin-permission-sandbox-read-only:1` | Sandbox Read-Only | `sandbox` | `filesystem: read_only`、`network: enabled` |
 
-## 9. 工具定义（`tool`，93 条）
+## 9. 工具定义（`tool`，95 条）
 
-`kernel/core/tools/` 发布 7 条 `harness.native` 占位工具和 86 条通用 `platform` 平台工具。输入参数与语义见[工具与原语参考](../design/reference/tools-and-primitives.md)。
+`kernel/core/tools/` 发布 7 条 `harness.native` 占位工具和 88 条通用 `platform` 平台工具。输入参数与语义见[工具与原语参考](../design/reference/tools-and-primitives.md)。
 
 ### 9.1 Harness 原生工具（`implementation: "harness.native"`，7 条）
 
@@ -180,7 +182,7 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 | `builtin-tool-zcode-native:2` | `zcode.native` | `zcode` |
 | `builtin-tool-claude-code-native:1` | `claude_code.native` | `claude_code` |
 
-### 9.2 通用平台工具（`implementation: "platform"`，82 条）
+### 9.2 通用平台工具（`implementation: "platform"`，88 条）
 
 #### 平台助手（5 条）
 
@@ -214,7 +216,7 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 | `configuration.transfer.cancel` | `builtin-tool-configuration-transfer-cancel:3` | Cancel Configuration Transfer |
 | `configuration.transfer.status` | `builtin-tool-configuration-transfer-status:2` | Check Configuration Transfer Status |
 
-#### 项目、领域对象、输入材料与规范（11 条）
+#### 项目、领域对象、输入材料与规范（13 条）
 
 | `qualified_name` | 源标识与修订 | 名称 |
 |---|---|---|
@@ -226,8 +228,8 @@ DSH v3 配方引用受版本控制的资产，执行时使用只读挂载中的�
 | `entities.create` | `builtin-tool-entities-create:1` | Create Entities |
 | `entities.patch` | `builtin-tool-entities-patch:1` | Patch Entities |
 | `materials.capture` | `builtin-tool-materials-capture:2` | Capture Input Artifacts |
-| `spec.lint` | `builtin-tool-spec-lint:2`、`builtin-tool-spec-lint:4` | Validate Specification |
-| `spec.lint` | `builtin-tool-workflow-spec-lint:1` | Validate Step Delivery |
+| `spec.lint` | `builtin-tool-spec-lint:2`、`builtin-tool-spec-lint:4`、`builtin-tool-spec-lint:5` | Validate Specification |
+| `spec.lint` | `builtin-tool-workflow-spec-lint:1`、`builtin-tool-workflow-spec-lint:2` | Validate Step Delivery |
 
 #### 材料处理、工作流委托与领域发布（11 条）
 
