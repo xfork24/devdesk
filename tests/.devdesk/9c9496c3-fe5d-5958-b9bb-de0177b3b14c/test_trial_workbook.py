@@ -6,11 +6,12 @@ import sys
 import unittest
 from copy import deepcopy
 from contextlib import contextmanager
+from http.client import IncompleteRead
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType, SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlsplit
 
@@ -188,6 +189,10 @@ class SignedWorkbookTrial(unittest.TestCase):
                     raise HTTPError(request.full_url, 503, "Synthetic download unavailable", {}, None)
                 if fault == "bytes":
                     data = data.replace(b"0.0", b"0.1")
+                if isinstance(fault, (TimeoutError, IncompleteRead)):
+                    response = BytesIO(data)
+                    response.read = Mock(side_effect=fault)
+                    return response
             return BytesIO(data)
 
         def verify(data, *args, **kwargs):
@@ -205,12 +210,19 @@ class SignedWorkbookTrial(unittest.TestCase):
                     self.assertEqual(result["actual"], case["expected"])
                 else:
                     with self.assertRaises(Invalid) as refused:
-                        client.exercise(port.admin, case, None, first)
+                        try:
+                            client.exercise(port.admin, case, None, first)
+                        except (TimeoutError, IncompleteRead) as error:
+                            self.fail(
+                                f"{type(error).__name__} escaped field-level handling. "
+                                f"Expected an ordered refusal after checking both workbooks. "
+                                f"Downloads: {port.downloads!r}"
+                            )
                     details = refused.exception.details
                     self.assertEqual([file for _, file, _ in port.downloads], ["manifest", "summary"])
                     self.assertEqual(decoded, [alternate], "the summary must still be checked cell by cell")
                     self.assertEqual(details["location"], "z_manifest")
-                    self.assertRegex(details["message"], r"(?s)z_manifest.*a_summary.*摘要")
+                    self.assertRegex(details["message"], r"(?s)z_manifest.*a_summary.*摘要.*签署")
                     self.assertRegex(details["message"].split("a_summary")[0], "下载|取件")
         self.assertEqual(port.downloads, [("request-1", "manifest", "1"), ("request-1", "summary", "1")])
 
@@ -222,6 +234,12 @@ class SignedWorkbookTrial(unittest.TestCase):
 
     def test_corrupt_download_does_not_hide_the_next_workbook_digest_mismatch(self):
         self.two_workbook_downloads("bytes")
+
+    def test_response_read_timeout_does_not_hide_the_next_workbook_digest_mismatch(self):
+        self.two_workbook_downloads(TimeoutError("synthetic response body read timed out"))
+
+    def test_incomplete_response_does_not_hide_the_next_workbook_digest_mismatch(self):
+        self.two_workbook_downloads(IncompleteRead(b"partial workbook body", 32))
 
     def test_attached_workbook_accepts_unasked_confirmation_but_rejects_unused_correction(self):
         service = {"id": "synthetic.dispatch", "version": 1, "min_files": 1,
