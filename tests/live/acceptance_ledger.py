@@ -224,13 +224,18 @@ def check(options, cases):
     return 1 if open_cases or bad else 0
 
 
+def shown(row):
+    """The report has no column for how a case ran, so it shows that text where the evidence points to it."""
+    return row.how if row.evidence == "见做法" else row.evidence
+
+
 def detail(case, question, purpose, rows):
     """One case with every one of its runs."""
     count = sum(last - first + 1 for first, last in (row.runs for row in rows))
     numbers = ["–".join(map(str, sorted(set(row.runs)))) for row in rows]
     label = [f"{number} {row.result}" for number, row in zip(numbers, rows)]
     values = [case, question, purpose, str(count), "<br>".join(label) or "没有执行",
-              "<br>".join(f"{number}：{row.evidence}" for number, row in zip(numbers, rows)),
+              "<br>".join(f"{number}：{shown(row)}" for number, row in zip(numbers, rows)),
               "、".join(dict.fromkeys(row.problem for row in rows if row.problem))]
     return "| " + " | ".join(value.replace("|", "\\|") for value in values) + " |"
 

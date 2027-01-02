@@ -70,9 +70,9 @@
 
 **环境隔离**
 
-- 证据目录：`~/devdesk-acceptance/20261230/`（下文写作 `$E`），每个用例一个子目录。
+- 运行日志放在仓库外的临时目录，每个用例一个子目录。结论写进[台账](LEDGER.md)和[报告](REPORT.md)，日志用完即删。
 - 接入验收的数据放在已被 git 忽略的 `data-acceptance/`。端口从 4492 起，避开 4392。
-- Python 用 3.13，环境建在 `$E/venv`。现有 `.venv` 是 3.12，与 CI 不一致。
+- Python 用 3.13，环境建在 验收用的虚拟环境。现有 `.venv` 是 3.12，与 CI 不一致。
 - 运行真实流程时，`acceptance.py` 会给每次启动复制一份工具链，修改检出不影响正在运行的岗位。
 - 性能用例独占机器，不与构建、浏览器或模型流程同时进行。
 
@@ -154,10 +154,10 @@
 | `tests/performance/cluster_latency.py` | 从 `runtime_events` 计算受理到开始、步骤之间、完成的延迟分位数 | `tests/performance/test_cluster_latency.py`：用固定事件核对分位数，漏掉完成事件时报错 |
 
 - [ ] **P0-01** 确认 U1–U4 的答复，记录候选提交和工作区状态
-- [ ] **P0-02** 建 `$E/venv`，执行 `pip install -r scripts/check/requirements.txt`
+- [ ] **P0-02** 建验收用的虚拟环境，执行 `pip install -r scripts/check/requirements.txt`
 - [ ] **P0-03** 实现上面四个工具，测试通过后提交
 - [ ] **P0-04** 构建 debug 与 release Host、Web Core 和两个领域包，记录 SHA-256。命令为 `./scripts/dev/build.sh` 和 `./scripts/release/package.sh host web sdk software-development domain-onboarding`
-- [ ] **P0-05** 构建升级测试用的旧版 Host：在临时工作树检出 M5.1 之前的提交，编译后存到 `$E/bin/host-before`
+- [ ] **P0-05** 构建升级测试用的旧版 Host：在临时工作树检出 M5.1 之前的提交，编译后单独保存
 - [ ] **P0-06** 启动隔离 Host（端口 4492，新数据目录），准备运行时，导入 GLM 与 Codex 登录，确认 `query.domain.active` 列出两个包
 - [ ] **P0-07** 权限演练：启动和停止 Host、读取凭据、起停容器、推送并删除 `acceptance/preflight` 分支、各发一次最小的 GLM 和 Codex 请求。出现的拦截和弹窗一次性列给你
 - [ ] **P0-08** 登记全部用例，`acceptance_ledger.py check` 能列出完整的待办
@@ -204,7 +204,7 @@
 - [ ] **G-03** `check.sh` 中的全部 Node 与 Python 用例
 - [ ] **G-04** debug 与 release 两种 Host 的契约脚本
 - [ ] **G-05** debug 一轮浏览器用例，本机分三片并行；release 看远端 CI（2026-12-31 用户同意）。重点看上次没有运行的 `configuration-lists`、`workflow-authoring`
-- [ ] **G-06** `python3 scripts/check/runtime-suites.py commit --host $E/bin/host-release --out $E/G-06`
+- [ ] **G-06** `python3 scripts/check/runtime-suites.py commit --host <优化构建的 Host> --out <输出目录>`
 - [ ] **G-07** `package.sh all` 之后运行 `domain_release_set.py` 与 `runtime_package.py`
 
 **通过条件：** 全部通过。被忽略的 Rust 测试逐个列出理由。`check.sh` 遇错即停，所以拆开执行，避免一个失败挡住后面的用例。
