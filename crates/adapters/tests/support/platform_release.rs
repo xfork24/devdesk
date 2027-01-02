@@ -701,6 +701,14 @@ fn automatic_delivery() -> Trial {
         data["last_feedback"]
     );
     assert!(data["delivery_execution_id"].is_null());
+    // The plan may wait for a person longer than its first deadline; the request waits with it.
+    rusqlite::Connection::open(t.dir.path().join("project.sqlite3"))
+        .unwrap()
+        .execute(
+            "UPDATE governance_records SET data=json_set(data,'$.delivery_planning.expires_at',1) WHERE id=?1",
+            [&t.request],
+        )
+        .unwrap();
     t = t.restart();
     let proposal = json!({"reason":"交付已登记的任务","nodes":[{"key":"deliver","tool_ref":"builtin-tool-materials-capture:2",
         "inputs":{"revision":{"type":"constant","value":"merged"}},"dependencies":[]}],"result":"deliver"});
@@ -718,8 +726,9 @@ fn automatic_delivery() -> Trial {
     }
     let launched = t.read();
     assert_eq!(
-        launched["data"]["delivery_execution_id"],
-        reserved["instance_id"]
+        launched["data"]["delivery_execution_id"], reserved["instance_id"],
+        "{} {}",
+        launched["data"]["status"], launched["data"]["reason"]
     );
     assert_eq!(
         launched["data"]["delivery_scheduling"]["mode"],

@@ -255,9 +255,9 @@ function ServiceDetail({
     known(lastDomainProject(view.id)) ??
     (projects.length === 1 ? projects[0] : undefined);
   const projectId: string = project?.project_id ?? "";
-  const tab = service.internal
-    ? "spec"
-    : (tabs.find(([id]) => id === route.tab)?.[0] ?? "spec");
+  // Only other services call an internal one, but a person resumes its stopped requests.
+  const shown = service.internal ? tabs.filter(([id]) => id !== "call") : tabs;
+  const tab = shown.find(([id]) => id === route.tab)?.[0] ?? "spec";
   // An unfinished form survives a look at the specification.
   const [called, setCalled] = useState(tab === "call");
   if (tab === "call" && !called) setCalled(true);
@@ -289,26 +289,23 @@ function ServiceDetail({
         <h2>{service.title ?? service.id}</h2>
         <small className="muted">{titleOf(domain)}</small>
       </div>
-      {service.internal ? (
-        <p className="muted">内部服务，只供其他服务调用，这里只显示规范。</p>
-      ) : (
-        <div
-          className="configuration-tabs"
-          role="tablist"
-          aria-label="服务页面"
-        >
-          {tabs.map(([id, title]) => (
-            <ActionButton
-              key={id}
-              role="tab"
-              aria-selected={tab === id}
-              onClick={() => open({ ...route, tab: id })}
-            >
-              {title}
-            </ActionButton>
-          ))}
-        </div>
+      {service.internal && (
+        <p className="muted">
+          内部服务，只供其他服务调用。请求中断时可以在“请求记录”里恢复。
+        </p>
       )}
+      <div className="configuration-tabs" role="tablist" aria-label="服务页面">
+        {shown.map(([id, title]) => (
+          <ActionButton
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => open({ ...route, tab: id })}
+          >
+            {title}
+          </ActionButton>
+        ))}
+      </div>
       <div className="service-page">
         {tab === "spec" && (
           <ServiceSpec

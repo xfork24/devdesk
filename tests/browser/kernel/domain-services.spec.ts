@@ -222,7 +222,9 @@ test("分包列出全部服务，规范来自契约，内部服务只读，刷�
   await list.getByText(/^内部服务/).click();
   await list.getByRole("button", { name: /business-clarification@/ }).click();
   await expect(detail).toContainText("内部服务，只供其他服务调用");
-  await expect(page.getByRole("tablist", { name: "服务页面" })).toHaveCount(0);
+  // Nobody calls it from here, but a stopped request can be resumed.
+  await expect(tab(page, "调用")).toHaveCount(0);
+  await expect(tab(page, "请求记录")).toBeVisible();
   await expect(detail.getByRole("table", { name: "输入字段" })).toBeVisible();
 
   await list.getByRole("searchbox").fill("点位");

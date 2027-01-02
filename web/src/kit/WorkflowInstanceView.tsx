@@ -1592,6 +1592,14 @@ export function WorkflowInstanceView({
                             )}
                           {reconciling &&
                             !past &&
+                            runtime.paused &&
+                            !cancellationRequested && (
+                              <p role="status">
+                                流程已暂停，核对也停下了。点击“恢复流程”后继续核对
+                              </p>
+                            )}
+                          {reconciling &&
+                            !past &&
                             !retryPending &&
                             (recovery?.human_required === true ||
                               cancellationRequested) && (

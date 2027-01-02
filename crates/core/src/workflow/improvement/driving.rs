@@ -778,8 +778,9 @@ impl Iteration<'_> {
                     &text(link, "controller_id")?,
                 )?;
                 let row = restored(self.engine, &controller)?;
-                if link["expires_at"].as_u64().is_none_or(|t| now() >= t)
-                    || row.data["planning"]["request_id"] != link["request_id"]
+                // A plan that stopped for a person waits as long as that person needs. Its own
+                // deadline keeps it from starting and is renewed when it is resumed.
+                if row.data["planning"]["request_id"] != link["request_id"]
                     || matches!(
                         row.data["status"].as_str(),
                         Some("cancelled" | "stopped" | "completed" | "closed")
@@ -787,7 +788,7 @@ impl Iteration<'_> {
                 {
                     return self.finish_blocked(
                         Reason::ExecutionFailed,
-                        "交付规划已停止或过期，请核对原工作项",
+                        "交付规划已取消或结束，请核对原工作项",
                         ReadSet::new(vec![version(&controller)])?,
                     );
                 }
