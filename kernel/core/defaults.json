@@ -39,11 +39,11 @@
       "builtin-tool-agent-experience-read:1"
     ],
     "spec.lint.workflow_step": [
-      "builtin-tool-workflow-spec-lint:1"
+      "builtin-tool-workflow-spec-lint:2"
     ]
   },
   "role_agent_bindings": {
     "builtin-devdesk-role-administrator:2": "builtin-devdesk-agent-administrator:6",
-    "builtin-devdesk-role-assistant:1": "builtin-devdesk-agent-assistant-codex-gpt-6-2-sol:3"
+    "builtin-devdesk-role-assistant:1": "builtin-devdesk-agent-assistant-codex-gpt-6-2-sol:4"
   }
 }

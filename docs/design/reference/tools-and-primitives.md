@@ -6,7 +6,7 @@
 
 ## 发布目录与授权层次
 
-- 内核目录（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 93 个 `builtin-` 工具定义，其中 86 个由内核平台处理器执行，7 个声明 7 种受管 Harness 的原生能力（`harness.native`）。同一工具的新旧修订分别计数。`spec.lint`、`material.process` 与 `workflow.inspect` 的新旧修订并存，内置领域包使用新修订。
+- 内核目录（[`kernel/core/manifest.json`](../../../kernel/core/manifest.json)）：发布 95 个 `builtin-` 工具定义，其中 88 个由内核平台处理器执行，7 个声明 7 种受管 Harness 的原生能力（`harness.native`）。同一工具的新旧修订分别计数。`spec.lint`、`material.process` 与 `workflow.inspect` 的新旧修订并存，内置领域包使用新修订。
 - 工程扩展目录（[`kernel/engineering/manifest.json`](../../../kernel/engineering/manifest.json)）：发布 1 个带 Rust 的沙箱和 13 个 `engineering-` 工具定义（其中 `git.candidate`、`git.advance`、`git.publish` 为 `internal`，不进入领域包），仅向在 `requires.extensions` 中声明 `engineering.git/1` 或 `engineering.tests/1` 的领域项目开放。
 - 通用工作区扩展：内置 `core.workspace/1` 另提供文件工作区的准备、写入、快照和导出，四个工具定义在 [`kernel/core-workspace/tools`](../../../kernel/core-workspace/tools)，处理器见 [`core_workspace.rs`](../../../crates/adapters/src/extensions/core_workspace.rs)。
 - 已注册平台处理器：默认 Host 的处理器来自 L0、L1 通用工作区、工程 Git 和工程测试，一个处理器可以绑定多个工具定义，例如材料检查与处理共用 `material.process`。Git 组的 `git.candidate`、`git.advance`、`git.publish` 是内部处理器。注册情况可由 `capabilities --print` 核对，实际工具调用仍按项目、Capability 与冻结授权检查。
@@ -14,7 +14,7 @@
 
 平台与领域工具给模型的调用名为 `devdesk_` 前缀加点号转下划线后的 `qualified_name`（本文以 `qualified_name` 展示）。下表“Schema 必需字段”仅列出 JSON Schema 的 `required`，运行时还会强制核对项目作用域、会话/轮次身份、版本前置条件与权限锁。
 
-## 1. 内核平台工具（86 个）
+## 1. 内核平台工具（88 个）
 
 ### 全局能力目录与操作（5 个）
 
@@ -83,7 +83,7 @@
 
 `outbox` 的 `pending` 表示投递未确认。重连先按原 ID 和摘要查 `inbox`，无需重新发起业务。撤销后即停止新增授权，`withdraw` 标明对端是否已确认。原授权人按本地条件核验结果后，可在最新修订上调用同一配置命令，提交 `result_review` 中的结果回执 `message_id`、`digest`、`accepted` 和 `reason`。每份结果只能核验一次，记录保留在本端，不授予对方工作流审批权。
 
-### 项目读取与内容检查（8 个）
+### 项目读取与内容检查（10 个）
 
 > 副作用：纯只读或校验，不改变工作流终态。授权重点：`project.read`；`spec.lint` 属于 `configuration.preview`。
 
@@ -95,8 +95,8 @@
 | `project.artifact.read` | [Read Project Artifact](../../../kernel/core/tools/builtin-tool-project-artifact-read-v2.json) | `id` |
 | `project.resources` | [Inspect Project Resources](../../../kernel/core/tools/builtin-tool-project-resources-v2.json) | 无（仍需运行上下文） |
 | `spec.lint` | [Validate Specification v2](../../../kernel/core/tools/builtin-tool-spec-lint-v2.json) | `value` 配 `delivery_ref`、`delivery` 或 `specification` 之一，或 `edits` 配 `delivery_ref` |
-| `spec.lint` | [Validate Specification v3](../../../kernel/core/tools/builtin-tool-spec-lint-v4.json) | 同 v2，另可用 `text_edit` 配 `delivery_ref` 分段写文本（`read`、`append`、`replace`），多个文本端口时用 `port` 指明 |
-| `spec.lint` | [Validate Step Delivery](../../../kernel/core/tools/builtin-tool-workflow-spec-lint-v1.json) | `delivery_ref`，另附 `value` 或 `edits`。工作流步骤中使用的变体，同一处理器 |
+| `spec.lint` | [Validate Specification v4](../../../kernel/core/tools/builtin-tool-spec-lint-v4.json)、[v5](../../../kernel/core/tools/builtin-tool-spec-lint-v5.json) | 同 v2，另可用 `text_edit` 配 `delivery_ref` 分段写文本（`read`、`append`、`replace`），多个文本端口时用 `port` 指明 |
+| `spec.lint` | [Validate Step Delivery v1](../../../kernel/core/tools/builtin-tool-workflow-spec-lint-v1.json)、[v2](../../../kernel/core/tools/builtin-tool-workflow-spec-lint-v2.json) | `delivery_ref`，另附 `value` 或 `edits`。工作流步骤中使用的变体，同一处理器 |
 
 `spec.lint` 预检评审草稿时可接受完整 JSON 字符串，行号与字符偏移兼容十进制字符串；但正式输出交付时仍须按冻结的 Delivery/Spec 契约提交规范 JSON 对象、整数坐标、字符串 JSON Pointer 及匹配的来源与摘要（见 [`platform_reads.rs`](../../../crates/core/src/platform/platform_reads.rs)）。
 

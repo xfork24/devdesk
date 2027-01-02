@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "bundle_version": "core-v30",
+  "bundle_version": "core-v31",
   "usage_index": "reference-usage.json",
   "types": {
     "role": [
@@ -229,7 +229,8 @@
       "capabilities/builtin-devdesk-capability-assistant-zcode-glm-5-4-v2.json",
       "capabilities/builtin-devdesk-capability-assistant-zcode-glm-5-4-v3.json",
       "capabilities/builtin-devdesk-capability-assistant-codex-gpt-6-2-sol-v2.json",
-      "capabilities/builtin-devdesk-capability-assistant-codex-gpt-6-2-sol-v3.json"
+      "capabilities/builtin-devdesk-capability-assistant-codex-gpt-6-2-sol-v3.json",
+      "capabilities/builtin-devdesk-capability-assistant-codex-gpt-6-2-sol-v4.json"
     ],
     "agent": [
       "agents/builtin-devdesk-agent-administrator-v4.json",
@@ -419,7 +420,8 @@
       "agents/builtin-devdesk-agent-assistant-zcode-glm-5-4-v2.json",
       "agents/builtin-devdesk-agent-assistant-zcode-glm-5-4-v3.json",
       "agents/builtin-devdesk-agent-assistant-codex-gpt-6-2-sol-v2.json",
-      "agents/builtin-devdesk-agent-assistant-codex-gpt-6-2-sol-v3.json"
+      "agents/builtin-devdesk-agent-assistant-codex-gpt-6-2-sol-v3.json",
+      "agents/builtin-devdesk-agent-assistant-codex-gpt-6-2-sol-v4.json"
     ],
     "model": [
       "models/builtin-model-gpt-6-3-astra-high-v1.json",
@@ -516,6 +518,7 @@
       "tools/builtin-tool-agent-experience-list-v1.json",
       "tools/builtin-tool-agent-experience-read-v1.json",
       "tools/builtin-tool-workflow-spec-lint-v1.json",
+      "tools/builtin-tool-workflow-spec-lint-v2.json",
       "tools/builtin-tool-spec-lint-v3.json",
       "tools/builtin-tool-material-process-v5.json",
       "tools/builtin-tool-workflow-delegation-offer-v2.json",
@@ -523,6 +526,7 @@
       "tools/builtin-tool-workflow-decision-request-v6.json",
       "tools/builtin-tool-workflow-controller-notify-v3.json",
       "tools/builtin-tool-spec-lint-v4.json",
+      "tools/builtin-tool-spec-lint-v5.json",
       "tools/builtin-tool-workflow-step-accept-v4.json",
       "tools/builtin-tool-workflow-outputs-read-v4.json",
       "tools/builtin-tool-workflow-rework-preview-v3.json",

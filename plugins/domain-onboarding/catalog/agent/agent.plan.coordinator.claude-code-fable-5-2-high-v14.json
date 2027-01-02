@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.plan.coordinator.claude-code-fable-5-2-high",
+  "revision": 14,
+  "scope": "global",
+  "name": "Onboarding Coordinator · Claude Code · Claude Fable 5.2 High",
+  "role_ref": "domain-onboarding.plan.coordinator:1",
+  "capability_ref": "domain-onboarding.cap.plan.coordinator.claude-code-fable-5-2-high:14",
+  "data": {}
+}

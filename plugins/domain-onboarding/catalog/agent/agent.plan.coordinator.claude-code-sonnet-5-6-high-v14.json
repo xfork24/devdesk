@@ -1,0 +1,10 @@
+{
+  "type": "agent",
+  "identity": "domain-onboarding.agent.plan.coordinator.claude-code-sonnet-5-6-high",
+  "revision": 14,
+  "scope": "global",
+  "name": "Onboarding Coordinator · Claude Code · Claude Sonnet 5.6 High",
+  "role_ref": "domain-onboarding.plan.coordinator:1",
+  "capability_ref": "domain-onboarding.cap.plan.coordinator.claude-code-sonnet-5-6-high:14",
+  "data": {}
+}

@@ -124,7 +124,8 @@
         "domain-onboarding.model_review:17",
         "domain-onboarding.model_review:18",
         "domain-onboarding.model_review:19",
-        "domain-onboarding.model_review:20"
+        "domain-onboarding.model_review:20",
+        "domain-onboarding.model_review:21"
       ],
       "entity type domain-onboarding.onboarding:11": [
         "domain-onboarding.onboarding:20",
@@ -139,7 +140,8 @@
         "domain-onboarding.onboarding:31",
         "domain-onboarding.onboarding:32",
         "domain-onboarding.onboarding:33",
-        "domain-onboarding.onboarding:34"
+        "domain-onboarding.onboarding:34",
+        "domain-onboarding.onboarding:35"
       ]
     }
   }

@@ -1,0 +1,66 @@
+{
+  "type": "tool",
+  "identity": "builtin-tool-workflow-spec-lint",
+  "revision": 2,
+  "name": "Validate Step Delivery",
+  "scope": "global",
+  "data": {
+    "qualified_name": "spec.lint",
+    "description": "校验步骤交付草稿：仅传 `delivery_ref` 并搭配 `value` 或 `edits` 之一。`delivery_ref` 须填写本步骤输入或输出完整的 Delivery 类型修订（见 `definition.id`），不可填端口名或执行编号。`value` 按交付 Schema 直接传完整草稿（JSON 对象勿转字符串）。平台会保留最近一次校验草稿：后续修正可用 `edits` 增量修改指定字段；正文较长时也可从空草稿开始，通过 `edits` 按顶层字段分批提交。",
+    "implementation": "platform",
+    "handler": "spec.lint",
+    "categories": [
+      "data_plane"
+    ],
+    "semantics": {
+      "read_only": true
+    },
+    "input_schema": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "当前端口的完整草稿。对象直接传对象，文本直接传字符串，不包装为 outputs 或 delivery。\n\n签署预检仅适用于具备签署权限、且当前步骤已有冻结并经复核的适用草稿时。用本步骤声明的完整输出 Delivery 修订作为 delivery_ref，直接传 JSON 对象 value。其中 $reviewed_draft 只能是 JSON 布尔值 true。平台自动定位当前步骤冻结的已复核草稿。除标记外，value 只补充 coverage、resolutions、complete、open，按本步骤的 Delivery 和实际复核要求填写。不要传草稿编号或重写原稿字段。平台逐字保留原稿字段，展开为完整签署稿后校验。校验通过后用返回的 output_reference 提交，将引用直接填入 outputs 的对应端口。如果发现原稿有问题，交主管返工。\n以下合成示例使用交付类型 synthetic.signoff:1 和单项复核主题 sources。实际调用使用当前步骤声明的交付类型及复核主题。\n{\"delivery_ref\":\"synthetic.signoff:1\",\"value\":{\"$reviewed_draft\":true,\"coverage\":[{\"topic\":\"sources\",\"evidence\":\"已核对合成资料清单与冻结草稿。\",\"resolution\":\"资料来源一致，无需修改原稿。\"}],\"resolutions\":[],\"complete\":true,\"open\":[]}}"
+        },
+        "delivery_ref": {
+          "type": "string",
+          "description": "完整的冻结 Delivery 类型修订，含冒号和版本号"
+        },
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "description": "对已保存草稿的局部修改，按顺序执行，有一条不成立则全部不保存。还没有草稿时从空对象开始。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^/",
+                "description": "JSON 指针，例如 /contract/facts/0。键名里的 / 写成 ~1。数组写现有长度为在末尾追加。"
+              },
+              "value": {
+                "description": "写入该处的完整值，直接传对象、数组或文本。与 remove 二选一。"
+              },
+              "remove": {
+                "const": true,
+                "description": "删除该处。与 value 二选一。"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "delivery_ref"
+      ],
+      "additionalProperties": false,
+      "description": "校验步骤交付草稿：仅传 `delivery_ref` 并搭配 `value` 或 `edits` 之一。`delivery_ref` 须填写本步骤输入或输出完整的 Delivery 类型修订（见 `definition.id`），不可填端口名或执行编号。`value` 按交付 Schema 直接传完整草稿（JSON 对象勿转字符串）。平台会保留最近一次校验草稿：后续修正可用 `edits` 增量修改指定字段；正文较长时也可从空草稿开始，通过 `edits` 按顶层字段分批提交。"
+    },
+    "output_schema": {
+      "type": "object"
+    },
+    "capabilities": []
+  }
+}

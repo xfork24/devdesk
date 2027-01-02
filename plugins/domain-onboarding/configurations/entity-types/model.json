@@ -193,6 +193,10 @@
       "domain-onboarding.model_review:20": {
         "input": "request",
         "outputs": {}
+      },
+      "domain-onboarding.model_review:21": {
+        "input": "request",
+        "outputs": {}
       }
     }
   },
@@ -535,6 +539,10 @@
         "outputs": {}
       },
       "domain-onboarding.onboarding:34": {
+        "input": "request",
+        "outputs": {}
+      },
+      "domain-onboarding.onboarding:35": {
         "input": "request",
         "outputs": {}
       }

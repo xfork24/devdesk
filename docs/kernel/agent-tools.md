@@ -46,7 +46,7 @@
 | `engineering.tests/1` | `tests.run` | `engineering-tool-tests-run:4` |
 | | `tests.project` | `engineering-tool-project-tests:4` |
 
-L0 工具按用途分组的清单见[通用内核目录清单第 9 节](core-catalog.md#9-工具定义tool93-条)。
+L0 工具按用途分组的清单见[通用内核目录清单第 9 节](core-catalog.md#9-工具定义tool95-条)。
 
 ## 3. 注册
 
