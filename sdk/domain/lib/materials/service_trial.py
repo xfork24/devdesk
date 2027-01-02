@@ -1,5 +1,6 @@
 """Exercise an untrusted service through an isolated Host, with no admin cookie."""
 
+import http.client
 import json
 import math
 import time
@@ -234,6 +235,14 @@ class ServiceClient:
         except urllib.error.URLError as error:
             raise Invalid(
                 "隔离服务请求未完成", path.split("?")[0], "trial_transport"
+            ) from error
+        except TimeoutError as error:
+            raise Invalid(
+                "隔离服务请求超时", path.split("?")[0], "trial_transport"
+            ) from error
+        except http.client.IncompleteRead as error:
+            raise Invalid(
+                "隔离服务响应体不完整", path.split("?")[0], "trial_transport"
             ) from error
 
     def call(self, method, **params):
